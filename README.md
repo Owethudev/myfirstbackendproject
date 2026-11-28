@@ -20,7 +20,7 @@ The app is designed to feel modern and responsive while keeping the backend orga
 
 - User registration with validation
 - Email verification flow
-- Login with JWT-based authentication
+- Login with JWT-backed, HttpOnly session cookies
 - Password reset via email
 - Protected routes for authenticated and admin users
 - Rate limiting for login, signup, forgot-password, and general API traffic
@@ -42,7 +42,7 @@ The app is designed to feel modern and responsive while keeping the backend orga
 ### User Profile Management
 
 - Update profile information such as username and email
-- Persist user sessions locally in the browser
+- Persist the user profile locally while keeping session credentials in an HttpOnly cookie
 - View profile details through a drawer-style interface
 
 ### Admin Dashboard
@@ -123,6 +123,7 @@ API_MAIL_KEY=your_mail_provider_api_key
 EMAIL_FROM="SNPLPORT <no-reply@example.com>"
 REDIS_URL=redis://localhost:6379
 PUBLIC_FEED_CACHE_TTL_SECONDS=60
+CORS_ORIGINS=https://snplport.netlify.app
 ```
 
 > If your mail provider is not configured, the app will still run, but email delivery features may be limited.
@@ -130,6 +131,8 @@ PUBLIC_FEED_CACHE_TTL_SECONDS=60
 Redis is optional. When `REDIS_URL` is unset or Redis is unavailable, the API reads directly from MongoDB. Configure Redis credentials only through environment variables or your deployment secret manager. The public post and event feeds are cached for 60 seconds by default; `PUBLIC_FEED_CACHE_TTL_SECONDS` accepts values from 1 to 3600 seconds.
 
 Feed cache keys are versioned separately for posts and events. Successful post create, update, delete, and moderation operations invalidate the post feed; event create and delete operations invalidate the event feed. Cache entries contain only public feed data, never session, account, or authorization information.
+
+Authentication cookies are HttpOnly and have a 30-minute lifetime by default. Production cookies use `Secure` and `SameSite=None` for the separate frontend and API domains; development uses `SameSite=Lax`. Set `CORS_ORIGINS` to the exact frontend origin(s). State-changing browser requests from other origins are rejected. Existing localStorage bearer tokens are accepted for one authenticated request, exchanged for a cookie, and then removed from browser storage.
 
 The feed models declare indexes for newest-first post and event listings and reported-post listings. Apply and verify these indexes through the deployment's normal MongoDB index migration process before rollout; this change does not connect to or modify a production database.
 

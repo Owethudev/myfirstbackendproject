@@ -11,6 +11,8 @@ import {
     getAdminStats as getAdminStatsService,
 } from "../services/user.service.js";
 import { handleControllerError } from "../utils/controllerResponse.js";
+import { parseExpiryToMilliseconds } from "../utils/auth.js";
+import { clearSessionCookie, setSessionCookie } from "../utils/sessionCookies.js";
 
 // This registers a new user and sends a verification email.
 const registerUser = async (req, res) => {
@@ -42,7 +44,18 @@ const verifyUser = async (req, res) => {
 const loginUser = async (req, res) => {
     try {
         const result = await loginUserService(req.body);
-        return res.status(result.statusCode).json(result.payload);
+        const payload = { ...result.payload };
+        const { token } = payload;
+        delete payload.token;
+        delete payload.sessionId;
+        if (token && result.statusCode === 200) {
+            setSessionCookie(
+                res,
+                token,
+                parseExpiryToMilliseconds(process.env.JWT_ACCESS_TOKEN_EXPIRY || "30m"),
+            );
+        }
+        return res.status(result.statusCode).json(payload);
     } catch (error) {
         return handleControllerError(res, error, "Unable to log in");
     }
@@ -56,11 +69,17 @@ const logoutUser = async (req, res) => {
             req.session?.sessionId,
             Boolean(req.body?.logoutAll || req.body?.logout_all),
         );
+        if (result.statusCode === 200) {
+            clearSessionCookie(res);
+        }
         return res.status(result.statusCode).json(result.payload);
     } catch (error) {
         return handleControllerError(res, error, "Unable to log out");
     }
 };
+
+const getSession = async (_req, res) =>
+    res.status(200).json({ success: true });
 
 // This updates a user's profile information.
 const updateUser = async (req, res) => {
@@ -118,4 +137,4 @@ const getAdminStats = async (req, res) => {
     }
 };
 
-export { registerUser, verifyUser, loginUser, logoutUser, updateUser, deleteUser, listUsers, updateUserStatus, updateUserRole, getAdminStats };
+export { registerUser, verifyUser, loginUser, logoutUser, getSession, updateUser, deleteUser, listUsers, updateUserStatus, updateUserRole, getAdminStats };

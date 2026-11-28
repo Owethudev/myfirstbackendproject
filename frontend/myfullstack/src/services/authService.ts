@@ -1,10 +1,9 @@
 import { buildApiUrl, getApiErrorMessage, parseJsonResponse } from "../api.ts";
-import { clearAuthState, getStoredSessionId, getStoredToken, getStoredUser, persistAuthState } from "./sessionManager.ts";
+import { clearAuthState, clearLegacySessionCredentials, getStoredToken, persistAuthState } from "./sessionManager.ts";
 
 type AuthResponse = {
   success?: boolean;
   message?: string;
-  token?: string;
   user?: {
     id: string;
     username: string;
@@ -22,6 +21,7 @@ export const authService = {
   async login(payload: { email: string; password: string }) {
     const response = await fetch(buildApiUrl("/api/v1/users/login"), {
       method: "POST",
+      credentials: "include",
       headers: buildJsonHeaders(),
       body: JSON.stringify(payload),
     });
@@ -32,7 +32,7 @@ export const authService = {
     }
 
     if (data.user) {
-      persistAuthState(data.user, data.token ?? null, (data as { sessionId?: string }).sessionId ?? null);
+      persistAuthState(data.user);
     }
 
     return data;
@@ -40,14 +40,12 @@ export const authService = {
 
   async logout(options: { logoutAll?: boolean } = {}) {
     const token = getStoredToken();
-    const storedUser = getStoredUser();
     try {
       await fetch(buildApiUrl("/api/v1/users/logout"), {
         method: "POST",
+        credentials: "include",
         headers: buildJsonHeaders(token),
         body: JSON.stringify({
-          email: storedUser?.email,
-          sessionId: getStoredSessionId(),
           logoutAll: options.logoutAll ?? false,
         }),
       });
@@ -62,6 +60,7 @@ export const authService = {
     const token = getStoredToken();
     const response = await fetch(buildApiUrl(path), {
       ...options,
+      credentials: "include",
       headers: {
         ...buildJsonHeaders(token),
         ...(options.headers || {}),
@@ -76,6 +75,10 @@ export const authService = {
 
     if (!response.ok) {
       throw new Error(getApiErrorMessage(data, "Request failed"));
+    }
+
+    if (token) {
+      clearLegacySessionCredentials();
     }
 
     return data;

@@ -3,6 +3,7 @@ import type { UserProfile } from "../types.ts";
 const USER_STORAGE_KEY = "snpl_user";
 const TOKEN_STORAGE_KEY = "snpl_token";
 const SESSION_ID_STORAGE_KEY = "snpl_session_id";
+const SESSION_MARKER_KEY = "snpl_cookie_session";
 const SESSION_MESSAGE_KEY = "snpl_session_message";
 
 const safeStorage = {
@@ -47,32 +48,35 @@ export const getStoredUser = (): UserProfile | null => {
 
 export const getStoredToken = (): string | null => safeStorage.get(TOKEN_STORAGE_KEY);
 
-export const getStoredSessionId = (): string | null => safeStorage.get(SESSION_ID_STORAGE_KEY);
+export const clearLegacySessionCredentials = () => {
+  safeStorage.remove(TOKEN_STORAGE_KEY);
+  safeStorage.remove(SESSION_ID_STORAGE_KEY);
+  if (safeStorage.get(USER_STORAGE_KEY)) {
+    safeStorage.set(SESSION_MARKER_KEY, "1");
+  }
+  window.dispatchEvent(new Event("auth:state-changed"));
+};
 
-export const persistAuthState = (user: UserProfile | null, token: string | null, sessionId?: string | null) => {
+export const hasStoredSession = (): boolean =>
+  safeStorage.get(SESSION_MARKER_KEY) === "1" || Boolean(getStoredToken());
+
+export const persistAuthState = (user: UserProfile | null) => {
   if (user) {
     safeStorage.set(USER_STORAGE_KEY, JSON.stringify(user));
+    safeStorage.set(SESSION_MARKER_KEY, "1");
   } else {
     safeStorage.remove(USER_STORAGE_KEY);
+    safeStorage.remove(SESSION_MARKER_KEY);
   }
 
-  if (token) {
-    safeStorage.set(TOKEN_STORAGE_KEY, token);
-  } else {
-    safeStorage.remove(TOKEN_STORAGE_KEY);
-  }
-
-  if (sessionId) {
-    safeStorage.set(SESSION_ID_STORAGE_KEY, sessionId);
-  } else {
-    safeStorage.remove(SESSION_ID_STORAGE_KEY);
-  }
+  clearLegacySessionCredentials();
 };
 
 export const clearAuthState = (message = "") => {
   safeStorage.remove(USER_STORAGE_KEY);
   safeStorage.remove(TOKEN_STORAGE_KEY);
   safeStorage.remove(SESSION_ID_STORAGE_KEY);
+  safeStorage.remove(SESSION_MARKER_KEY);
   safeStorage.remove(SESSION_MESSAGE_KEY);
 
   if (message) {
@@ -88,4 +92,4 @@ export const handleSessionExpired = (message = "Your session has expired. Please
   clearAuthState(message);
 };
 
-export const isAuthenticated = (): boolean => Boolean(getStoredUser() && getStoredToken());
+export const isAuthenticated = (): boolean => Boolean(getStoredUser() && hasStoredSession());

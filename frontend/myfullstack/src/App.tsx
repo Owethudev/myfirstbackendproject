@@ -30,7 +30,9 @@ import { apiClient } from "./services/apiClient.ts";
 import {
   clearAuthState,
   getSessionMessage,
+  getStoredToken,
   getStoredUser,
+  persistAuthState,
 } from "./services/sessionManager.ts";
 import { usePaginatedFeed } from "./hooks/usePaginatedFeed.ts";
 import { useAuth } from "./hooks/useAuth.ts";
@@ -47,6 +49,7 @@ import type {
   EventItem,
   PostForm,
   PostItem,
+  UserProfile,
 } from "./types.ts";
 
 const EMPTY_AUTH_FORM: AuthForm = {
@@ -71,7 +74,7 @@ const EMPTY_EVENT_FORM: EventForm = {
 function AppShell() {
   const [mode, setMode] = useState<AuthMode>("login");
   const [form, setForm] = useState<AuthForm>(EMPTY_AUTH_FORM);
-  const { user, token, message, signOut, setMessage } = useAuth();
+  const { user, hasSession, message, signOut, setMessage } = useAuth();
   const [isGuest, setIsGuest] = useState(false);
   const [localMessage, setLocalMessage] = useState("");
   const [loading, setLoading] = useState(false);
@@ -97,7 +100,7 @@ function AppShell() {
   );
   const [isSearchOpen, setIsSearchOpen] = useState(false);
 
-  useSessionTimeout(Boolean(user && token), () => {
+  useSessionTimeout(Boolean(user && hasSession), () => {
     signOut("Your session has expired. Please log in again.");
   });
 
@@ -140,6 +143,9 @@ function AppShell() {
   }, [loadEventPage, loadPostPage]);
 
   useEffect(() => {
+    if (getStoredToken()) {
+      void authService.fetchJson("/api/v1/users/session").catch(() => undefined);
+    }
     const runRefresh = async () => {
       await refreshCommunityData();
     };
@@ -152,35 +158,29 @@ function AppShell() {
     setLoading(true);
     setMessage("");
 
-    const endpoint =
-      mode === "login"
-        ? buildApiUrl("/api/v1/users/login")
-        : buildApiUrl("/api/v1/users/register");
-    const payload =
-      mode === "login"
-        ? { email: form.email, password: form.password }
-        : {
+    try {
+      let data: {
+        message?: string;
+        user?: unknown;
+      };
+
+      if (mode === "login") {
+        data = await authService.login({ email: form.email, password: form.password });
+      } else {
+        const response = await fetch(buildApiUrl("/api/v1/users/register"), {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
             username: form.username,
             email: form.email,
             password: form.password,
-          };
-
-    try {
-      const response = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-
-      const data = await parseJsonResponse<{
-        message?: string;
-        user?: unknown;
-        token?: string;
-        sessionId?: string;
-      }>(response);
-
-      if (!response.ok) {
-        throw new Error(getApiErrorMessage(data, "Request failed"));
+          }),
+        });
+        data = await parseJsonResponse<{ message?: string; user?: unknown }>(response);
+        if (!response.ok) {
+          throw new Error(getApiErrorMessage(data, "Request failed"));
+        }
       }
 
       if (mode === "signup") {
@@ -195,13 +195,7 @@ function AppShell() {
         setIsGuest(false);
         setLocalMessage(data.message || "");
         setMessage(data.message || "");
-        localStorage.setItem("snpl_user", JSON.stringify(data.user));
-        if (data.token) {
-          localStorage.setItem("snpl_token", data.token);
-        }
-        if (data.sessionId) {
-          localStorage.setItem("snpl_session_id", data.sessionId);
-        }
+        persistAuthState(data.user as UserProfile);
         window.dispatchEvent(new Event("auth:state-changed"));
       }
     } catch (error) {
