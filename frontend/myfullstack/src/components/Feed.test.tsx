@@ -61,3 +61,33 @@ describe("Feed request states", () => {
     expect(screen.queryByText(/No events yet/i)).not.toBeInTheDocument();
   });
 });
+
+describe("Feed portfolio links", () => {
+  it("does not render a link for an unsafe portfolio URL", () => {
+    render(
+      <Feed
+        posts={[
+          {
+            _id: "unsafe-post",
+            name: "Unsafe project",
+            description: "Project description",
+            portfolio: "javascript:alert(1)",
+          },
+        ]}
+        user={null}
+        viewMode="current"
+        requestState={{ status: "ready" }}
+        onRetry={() => {}}
+        onViewModeChange={() => {}}
+        onDeletePost={() => {}}
+      />,
+    );
+
+    expect(
+      screen.queryByRole("link", { name: /view project \/ portfolio/i }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Portfolio link unavailable",
+    );
+  });
+});

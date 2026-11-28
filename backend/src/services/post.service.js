@@ -14,6 +14,7 @@ import {
 } from "./contentOwnership.js";
 import { buildPostReviewUpdates } from "./postModeration.js";
 import { cacheService, getPublicFeedCacheTtlSeconds } from "./cache.service.js";
+import { normalizePortfolioUrl } from "./portfolioUrl.js";
 
 const parsePagination = (query) => {
   const page = query?.page ?? "1";
@@ -29,6 +30,10 @@ const createPost = async (principal, { name, description, portfolio }) => {
   if (!name || !description || !portfolio) {
     return createError(400, "Please provide name, description and portfolio");
   }
+  const safePortfolioUrl = normalizePortfolioUrl(portfolio);
+  if (!safePortfolioUrl) {
+    return createError(400, "Portfolio must be an absolute HTTP or HTTPS URL");
+  }
 
   const author = getContentAuthor(principal);
   if (!author) {
@@ -38,7 +43,7 @@ const createPost = async (principal, { name, description, portfolio }) => {
   const post = await createPostRepository({
     name,
     description,
-    portfolio,
+    portfolio: safePortfolioUrl,
     author,
   });
   await cacheService.invalidate("public-posts");
@@ -118,6 +123,13 @@ const updatePost = async (id, principal, payload = {}) => {
   const updates = pickPostContentUpdates(payload);
   if (Object.keys(updates).length === 0) {
     return createError(400, "Please provide data to update");
+  }
+  if (Object.hasOwn(updates, "portfolio")) {
+    const safePortfolioUrl = normalizePortfolioUrl(updates.portfolio);
+    if (!safePortfolioUrl) {
+      return createError(400, "Portfolio must be an absolute HTTP or HTTPS URL");
+    }
+    updates.portfolio = safePortfolioUrl;
   }
 
   const existingPost = await findPostById(id);
