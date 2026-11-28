@@ -1,6 +1,6 @@
 import { motion } from "framer-motion";
 import { Trash2 } from "lucide-react";
-import { getCoverStyle } from "../utils.ts";
+import { getCoverStyle, getSafeExternalUrl } from "../utils.ts";
 import type { FeedRequestState, PostItem, UserProfile } from "../types.ts";
 
 type FeedProps = {
@@ -86,7 +86,9 @@ export function Feed({
             isGridView ? "grid gap-4 grid-cols-2 md:grid-cols-3" : "space-y-4"
           }
         >
-          {posts.map((post) => (
+          {posts.map((post) => {
+            const portfolioUrl = getSafeExternalUrl(post.portfolio);
+            return (
             <motion.article
               key={post._id}
               initial={{ opacity: 0, y: 10 }}
@@ -134,14 +136,20 @@ export function Feed({
                     {post.description}
                   </p>
 
-                  <a
-                    href={post.portfolio}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="content-card-link"
-                  >
-                    View project / portfolio
-                  </a>
+                  {portfolioUrl ? (
+                    <a
+                      href={portfolioUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="content-card-link"
+                    >
+                      View project / portfolio
+                    </a>
+                  ) : (
+                    <p className="content-card-link" role="status">
+                      Portfolio link unavailable
+                    </p>
+                  )}
 
                   <div className="content-card-footer">
                     <div className="flex gap-2"></div>
@@ -159,7 +167,8 @@ export function Feed({
                 </div>
               ) : null}
             </motion.article>
-          ))}
+            );
+          })}
         </div>
       ) : null}
     </motion.section>
