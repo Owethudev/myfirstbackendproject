@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { registerUser, verifyUser, loginUser, logoutUser, updateUser, deleteUser, listUsers, updateUserStatus, updateUserRole, getAdminStats } from "../controllers/user.controller.js";
+import { registerUser, verifyUser, loginUser, logoutUser, getSession, updateUser, deleteUser, listUsers, updateUserStatus, updateUserRole, getAdminStats } from "../controllers/user.controller.js";
 import authorize from "../middleware/authorize.middleware.js";
 import { loginLimiter, signupLimiter } from "../middleware/rateLimiter.middleware.js";
 
@@ -11,6 +11,7 @@ router.route("/register").post(signupLimiter, registerUser);
 router.route("/verify/:token").get(verifyUser);
 router.route("/login").post(loginLimiter, loginUser);
 router.route("/logout").post(authorize("user", "admin"), logoutUser);
+router.route("/session").get(authorize("user", "admin"), getSession);
 router.route("/stats").get(authorize("admin"), getAdminStats);
 router.route("/list").get(authorize("admin"), listUsers);
 router.route("/status/:id").patch(authorize("admin"), updateUserStatus);

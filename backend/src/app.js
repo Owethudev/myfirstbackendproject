@@ -19,10 +19,23 @@ const getAllowedOrigins = () => new Set(
         .filter(Boolean),
 );
 
+const STATE_CHANGING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
 // This middleware restricts cross-origin requests to configured frontend origins and handles preflight requests.
 app.use((req, res, next) => {
     const requestOrigin = req.headers.origin;
-    if (requestOrigin && getAllowedOrigins().has(requestOrigin)) {
+    const allowedOrigins = getAllowedOrigins();
+    if (
+        requestOrigin &&
+        STATE_CHANGING_METHODS.has(req.method) &&
+        !allowedOrigins.has(requestOrigin)
+    ) {
+        return res.status(403).json({
+            success: false,
+            message: "Request origin is not allowed.",
+        });
+    }
+    if (requestOrigin && allowedOrigins.has(requestOrigin)) {
         res.header("Access-Control-Allow-Origin", requestOrigin);
         res.header("Vary", "Origin");
     }

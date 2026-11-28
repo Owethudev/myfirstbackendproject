@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { UserProfile } from "../types.ts";
 import { authService } from "../services/authService.ts";
+import { hasStoredSession } from "../services/sessionManager.ts";
 
 type AdminStats = {
   totalUsers: number;
@@ -279,8 +280,7 @@ export function AdminDashboard() {
       return;
     }
 
-    const token = localStorage.getItem("snpl_token") || "";
-    if (!token) {
+    if (!hasStoredSession()) {
       const timer = window.setTimeout(() => {
         setAccessError("Please log in again to access the dashboard.");
         setAccessLoading(false);

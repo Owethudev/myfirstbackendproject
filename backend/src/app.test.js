@@ -32,3 +32,34 @@ test('invalid JSON returns a structured 400 response', async () => {
     });
   }
 });
+
+test('state-changing requests reject untrusted browser origins', async () => {
+  const originalCorsOrigins = process.env.CORS_ORIGINS;
+  process.env.CORS_ORIGINS = "https://app.example.test";
+  const server = app.listen(0);
+
+  try {
+    const address = server.address();
+    assert.ok(address && typeof address === 'object');
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/v1/users/login`, {
+      method: 'POST',
+      headers: {
+        Origin: 'https://attacker.example.test',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ email: 'member@example.test', password: 'wrong' }),
+    });
+
+    assert.equal(response.status, 403);
+    assert.deepEqual(await response.json(), {
+      success: false,
+      message: "Request origin is not allowed.",
+    });
+  } finally {
+    await new Promise((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
+    if (originalCorsOrigins === undefined) delete process.env.CORS_ORIGINS;
+    else process.env.CORS_ORIGINS = originalCorsOrigins;
+  }
+});
