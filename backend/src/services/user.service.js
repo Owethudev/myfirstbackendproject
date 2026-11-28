@@ -1,3 +1,4 @@
+import bcrypt from "bcrypt";
 import { v4 as uuidv4 } from "uuid";
 import { sendVerificationEmail } from "../config/email.js";
 import { createError, createResult } from "../utils/controllerResponse.js";
@@ -16,6 +17,16 @@ import {
 } from "../repositories/user.repository.js";
 
 const VERIFICATION_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
+const DUMMY_PASSWORD_HASH = "$2b$10$AEaWEXNFNYHusKXsgqzbR.gbSK9EfRlksxP7bq2yUhyxxLubjX2WK";
+const LOGIN_FAILURE = "Invalid email or password.";
+const REGISTRATION_ACCEPTED_MESSAGE =
+  "If this email can be registered, verification instructions will be sent.";
+
+const registrationAccepted = () =>
+  createResult(202, {
+    success: true,
+    message: REGISTRATION_ACCEPTED_MESSAGE,
+  });
 
 const buildVerificationTokenExpiry = (now = new Date()) =>
   new Date(now.getTime() + VERIFICATION_TOKEN_TTL_MS);
@@ -42,7 +53,7 @@ const registerUser = async (
   const normalizedEmail = normalizeEmail(email);
   const existing = await findUserByEmail(normalizedEmail);
   if (existing) {
-    return createError(400, "User already exists");
+    return registrationAccepted();
   }
 
   const verificationToken = uuidv4();
@@ -72,15 +83,7 @@ const registerUser = async (
     return createError(500, "Account could not be created because the verification email could not be sent.");
   }
 
-  return createResult(201, {
-    success: true,
-    message: "User registered successfully. Please verify your email.",
-    user: {
-      id: user._id,
-      username: user.username,
-      email: user.email,
-    },
-  });
+  return registrationAccepted();
 };
 
 const verifyUser = async (token) => {
@@ -106,12 +109,13 @@ const loginUser = async ({ email, password }) => {
 
   const user = await findUserByEmail(normalizedEmail);
   if (!user) {
-    return createError(400, "User does not exist");
+    await bcrypt.compare(password, DUMMY_PASSWORD_HASH);
+    return createError(401, LOGIN_FAILURE);
   }
 
   const isMatch = await user.comparePassword(password);
   if (!isMatch) {
-    return createError(400, "Invalid credentials");
+    return createError(401, LOGIN_FAILURE);
   }
 
   if (!user.verified) {

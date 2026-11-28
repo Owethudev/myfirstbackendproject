@@ -3,6 +3,7 @@ import test from "node:test";
 import { User } from "../models/user.model.js";
 import {
   buildVerificationTokenExpiry,
+  loginUser,
   logoutUser,
   registerUser,
   resolveProfileUpdateTargetId,
@@ -61,6 +62,84 @@ test("registration deletes the newly created account when verification email del
     User.findOne = originalFindOne;
     User.create = originalCreate;
     User.findOneAndDelete = originalFindOneAndDelete;
+  }
+});
+
+test("registration returns the same accepted response for duplicate and new addresses", async () => {
+  const originalFindOne = User.findOne;
+  const originalCreate = User.create;
+  const existingUser = { _id: "existing-user", email: "member@example.test" };
+  const newUser = { _id: "new-user", username: "member", email: "member@example.test" };
+  const payload = {
+    username: "member",
+    email: "member@example.test",
+    password: "password123",
+  };
+
+  try {
+    User.findOne = async () => existingUser;
+    let duplicateEmailSent = false;
+    const duplicateResult = await registerUser(payload, async () => {
+      duplicateEmailSent = true;
+    });
+    assert.equal(duplicateEmailSent, false);
+
+    User.findOne = async () => null;
+    User.create = async () => newUser;
+    const newResult = await registerUser(payload, async () => undefined);
+
+    assert.deepEqual(duplicateResult, newResult);
+    assert.equal(duplicateResult.statusCode, 202);
+    assert.equal(
+      duplicateResult.payload.message,
+      "If this email can be registered, verification instructions will be sent.",
+    );
+    assert.equal(Object.hasOwn(duplicateResult.payload, "user"), false);
+  } finally {
+    User.findOne = originalFindOne;
+    User.create = originalCreate;
+  }
+});
+
+test("login returns the same generic response for unknown accounts and wrong passwords", async () => {
+  const originalFindOne = User.findOne;
+  const failures = [];
+  try {
+    User.findOne = async () => null;
+    failures.push(await loginUser({ email: "unknown@example.test", password: "wrong" }));
+
+    User.findOne = async () => ({
+      comparePassword: async () => false,
+      verified: true,
+    });
+    failures.push(await loginUser({ email: "known@example.test", password: "wrong" }));
+
+    assert.deepEqual(failures[0], failures[1]);
+    assert.deepEqual(failures[0], {
+      statusCode: 401,
+      payload: { message: "Invalid email or password." },
+    });
+  } finally {
+    User.findOne = originalFindOne;
+  }
+});
+
+test("login gives a verification hint only after the password is correct", async () => {
+  const originalFindOne = User.findOne;
+  try {
+    User.findOne = async () => ({
+      comparePassword: async () => true,
+      verified: false,
+    });
+
+    const result = await loginUser({
+      email: "unverified@example.test",
+      password: "correct-password",
+    });
+    assert.equal(result.statusCode, 403);
+    assert.equal(result.payload.message, "Please verify your email before logging in");
+  } finally {
+    User.findOne = originalFindOne;
   }
 });
 
