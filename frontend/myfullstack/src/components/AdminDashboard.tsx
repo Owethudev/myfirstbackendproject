@@ -44,17 +44,11 @@ type AuditLogEntry = {
   _id: string;
   timestamp: string;
   userId?: string | null;
-  username?: string | null;
-  email?: string | null;
   role?: string;
   method: string;
   path: string;
   statusCode?: number | null;
   durationMs?: number | null;
-  ipAddress?: string | null;
-  query?: unknown;
-  params?: unknown;
-  body?: unknown;
 };
 
 type AdminResourceState =
@@ -117,12 +111,6 @@ function isAuditLogEntry(value: unknown): value is AuditLogEntry {
     (value.userId === undefined ||
       value.userId === null ||
       typeof value.userId === "string") &&
-    (value.username === undefined ||
-      value.username === null ||
-      typeof value.username === "string") &&
-    (value.email === undefined ||
-      value.email === null ||
-      typeof value.email === "string") &&
     (value.role === undefined || typeof value.role === "string") &&
     typeof value.method === "string" &&
     typeof value.path === "string" &&
@@ -131,10 +119,7 @@ function isAuditLogEntry(value: unknown): value is AuditLogEntry {
       typeof value.statusCode === "number") &&
     (value.durationMs === undefined ||
       value.durationMs === null ||
-      typeof value.durationMs === "number") &&
-    (value.ipAddress === undefined ||
-      value.ipAddress === null ||
-      typeof value.ipAddress === "string")
+      typeof value.durationMs === "number")
   );
 }
 
@@ -883,7 +868,7 @@ export function AdminDashboard() {
                               {new Date(entry.timestamp).toLocaleString()}
                             </td>
                             <td className="px-2 py-3">
-                              {entry.username ?? entry.email ?? "Guest"}
+                              {entry.userId ? `User ${entry.userId.slice(-8)}` : "Guest"}
                             </td>
                             <td className="px-2 py-3">{entry.method}</td>
                             <td className="px-2 py-3 truncate max-w-[240px]">

@@ -45,36 +45,43 @@ const sanitizeAuditPath = (requestUrl) => {
     }
 
     const searchParams = new URLSearchParams(query);
-    for (const key of searchParams.keys()) {
-        if (isSensitiveField(key)) {
-            searchParams.set(key, "[REDACTED]");
+    const safeSearchParams = new URLSearchParams();
+    for (const key of ["page", "limit"]) {
+        const value = searchParams.get(key);
+        if (value && /^\d{1,6}$/.test(value)) {
+            safeSearchParams.set(key, value);
         }
     }
 
-    const safeQuery = searchParams.toString();
+    const safeQuery = safeSearchParams.toString();
     return `${safePathname}${safeQuery ? `?${safeQuery}` : ""}${fragment}`;
 };
 
+const ROUTINE_GUEST_FEED_PATHS = new Set([
+    "/health",
+    "/api/v1/posts/getPosts",
+    "/api/v1/events/getEvents",
+]);
+
+const shouldSkipAuditRequest = (req) =>
+    req.method === "GET" &&
+    !req.user &&
+    ROUTINE_GUEST_FEED_PATHS.has(req.path);
+
+const buildAuditRecordData = (req) => ({
+    userId: req.user?.id || null,
+    role: req.user?.role || "guest",
+    method: req.method,
+    path: sanitizeAuditPath(req.originalUrl || req.url),
+});
+
 const auditMiddleware = (req, res, next) => {
-    if (req.path.startsWith("/api/v1/audit")) {
+    if (req.path.startsWith("/api/v1/audit") || shouldSkipAuditRequest(req)) {
         return next();
     }
 
     const startTime = Date.now();
-    const user = req.user || {};
-
-    const auditRecord = new AuditLog({
-        userId: user.id || null,
-        username: user.username || null,
-        email: user.email || null,
-        role: user.role || "guest",
-        method: req.method,
-        path: sanitizeAuditPath(req.originalUrl || req.url),
-        query: sanitizeObject(req.query || {}),
-        params: sanitizeObject(req.params || {}),
-        body: sanitizeObject(req.body || {}),
-        ipAddress: req.ip || req.headers["x-forwarded-for"] || req.connection?.remoteAddress || null,
-    });
+    const auditRecord = new AuditLog(buildAuditRecordData(req));
 
     res.on("finish", async () => {
         try {
@@ -89,5 +96,10 @@ const auditMiddleware = (req, res, next) => {
     next();
 };
 
-export { sanitizeAuditPath, sanitizeObject };
+export {
+    buildAuditRecordData,
+    sanitizeAuditPath,
+    sanitizeObject,
+    shouldSkipAuditRequest,
+};
 export default auditMiddleware;
