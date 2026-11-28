@@ -2,6 +2,7 @@ import dotenv from "dotenv";
 import path from "path";
 import { fileURLToPath } from "url";
 import https from "https";
+import { escapeHtml } from "../utils/emailHtml.js";
 
 // Get the current file path so we can resolve the backend .env file reliably.
 const __filename = fileURLToPath(import.meta.url);
@@ -84,7 +85,7 @@ const sendVerificationEmail = async ({ to, username, verificationUrl }) => {
             </tr>
             <tr>
               <td style="padding:32px 30px 16px;color:#0f172a;">
-                <p style="margin:0 0 18px;font-size:18px;font-weight:600;">Hi ${username},</p>
+                <p style="margin:0 0 18px;font-size:18px;font-weight:600;">Hi ${escapeHtml(username)},</p>
                 <p style="margin:0 0 20px;font-size:15px;line-height:1.75;color:#475569;">
                   Thanks for creating your SNPLPORT account. To get started, please confirm your email address by clicking the button below.
                 </p>
@@ -92,13 +93,13 @@ const sendVerificationEmail = async ({ to, username, verificationUrl }) => {
             </tr>
             <tr>
               <td style="padding:0 30px 24px;">
-                <a href="${verificationUrl}" style="display:inline-block;background:#4f46e5;color:#ffffff;text-decoration:none;padding:14px 24px;border-radius:12px;font-size:16px;font-weight:600;">Verify my email</a>
+                <a href="${escapeHtml(verificationUrl)}" style="display:inline-block;background:#4f46e5;color:#ffffff;text-decoration:none;padding:14px 24px;border-radius:12px;font-size:16px;font-weight:600;">Verify my email</a>
               </td>
             </tr>
             <tr>
               <td style="padding:0 30px 18px;color:#64748b;font-size:14px;line-height:1.75;">
                 <p style="margin:0 0 10px;">If the button does not work, copy and paste the link below into your browser:</p>
-                <p style="margin:0;"><a href="${verificationUrl}" style="color:#4f46e5;word-break:break-all;text-decoration:none;">${verificationUrl}</a></p>
+                <p style="margin:0;"><a href="${escapeHtml(verificationUrl)}" style="color:#4f46e5;word-break:break-all;text-decoration:none;">${escapeHtml(verificationUrl)}</a></p>
               </td>
             </tr>
             <tr>
@@ -144,7 +145,7 @@ const sendPasswordResetEmail = async ({ to, username, resetUrl }) => {
             </tr>
             <tr>
               <td style="padding:32px 30px 16px;color:#0f172a;">
-                <p style="margin:0 0 18px;font-size:18px;font-weight:600;">Hello ${username},</p>
+                <p style="margin:0 0 18px;font-size:18px;font-weight:600;">Hello ${escapeHtml(username)},</p>
                 <p style="margin:0 0 20px;font-size:15px;line-height:1.75;color:#475569;">
                   We received a request to reset your SNPLPORT password. Click the button below to choose a new password.
                 </p>
@@ -152,14 +153,14 @@ const sendPasswordResetEmail = async ({ to, username, resetUrl }) => {
             </tr>
             <tr>
               <td style="padding:0 30px 24px;">
-                <a href="${resetUrl}" style="display:inline-block;background:#4f46e5;color:#ffffff;text-decoration:none;padding:14px 24px;border-radius:12px;font-size:16px;font-weight:600;">Reset my password</a>
+                <a href="${escapeHtml(resetUrl)}" style="display:inline-block;background:#4f46e5;color:#ffffff;text-decoration:none;padding:14px 24px;border-radius:12px;font-size:16px;font-weight:600;">Reset my password</a>
               </td>
             </tr>
             <tr>
               <td style="padding:0 30px 18px;color:#64748b;font-size:14px;line-height:1.75;">
                 <p style="margin:0 0 10px;">This link expires in 15 minutes.</p>
                 <p style="margin:0 0 10px;">If the button does not work, paste this link into your browser:</p>
-                <p style="margin:0;"><a href="${resetUrl}" style="color:#4f46e5;word-break:break-all;text-decoration:none;">${resetUrl}</a></p>
+                <p style="margin:0;"><a href="${escapeHtml(resetUrl)}" style="color:#4f46e5;word-break:break-all;text-decoration:none;">${escapeHtml(resetUrl)}</a></p>
               </td>
             </tr>
             <tr>
