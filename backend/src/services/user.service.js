@@ -34,6 +34,7 @@ const validateRequiredFields = (fields, payload) => {
 const registerUser = async (
   { username, email, password },
   sendVerification = sendVerificationEmail,
+  logger = console,
 ) => {
   const inputValidation = validateRequiredFields({ username, email, password }, { username, email, password });
   if (inputValidation) return inputValidation;
@@ -65,9 +66,10 @@ const registerUser = async (
     });
   } catch (emailError) {
     await deleteUserByEmail(user.email);
-    return createError(500, "Account could not be created because the verification email could not be sent.", {
-      error: emailError.message,
+    logger.error("Verification email delivery failed", {
+      errorType: emailError instanceof Error ? emailError.name : "UnknownError",
     });
+    return createError(500, "Account could not be created because the verification email could not be sent.");
   }
 
   return createResult(201, {

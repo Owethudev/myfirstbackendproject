@@ -23,6 +23,7 @@ test("registration deletes the newly created account when verification email del
   const originalFindOneAndDelete = User.findOneAndDelete;
   const createdUsers = [];
   const deletedEmails = [];
+  const loggedErrors = [];
 
   User.findOne = async () => null;
   User.create = async (payload) => {
@@ -43,8 +44,9 @@ test("registration deletes the newly created account when verification email del
         password: "password123",
       },
       async () => {
-        throw new Error("Email provider unavailable");
+        throw new Error("Provider response leaked-secret");
       },
+      { error: (...args) => loggedErrors.push(args) },
     );
 
     assert.equal(result.statusCode, 500);
@@ -52,6 +54,8 @@ test("registration deletes the newly created account when verification email del
       result.payload.message,
       "Account could not be created because the verification email could not be sent.",
     );
+    assert.equal(Object.hasOwn(result.payload, "error"), false);
+    assert.deepEqual(loggedErrors, [["Verification email delivery failed", { errorType: "Error" }]]);
     assert.deepEqual(deletedEmails, ["new.member@example.test"]);
   } finally {
     User.findOne = originalFindOne;
