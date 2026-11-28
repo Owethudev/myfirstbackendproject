@@ -367,18 +367,12 @@ describe("AdminDashboard user search", () => {
           {
             _id: "audit-1",
             timestamp: "2026-11-11T12:00:00.000Z",
-            userId: "admin-1",
-            username: "admin",
-            email: "admin@example.test",
+            userId: "507f1f77bcf86cd799439011",
             role: "admin",
             method: "GET",
             path: "/api/v1/users/stats",
             statusCode: 200,
             durationMs: 12,
-            ipAddress: "127.0.0.1",
-            query: {},
-            params: {},
-            body: {},
           },
         ],
       });
@@ -391,5 +385,6 @@ describe("AdminDashboard user search", () => {
     expect(await screen.findByText("No audit logs available.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     expect(await screen.findByText("/api/v1/users/stats")).toBeInTheDocument();
+    expect(screen.getByText("User 99439011")).toBeInTheDocument();
   });
 });

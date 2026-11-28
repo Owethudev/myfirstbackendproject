@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { sanitizeAuditPath, sanitizeObject } from "./audit.middleware.js";
+import {
+    buildAuditRecordData,
+    sanitizeAuditPath,
+    sanitizeObject,
+    shouldSkipAuditRequest,
+} from "./audit.middleware.js";
 
 test("audit paths redact verification tokens while retaining route context", () => {
     const path = sanitizeAuditPath(
@@ -9,7 +14,7 @@ test("audit paths redact verification tokens while retaining route context", () 
 
     assert.equal(
         path,
-        "/api/v1/users/verify/[REDACTED]?source=email&page=1",
+        "/api/v1/users/verify/[REDACTED]?page=1",
     );
     assert.equal(path.includes("verification-secret"), false);
 });
@@ -21,7 +26,7 @@ test("audit paths redact sensitive query values and preserve ordinary values", (
 
     assert.equal(
         path,
-        "/api/v1/posts?page=2&access_token=%5BREDACTED%5D&category=design",
+        "/api/v1/posts?page=2",
     );
     assert.equal(path.includes("query-secret"), false);
 });
@@ -40,7 +45,58 @@ test("audit object sanitization redacts token fields case-insensitively", () => 
 
 test("ordinary audit paths remain unchanged", () => {
     assert.equal(
-        sanitizeAuditPath("/api/v1/users/list?page=1&limit=20"),
+        sanitizeAuditPath("/api/v1/users/list?page=1&limit=20&search=someone@example.test"),
         "/api/v1/users/list?page=1&limit=20",
     );
+});
+
+test("routine unauthenticated feed reads do not create audit records", () => {
+    assert.equal(shouldSkipAuditRequest({
+        method: "GET",
+        path: "/health",
+        user: null,
+    }), true);
+    assert.equal(shouldSkipAuditRequest({
+        method: "GET",
+        path: "/api/v1/posts/getPosts",
+        user: null,
+    }), true);
+    assert.equal(shouldSkipAuditRequest({
+        method: "GET",
+        path: "/api/v1/events/getEvents",
+        user: null,
+    }), true);
+    assert.equal(shouldSkipAuditRequest({
+        method: "GET",
+        path: "/api/v1/users/list",
+        user: null,
+    }), false);
+    assert.equal(shouldSkipAuditRequest({
+        method: "GET",
+        path: "/api/v1/posts/getPosts",
+        user: { id: "user-id", role: "user" },
+    }), false);
+});
+
+test("audit records omit IP addresses, direct identity fields, and request values", () => {
+    const record = buildAuditRecordData({
+        method: "POST",
+        originalUrl: "/api/v1/posts/create?search=private",
+        user: {
+            id: "507f1f77bcf86cd799439011",
+            username: "member-name",
+            email: "member@example.test",
+            role: "user",
+        },
+        query: { search: "private" },
+        body: { description: "private text" },
+        headers: { "x-forwarded-for": "192.0.2.1" },
+    });
+
+    assert.deepEqual(record, {
+        userId: "507f1f77bcf86cd799439011",
+        role: "user",
+        method: "POST",
+        path: "/api/v1/posts/create",
+    });
 });

@@ -133,6 +133,8 @@ Feed cache keys are versioned separately for posts and events. Successful post c
 
 The feed models declare indexes for newest-first post and event listings and reported-post listings. Apply and verify these indexes through the deployment's normal MongoDB index migration process before rollout; this change does not connect to or modify a production database.
 
+Audit logs retain actor IDs and request action metadata for 90 days. The application skips routine unauthenticated post/event feed reads and does not store request bodies, search terms, usernames, email addresses, or IP addresses in new audit records. After deploying the audit schema change, run `npm --prefix backend run migrate:audit-retention` once with `MONGODB_URI` configured to remove legacy request metadata, backfill expiration dates, and create the timestamp and TTL indexes. The migration expires legacy records 90 days after their original timestamp, so records already older than 90 days will be removed by MongoDB's TTL monitor after the migration.
+
 ## Installation
 
 ### 1. Install root dependencies
