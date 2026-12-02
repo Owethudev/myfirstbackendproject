@@ -14,6 +14,7 @@ import {
   Navigate,
   Route,
   Routes,
+  useNavigate,
   useLocation,
 } from "react-router-dom";
 import "./App.css";
@@ -24,6 +25,8 @@ import { ForgotPasswordPage } from "./components/ForgotPasswordPage.tsx";
 import { Header } from "./components/Header.tsx";
 import { ProfileDrawer } from "./components/ProfileDrawer.tsx";
 import { ResetPasswordPage } from "./components/ResetPasswordPage.tsx";
+import { GroupCreationPage } from "./components/GroupCreationPage.tsx";
+import { GroupDetailsPage } from "./components/GroupDetailsPage.tsx";
 import { buildApiUrl, getApiErrorMessage, parseJsonResponse } from "./api.ts";
 import { authService } from "./services/authService.ts";
 import { apiClient } from "./services/apiClient.ts";
@@ -72,6 +75,7 @@ const EMPTY_EVENT_FORM: EventForm = {
 };
 
 function AppShell() {
+  const navigate = useNavigate();
   const [mode, setMode] = useState<AuthMode>("login");
   const [form, setForm] = useState<AuthForm>(EMPTY_AUTH_FORM);
   const { user, hasSession, message, signOut, setMessage } = useAuth();
@@ -565,6 +569,11 @@ function AppShell() {
             >
               Events
             </button>
+            {user ? (
+              <button type="button" onClick={() => navigate("/groups/new")}>
+                Create group
+              </button>
+            ) : null}
             {user?.role === "admin" ? (
               <button
                 type="button"
@@ -621,6 +630,11 @@ function AppRoutes() {
           <Route path="/" element={<AppShell />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password/:token" element={<ResetPasswordPage />} />
+          <Route
+            path="/groups/new"
+            element={getStoredUser() ? <GroupCreationPage /> : <Navigate to="/" replace />}
+          />
+          <Route path="/groups/:groupId" element={<GroupDetailsPage />} />
           <Route
             path="/admin"
             element={
