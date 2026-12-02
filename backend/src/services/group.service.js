@@ -219,6 +219,12 @@ export const createGroupService = ({ repository = {
         ...serializePublicGroup(result.group),
         visibility: result.group.visibility,
         membership: result.ownMembership ? { status: result.ownMembership.status, createdAt: result.ownMembership.createdAt, updatedAt: result.ownMembership.updatedAt } : null,
+        permissions: result.permissions ?? { isOwner: false, isMember: false, canViewMembers: false },
+        ...(result.virtualAccount ? { virtualAccount: {
+          balance: Number((result.virtualAccount.balanceCents / 100).toFixed(2)),
+          currency: result.virtualAccount.currency,
+          status: result.virtualAccount.status,
+        } } : {}),
         ...(result.members ? { members: result.members.map((member) => ({ username: member.user?.username ?? null, joinedAt: member.createdAt })) } : {}),
       },
     });

@@ -1,0 +1,69 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { apiClient } from "../services/apiClient.ts";
+import { GroupDiscoveryPage } from "./GroupDiscoveryPage.tsx";
+
+vi.mock("../services/apiClient.ts", () => ({ apiClient: { get: vi.fn() } }));
+
+const asResponse = (value: unknown) => value as Awaited<ReturnType<typeof apiClient.get>>;
+const group = {
+  id: "group-1", name: "Weekend hikers", description: "Walks around Cape Town", category: "Outdoors",
+  targetAmount: 2500, currency: "ZAR", currentMemberCount: 2, maxMembers: 8,
+  owner: { username: "owethu" }, status: "ACTIVE", createdAt: "2026-11-20T12:00:00.000Z",
+};
+const pageResponse = (page = 1, pages = 1, data = [group]) => asResponse({
+  data,
+  pagination: { page, limit: 12, total: data.length, pages },
+});
+const renderPage = () => render(<MemoryRouter><GroupDiscoveryPage /></MemoryRouter>);
+
+describe("GroupDiscoveryPage", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("loads public groups from the backend and displays permitted card details", async () => {
+    vi.mocked(apiClient.get).mockResolvedValue(pageResponse());
+    renderPage();
+    expect(screen.getByRole("status")).toHaveTextContent("Loading groups");
+    expect(await screen.findByRole("heading", { name: "Weekend hikers" })).toBeInTheDocument();
+    expect(screen.getByText("Outdoors")).toBeInTheDocument();
+    expect(screen.getByText(/organised by/i)).toHaveTextContent("owethu");
+    expect(screen.getByText("2/8 members")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /view group/i })).toHaveAttribute("href", "/groups/group-1");
+    expect(apiClient.get).toHaveBeenCalledWith("/api/v1/groups?page=1&limit=12");
+    expect(screen.queryByText(/account/i)).not.toBeInTheDocument();
+  });
+
+  it("submits name and category filters as encoded backend query values", async () => {
+    vi.mocked(apiClient.get).mockResolvedValue(pageResponse());
+    renderPage();
+    await screen.findByRole("heading", { name: "Weekend hikers" });
+    fireEvent.change(screen.getByRole("textbox", { name: "Search groups" }), { target: { value: "weekend walk" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Filter by category" }), { target: { value: "Outdoors" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    await waitFor(() => expect(apiClient.get).toHaveBeenLastCalledWith("/api/v1/groups?page=1&limit=12&search=weekend+walk&category=Outdoors"));
+  });
+
+  it("paginates using the API result and requests the next page", async () => {
+    vi.mocked(apiClient.get).mockResolvedValue(pageResponse(1, 3));
+    renderPage();
+    expect(await screen.findByText("Page 1 of 3")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(apiClient.get).toHaveBeenLastCalledWith("/api/v1/groups?page=2&limit=12"));
+  });
+
+  it("shows an empty state without substituting sample groups", async () => {
+    vi.mocked(apiClient.get).mockResolvedValue(pageResponse(1, 0, []));
+    renderPage();
+    expect(await screen.findByRole("heading", { name: "No groups found" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Weekend hikers" })).not.toBeInTheDocument();
+  });
+
+  it("shows API errors and retries the backend request", async () => {
+    vi.mocked(apiClient.get).mockRejectedValueOnce(new Error("Groups are unavailable.")).mockResolvedValueOnce(pageResponse());
+    renderPage();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Groups are unavailable.");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("heading", { name: "Weekend hikers" })).toBeInTheDocument();
+  });
+});

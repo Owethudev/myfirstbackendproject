@@ -14,7 +14,8 @@ const asApiResponse = (value: unknown) => value as Awaited<ReturnType<typeof api
 const detailFixture = {
   id: "group-123", name: "Weekend hikers", description: "Hiking together", category: "Outdoors",
   targetAmount: 2500, currency: "ZAR", currentMemberCount: 1, maxMembers: 8,
-  owner: { username: "owethu" }, status: "ACTIVE",
+  owner: { username: "owethu" }, status: "ACTIVE", membership: null,
+  permissions: { isOwner: false, isMember: false, canViewMembers: false },
 };
 const renderCreate = () => render(
   <MemoryRouter initialEntries={["/groups/new"]}>

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import mongoose from "mongoose";
 import test from "node:test";
 import { AuditLog } from "../models/auditlog.model.js";
+import { GroupAccount } from "../models/groupAccount.model.js";
 import { GroupMembership } from "../models/groupMembership.model.js";
 import { Group } from "../models/group.model.js";
 import { User } from "../models/user.model.js";
@@ -19,7 +20,7 @@ test("group discovery and membership approval are private, audited, idempotent, 
   let groups = [];
   let users = [];
   try {
-    await Promise.all([Group.init(), GroupMembership.init(), AuditLog.init(), User.init()]);
+    await Promise.all([Group.init(), GroupAccount.init(), GroupMembership.init(), AuditLog.init(), User.init()]);
     users = await User.create(userNames.map((username) => ({ username, email: `${username}@example.test`, password: "groups-test-password", verified: true, suspended: false })));
     const [owner, member, left, right] = users;
     groups = await Group.create([
@@ -27,6 +28,10 @@ test("group discovery and membership approval are private, audited, idempotent, 
       { name: `Capacity Race ${suffix}`, description: "Concurrent fixture", category: "Testing", owner: owner._id, targetAmountCents: 90000, currency: "ZAR", maxMembers: 2, currentMemberCount: 1, visibility: "PUBLIC", status: "ACTIVE" },
     ]);
     const [group, raceGroup] = groups;
+    await GroupAccount.create([
+      { group: group._id, accountName: `Mountain Walk ${suffix} Group Account`, balanceCents: 0, currency: "ZAR", status: "ACTIVE" },
+      { group: raceGroup._id, accountName: `Capacity Race ${suffix} Group Account`, balanceCents: 0, currency: "ZAR", status: "ACTIVE" },
+    ]);
     await GroupMembership.create([
       { group: group._id, user: owner._id, status: "APPROVED", isCurrent: true },
       { group: raceGroup._id, user: owner._id, status: "APPROVED", isCurrent: true },
@@ -42,6 +47,8 @@ test("group discovery and membership approval are private, audited, idempotent, 
     assert.equal(details.group.currentMemberCount, 1);
     assert.equal(details.ownMembership, null);
     assert.equal(details.members, null);
+    assert.equal(details.virtualAccount, null);
+    assert.deepEqual(details.permissions, { isOwner: false, isMember: false, canViewMembers: false });
     assert.equal((await repository.requestMembership({ groupId: group._id, userId: owner._id })).kind, "owner");
 
     const pending = await repository.requestMembership({ groupId: group._id, userId: member._id });
@@ -51,11 +58,19 @@ test("group discovery and membership approval are private, audited, idempotent, 
     assert.equal((await repository.requestMembership({ groupId: group._id, userId: member._id })).kind, "duplicate");
     assert.equal((await repository.listMembershipRequests({ groupId: group._id, ownerId: member._id })).kind, "forbidden");
     assert.equal((await repository.listMembershipRequests({ groupId: group._id, ownerId: owner._id })).requests.length, 1);
+    const pendingDetails = await repository.getPublicGroup({ groupId: group._id, userId: member._id });
+    assert.equal(pendingDetails.ownMembership.status, "PENDING");
+    assert.equal(pendingDetails.virtualAccount, null);
+    const ownerDetails = await repository.getPublicGroup({ groupId: group._id, userId: owner._id });
+    assert.equal(ownerDetails.permissions.isOwner, true);
+    assert.equal(ownerDetails.permissions.canViewMembers, true);
+    assert.equal(ownerDetails.virtualAccount.status, "ACTIVE");
 
     const rejected = await repository.decideMembership({ groupId: group._id, requestId: pending.membership._id, ownerId: owner._id, decision: "REJECTED" });
     assert.equal(rejected.membership.status, "REJECTED");
     assert.equal(await AuditLog.countDocuments({ action: "group.membership_rejected", resourceId: group._id }), 1);
     assert.equal((await repository.getPublicGroup({ groupId: group._id, userId: member._id })).ownMembership.status, "REJECTED");
+    assert.equal((await repository.getPublicGroup({ groupId: group._id, userId: member._id })).virtualAccount, null);
     const resubmitted = await repository.requestMembership({ groupId: group._id, userId: member._id });
     assert.equal(resubmitted.kind, "created");
     assert.equal((await repository.getPublicGroup({ groupId: group._id, userId: member._id })).ownMembership.status, "PENDING");
@@ -64,6 +79,12 @@ test("group discovery and membership approval are private, audited, idempotent, 
     const approvedDetails = await repository.getPublicGroup({ groupId: group._id, userId: member._id });
     assert.equal(approvedDetails.members.length, 2);
     assert.ok(approvedDetails.members.every((entry) => entry.user?.username));
+    assert.deepEqual({
+      balanceCents: approvedDetails.virtualAccount.balanceCents,
+      currency: approvedDetails.virtualAccount.currency,
+      status: approvedDetails.virtualAccount.status,
+    }, { balanceCents: 0, currency: "ZAR", status: "ACTIVE" });
+    assert.equal(approvedDetails.permissions.isMember, true);
     assert.equal((await repository.decideMembership({ groupId: group._id, requestId: resubmitted.membership._id, ownerId: owner._id, decision: "APPROVED" })).kind, "replayed");
     assert.equal((await Group.findById(group._id).lean()).currentMemberCount, 2);
     assert.equal(await AuditLog.countDocuments({ action: "group.membership_approved", resourceId: group._id }), 1);
@@ -87,6 +108,7 @@ test("group discovery and membership approval are private, audited, idempotent, 
     const ids = groups.map((group) => group._id);
     await AuditLog.deleteMany({ resourceType: "group", resourceId: { $in: ids } });
     await GroupMembership.deleteMany({ group: { $in: ids } });
+    await GroupAccount.deleteMany({ group: { $in: ids } });
     await Group.deleteMany({ _id: { $in: ids } });
     await User.deleteMany({ _id: { $in: users.map((user) => user._id) } });
     await mongoose.disconnect();

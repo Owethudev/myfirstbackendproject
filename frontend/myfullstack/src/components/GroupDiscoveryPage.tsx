@@ -1,0 +1,123 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { ArrowLeft, ArrowRight, Search, Users } from "lucide-react";
+import { Link } from "react-router-dom";
+import { apiClient } from "../services/apiClient.ts";
+
+type PublicGroup = {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  targetAmount: number;
+  currency: string;
+  currentMemberCount: number;
+  maxMembers: number;
+  owner: { username: string } | null;
+  status: string;
+  createdAt: string;
+};
+
+type DiscoveryResponse = {
+  data: PublicGroup[];
+  pagination: { page: number; limit: number; total: number; pages: number };
+};
+
+export function GroupDiscoveryPage() {
+  const [searchInput, setSearchInput] = useState("");
+  const [categoryInput, setCategoryInput] = useState("");
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("");
+  const [page, setPage] = useState(1);
+  const [loaded, setLoaded] = useState<{ key: string; result?: DiscoveryResponse; error?: string } | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const requestKey = JSON.stringify({ page, search, category, refreshKey });
+  const loading = loaded?.key !== requestKey;
+  const result = loaded?.key === requestKey ? loaded.result ?? null : null;
+  const error = loaded?.key === requestKey ? loaded.error ?? "" : "";
+
+  useEffect(() => {
+    let isMounted = true;
+    const params = new URLSearchParams({ page: String(page), limit: "12" });
+    if (search) params.set("search", search);
+    if (category) params.set("category", category);
+    void apiClient.get(`/api/v1/groups?${params.toString()}`)
+      .then((response) => {
+        if (isMounted) setLoaded({ key: requestKey, result: response as DiscoveryResponse });
+      })
+      .catch((requestError: unknown) => {
+        if (isMounted) setLoaded({ key: requestKey, error: requestError instanceof Error ? requestError.message : "Unable to load groups." });
+      });
+    return () => { isMounted = false; };
+  }, [page, search, category, refreshKey, requestKey]);
+
+  const applyFilters = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setPage(1);
+    setSearch(searchInput.trim());
+    setCategory(categoryInput.trim());
+  };
+
+  const clearFilters = () => {
+    setSearchInput("");
+    setCategoryInput("");
+    setSearch("");
+    setCategory("");
+    setPage(1);
+  };
+
+  return (
+    <main className="group-page-shell">
+      <div className="group-page-topbar">
+        <Link className="group-back-link" to="/"><ArrowLeft size={16} /> Back to SNPL PORT</Link>
+        <span className="group-page-brand">SNPL <span>GROUPS</span></span>
+      </div>
+      <section className="group-discovery-content" aria-labelledby="group-discovery-title">
+        <div className="group-discovery-heading">
+          <p className="group-form-eyebrow">Find your people</p>
+          <h1 id="group-discovery-title">Discover groups</h1>
+          <p>Explore public groups and request to join one that fits your plans.</p>
+        </div>
+
+        <form className="group-filter-form" onSubmit={applyFilters} role="search">
+          <label htmlFor="group-search">Search groups</label>
+          <div className="group-filter-controls">
+            <div className="group-search-input-wrap"><Search size={17} aria-hidden="true" /><input id="group-search" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="Search by group name" maxLength={80} /></div>
+            <label className="sr-only" htmlFor="group-category">Filter by category</label>
+            <input id="group-category" value={categoryInput} onChange={(event) => setCategoryInput(event.target.value)} placeholder="Category" maxLength={64} />
+            <button className="group-filter-button" type="submit">Search</button>
+          </div>
+        </form>
+
+        {error ? <div className="group-discovery-error" role="alert"><span>{error}</span><button type="button" onClick={() => setRefreshKey((value) => value + 1)}>Try again</button></div> : null}
+        {loading ? <div className="group-discovery-loading" role="status" aria-live="polite">Loading groups…</div> : null}
+        {!loading && !error && result?.data.length === 0 ? (
+          <div className="group-empty-state"><Users size={26} /><h2>No groups found</h2><p>Try a different name or category.</p><button type="button" onClick={clearFilters}>Clear filters</button></div>
+        ) : null}
+
+        {!loading && !error && result?.data.length ? <>
+          <p className="group-result-count">{result.pagination.total} {result.pagination.total === 1 ? "group" : "groups"} available</p>
+          <div className="group-discovery-grid">
+            {result.data.map((group) => (
+              <article className="group-discovery-card" key={group.id}>
+                <div className="group-card-topline"><span className="group-category-pill">{group.category}</span><span className="group-status-label">{group.status.toLowerCase()}</span></div>
+                <h2>{group.name}</h2>
+                <p className="group-card-description">{group.description || "No description provided."}</p>
+                <p className="group-card-owner">Organised by <strong>{group.owner?.username ?? "SNPL member"}</strong></p>
+                <div className="group-card-stats">
+                  <span><Users size={16} aria-hidden="true" /> {group.currentMemberCount}/{group.maxMembers} members</span>
+                  <span>{new Intl.NumberFormat("en-ZA", { style: "currency", currency: group.currency }).format(group.targetAmount)}</span>
+                </div>
+                <Link className="group-card-action" to={`/groups/${encodeURIComponent(group.id)}`}>View group <ArrowRight size={16} /></Link>
+              </article>
+            ))}
+          </div>
+          {result.pagination.pages > 1 ? <nav className="group-pagination" aria-label="Group pages">
+            <button type="button" onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={page <= 1 || loading}><ArrowLeft size={15} /> Previous</button>
+            <span>Page {page} of {result.pagination.pages}</span>
+            <button type="button" onClick={() => setPage((value) => Math.min(result.pagination.pages, value + 1))} disabled={page >= result.pagination.pages || loading}>Next <ArrowRight size={15} /></button>
+          </nav> : null}
+        </> : null}
+      </section>
+    </main>
+  );
+}
