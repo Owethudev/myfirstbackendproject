@@ -472,6 +472,9 @@ function AppShell() {
                   onRetry={() => void postFeed.loadPage()}
                   onViewModeChange={setFeedLayout}
                   onDeletePost={handleDeletePost}
+                  onCommentCountChange={(postId, count) =>
+                    postFeed.updateItem(postId, { commentCount: count })
+                  }
                 />
                 {postFeed.hasNextPage ? (
                   <div className="load-more-wrap">

@@ -1,4 +1,5 @@
 import { Post } from "../models/post.model.js";
+import { Comment } from "../models/comment.model.js";
 
 const createPost = async (payload) => Post.create(payload);
 
@@ -17,6 +18,8 @@ const findPostByIdAndUpdate = async (id, updates) => Post.findByIdAndUpdate(id, 
 
 const deletePostById = async (id) => Post.findByIdAndDelete(id);
 
+const deleteCommentsForPost = async (id) => Comment.deleteMany({ post: id });
+
 const savePost = async (post) => post.save();
 
 export {
@@ -25,6 +28,7 @@ export {
   findPostById,
   findPostByIdAndUpdate,
   deletePostById,
+  deleteCommentsForPost,
   savePost,
 };
 
@@ -34,5 +38,6 @@ export default {
   findPostById,
   findPostByIdAndUpdate,
   deletePostById,
+  deleteCommentsForPost,
   savePost,
 };

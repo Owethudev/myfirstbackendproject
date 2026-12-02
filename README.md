@@ -31,6 +31,7 @@ The app is designed to feel modern and responsive while keeping the backend orga
 - View all project posts in a dynamic feed
 - Search posts by name, description, portfolio, or author
 - Paginated loading for better performance
+- Paginated comments on projects, with owner-only editing and deletion
 - Responsive UI with feed layout switching
 
 ### Events Feed
@@ -207,11 +208,22 @@ http://localhost:5173
 - `PATCH /api/v1/posts/update/:id`
 - `DELETE /api/v1/posts/delete/:id`
 
+### Comments
+
+- `GET /api/v1/posts/:postId/comments?page=1&limit=20` — public paginated comments, newest first (maximum page size: 50)
+- `POST /api/v1/posts/:postId/comments` — authenticated; JSON body `{ "content": "..." }`
+- `PATCH /api/v1/comments/:commentId` — authenticated comment owner; JSON body `{ "content": "..." }`
+- `DELETE /api/v1/comments/:commentId` — authenticated comment owner
+
+Comment authors are taken from the verified session, never from request data. Content is trimmed and limited to 1–1000 characters by default; deployments may set backend `MAX_COMMENT_LENGTH` and frontend build variable `VITE_MAX_COMMENT_LENGTH` to the same value from 1 to 5000. The server enforces its setting. Each post stores a denormalized comment count so feed pages do not query comments for every post. The API loads comments only when a viewer opens that post's comment section. Responses expose the author's ID and username only. React renders comment text as text, not HTML. Comment writes are limited to 20 per IP per 15 minutes in addition to the general API limit. Comment indexes support newest-first per-post pagination and author history; no production database migration is run by this feature branch.
+
 ### Events
 
 - `POST /api/v1/events/create`
 - `GET /api/v1/events/getEvents`
 - `DELETE /api/v1/events/delete/:id`
+
+Backend and frontend tests, including the comment API and UI tests, run with `npm --prefix backend test` and `npm --prefix frontend/myfullstack test`.
 
 ### Admin and User Management
 
@@ -238,7 +250,7 @@ The backend includes several protective measures:
 Possible enhancements for the next iteration include:
 
 - Real-time notifications
-- Comments and likes for posts
+- Likes and threaded replies for posts
 - Image uploads for profiles and posts
 - Better moderation workflows
 - Search improvements and analytics dashboards
