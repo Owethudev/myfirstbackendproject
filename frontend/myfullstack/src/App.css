@@ -922,22 +922,24 @@ body {
 }
 
 .community-nav {
-  position: sticky;
+  position: fixed;
   z-index: 20;
-  bottom: 18px;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  left: 50%;
   display: flex;
   width: fit-content;
   max-width: calc(100% - 24px);
   flex-wrap: wrap;
   justify-content: center;
   gap: 5px;
-  margin: 0 auto 15px;
+  margin: 0;
   padding: 6px;
   border: 1px solid rgba(233, 238, 228, 0.13);
   border-radius: 999px;
   background: rgba(20, 26, 21, 0.9);
   box-shadow: 0 15px 50px rgba(0, 0, 0, 0.32);
   backdrop-filter: blur(18px);
+  transform: translateX(-50%);
 }
 
 .community-nav button {
@@ -963,16 +965,23 @@ body {
   background: rgba(215, 163, 255, 0.12);
 }
 
+.community-nav button.admin-nav-link.is-active {
+  color: #17200c;
+  background: #caff43;
+}
+
 .group-page-shell {
   --group-ink: #e9eee4;
   --group-muted: #a2ac9e;
   min-height: 100svh;
-  padding: 22px max(20px, calc((100vw - 1040px) / 2)) 64px;
+  padding: 22px max(20px, calc((100vw - 1040px) / 2)) 100px;
   color: var(--group-ink);
   background:
     radial-gradient(ellipse at 76% 5%, rgba(119, 147, 54, 0.16), transparent 30rem),
     #0d110e;
 }
+
+.admin-shell { padding-bottom: 8rem !important; }
 
 .group-page-topbar {
   display: flex;
@@ -1217,7 +1226,7 @@ body {
   display: grid;
   min-height: 100svh;
   place-items: center;
-  padding: 24px;
+  padding: 24px 24px 100px;
   background:
     radial-gradient(ellipse at 76% 18%, rgba(119, 147, 54, 0.13), transparent 26rem),
     #0d110e;
