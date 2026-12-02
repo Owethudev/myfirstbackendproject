@@ -1,184 +1,218 @@
-import dotenv from "dotenv";
-import path from "path";
-import { fileURLToPath } from "url";
-import https from "https";
+import https from "node:https";
 import { escapeHtml } from "../utils/emailHtml.js";
 
-// Get the current file path so we can resolve the backend .env file reliably.
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+export const DEFAULT_BREVO_API_URL = "https://api.brevo.com/v3/smtp/email";
+export const DEFAULT_EMAIL_API_TIMEOUT_MS = 60_000;
+const MIN_EMAIL_API_TIMEOUT_MS = 1_000;
+const MAX_EMAIL_API_TIMEOUT_MS = 120_000;
 
-// Load environment variables from the backend .env file.
-const envPath = path.resolve(__dirname, "../../.env");
-dotenv.config({ path: envPath, override: true });
+export class EmailDeliveryError extends Error {
+  constructor(message, { code = "BREVO_DELIVERY_FAILED", statusCode } = {}) {
+    super(message);
+    this.name = "EmailDeliveryError";
+    this.code = code;
+    if (Number.isInteger(statusCode)) this.statusCode = statusCode;
+  }
+}
 
-const getApiKey = () => process.env.API_MAIL_KEY || process.env.MAIL_API_KEY;
-
-// Reuse the same outbound email provider so verification and password-reset
-// emails follow the same secure delivery path.
-const sendEmailRequest = async ({ to, subject, html, from }) => {
-  const apiKey = getApiKey();
-
+const getEmailConfig = () => {
+  const apiKey = process.env.BREVO_API_KEY?.trim();
   if (!apiKey) {
-    throw new Error("API_MAIL_KEY is not configured.");
+    throw new EmailDeliveryError("Brevo API key is not configured.", {
+      code: "BREVO_API_KEY_MISSING",
+    });
   }
 
-  const payload = JSON.stringify({ to, subject, html, from });
+  const senderValue = process.env.EMAIL_FROM?.trim();
+  if (!senderValue) {
+    throw new EmailDeliveryError("EMAIL_FROM is not configured.", {
+      code: "EMAIL_FROM_MISSING",
+    });
+  }
 
-  const options = {
-    hostname: "mailserver.automationlounge.com",
-    port: 443,
-    path: "/api/v1/messages/send",
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-      "Content-Length": Buffer.byteLength(payload),
-    },
+  const senderMatch = senderValue.match(/^(?:"?([^<>\r\n]+?)"?\s*)?<([^<>\s]+)>$/);
+  const senderEmail = (senderMatch?.[2] || senderValue).trim();
+  const senderName = (senderMatch?.[1] || "SNPL PORT").trim();
+  if (
+    /[\r\n]/.test(senderValue) ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(senderEmail) ||
+    !senderName
+  ) {
+    throw new EmailDeliveryError("EMAIL_FROM must be a valid sender email address.", {
+      code: "EMAIL_FROM_INVALID",
+    });
+  }
+
+  let apiUrl;
+  try {
+    apiUrl = new URL(process.env.BREVO_API_URL?.trim() || DEFAULT_BREVO_API_URL);
+  } catch {
+    throw new EmailDeliveryError("BREVO_API_URL must be a valid HTTPS URL.", {
+      code: "BREVO_API_URL_INVALID",
+    });
+  }
+  if (apiUrl.protocol !== "https:" || apiUrl.username || apiUrl.password || apiUrl.hash) {
+    throw new EmailDeliveryError("BREVO_API_URL must be a valid HTTPS URL.", {
+      code: "BREVO_API_URL_INVALID",
+    });
+  }
+
+  const configuredTimeout = process.env.EMAIL_API_TIMEOUT_MS;
+  const timeoutMs = configuredTimeout === undefined || configuredTimeout.trim() === ""
+    ? DEFAULT_EMAIL_API_TIMEOUT_MS
+    : Number(configuredTimeout);
+  if (
+    !Number.isInteger(timeoutMs) ||
+    timeoutMs < MIN_EMAIL_API_TIMEOUT_MS ||
+    timeoutMs > MAX_EMAIL_API_TIMEOUT_MS
+  ) {
+    throw new EmailDeliveryError(
+      `EMAIL_API_TIMEOUT_MS must be an integer from ${MIN_EMAIL_API_TIMEOUT_MS} to ${MAX_EMAIL_API_TIMEOUT_MS}.`,
+      { code: "EMAIL_API_TIMEOUT_INVALID" },
+    );
+  }
+
+  return {
+    apiKey,
+    apiUrl,
+    timeoutMs,
+    sender: { name: senderName, email: senderEmail },
   };
+};
+
+export const sendBrevoEmail = async ({ to, subject, html, text }) => {
+  const config = getEmailConfig();
+  if (typeof to !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to.trim())) {
+    throw new EmailDeliveryError("A valid email recipient is required.", {
+      code: "EMAIL_RECIPIENT_INVALID",
+    });
+  }
+  if (typeof subject !== "string" || !subject.trim() || typeof html !== "string" || typeof text !== "string") {
+    throw new EmailDeliveryError("Email subject and content are required.", {
+      code: "EMAIL_CONTENT_INVALID",
+    });
+  }
+
+  const payload = JSON.stringify({
+    sender: config.sender,
+    to: [{ email: to.trim() }],
+    subject: subject.trim(),
+    htmlContent: html,
+    textContent: text,
+  });
 
   return new Promise((resolve, reject) => {
-    const req = https.request(options, (res) => {
-      let data = "";
-      res.on("data", (chunk) => {
-        data += chunk;
-      });
-      res.on("end", () => {
-        if (res.statusCode && res.statusCode >= 200 && res.statusCode < 300) {
-          resolve(JSON.parse(data));
-        } else {
-          reject(new Error(`Promailer request failed: ${res.statusCode} ${data}`));
+    const request = https.request(config.apiUrl, {
+      method: "POST",
+      timeout: config.timeoutMs,
+      headers: {
+        "api-key": config.apiKey,
+        "Content-Type": "application/json",
+        "Content-Length": Buffer.byteLength(payload),
+      },
+    }, (response) => {
+      response.resume();
+      response.on("end", () => {
+        if (response.statusCode && response.statusCode >= 200 && response.statusCode < 300) {
+          resolve({ accepted: true, statusCode: response.statusCode });
+          return;
         }
+        reject(new EmailDeliveryError("Brevo rejected the email request.", {
+          code: "BREVO_API_REJECTED",
+          statusCode: response.statusCode,
+        }));
       });
     });
 
-    req.on("error", reject);
-    req.write(payload);
-    req.end();
+    request.on("timeout", () => {
+      request.destroy(new EmailDeliveryError("Brevo email request timed out.", {
+        code: "BREVO_API_TIMEOUT",
+      }));
+    });
+    request.on("error", reject);
+    request.end(payload);
   });
 };
 
-// Send a verification email to a newly registered user using the external mail API.
-const sendVerificationEmail = async ({ to, username, verificationUrl }) => {
-  const from = process.env.EMAIL_FROM || process.env.EMAIL_USER || '"SNPLPORT" <no-reply@example.com>';
+export const getEmailDeliveryLogContext = (error) => {
+  const context = {
+    provider: "brevo",
+    errorType: error instanceof Error ? error.name : "UnknownError",
+  };
+  if (typeof error?.code === "string" && /^[A-Z0-9_]+$/.test(error.code)) {
+    context.errorCode = error.code;
+  }
+  if (Number.isInteger(error?.statusCode)) context.statusCode = error.statusCode;
+  return context;
+};
 
-  return sendEmailRequest({
+const getEmailLogo = () => {
+  const configuredLogo = process.env.EMAIL_LOGO_URL?.trim();
+  if (!configuredLogo) return null;
+  try {
+    const logoUrl = new URL(configuredLogo);
+    return logoUrl.protocol === "https:" && !logoUrl.username && !logoUrl.password
+      ? logoUrl.toString()
+      : null;
+  } catch {
+    return null;
+  }
+};
+
+const renderEmailHtml = ({ heading, paragraphs, actionLabel, actionUrl }) => {
+  const logoUrl = getEmailLogo();
+  const logo = logoUrl
+    ? `<img src="${escapeHtml(logoUrl)}" alt="SNPL PORT" width="144" style="display:block;max-width:144px;height:auto;margin:0 auto 16px;" />`
+    : "";
+  const paragraphMarkup = paragraphs
+    .map((paragraph) => `<p style="margin:0 0 16px;font-size:15px;line-height:1.7;color:#514851;">${paragraph}</p>`)
+    .join("");
+  const action = actionUrl
+    ? `<p style="margin:26px 0;"><a href="${escapeHtml(actionUrl)}" style="display:inline-block;background:#2d1e2f;color:#fff8f0;text-decoration:none;padding:13px 22px;border-radius:10px;font-weight:700;">${escapeHtml(actionLabel)}</a></p><p style="margin:0 0 20px;font-size:13px;line-height:1.6;color:#766c75;">If the button does not work, open this link:<br /><a href="${escapeHtml(actionUrl)}" style="color:#6c466f;word-break:break-all;">${escapeHtml(actionUrl)}</a></p>`
+    : "";
+
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>${escapeHtml(heading)}</title></head><body style="margin:0;padding:24px;background:#f7f2f7;font-family:Arial,Helvetica,sans-serif;color:#2d1e2f;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#fff;border-radius:16px;overflow:hidden;"><tr><td style="padding:28px 30px;background:#2d1e2f;text-align:center;color:#fff8f0;">${logo}<div style="font-size:12px;letter-spacing:.18em;font-weight:700;">SNPL PORT</div></td></tr><tr><td style="padding:30px;"><h1 style="margin:0 0 20px;font-size:24px;">${escapeHtml(heading)}</h1>${paragraphMarkup}${action}<p style="margin:28px 0 0;padding-top:18px;border-top:1px solid #eee7ee;font-size:12px;line-height:1.6;color:#766c75;">If you did not request this message, you can ignore it. SNPL PORT community support.</p></td></tr></table></td></tr></table></body></html>`;
+};
+
+const sendAccountEmail = ({ to, subject, heading, text, paragraphs, actionLabel, actionUrl }) =>
+  sendBrevoEmail({
     to,
-    subject: "Verify your SNPLPORT account",
-    html: `<!DOCTYPE html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Verify your SNPLPORT account</title>
-  </head>
-  <body style="margin:0;padding:0;background-color:#f5f7fb;font-family:Arial,Helvetica,sans-serif;">
-    <table width="100%" cellpadding="0" cellspacing="0" role="presentation">
-      <tr>
-        <td align="center" style="padding:32px 16px;">
-          <table width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:18px;overflow:hidden;box-shadow:0 24px 60px rgba(15,23,42,0.08);">
-            <tr>
-              <td style="background:#4f46e5;padding:28px 30px;text-align:center;color:#ffffff;">
-                <h1 style="margin:0;font-size:28px;letter-spacing:-0.04em;">SNPLPORT</h1>
-                <p style="margin:8px 0 0;font-size:16px;color:rgba(255,255,255,0.9);">Email verification</p>
-              </td>
-            </tr>
-            <tr>
-              <td style="padding:32px 30px 16px;color:#0f172a;">
-                <p style="margin:0 0 18px;font-size:18px;font-weight:600;">Hi ${escapeHtml(username)},</p>
-                <p style="margin:0 0 20px;font-size:15px;line-height:1.75;color:#475569;">
-                  Thanks for creating your SNPLPORT account. To get started, please confirm your email address by clicking the button below.
-                </p>
-              </td>
-            </tr>
-            <tr>
-              <td style="padding:0 30px 24px;">
-                <a href="${escapeHtml(verificationUrl)}" style="display:inline-block;background:#4f46e5;color:#ffffff;text-decoration:none;padding:14px 24px;border-radius:12px;font-size:16px;font-weight:600;">Verify my email</a>
-              </td>
-            </tr>
-            <tr>
-              <td style="padding:0 30px 18px;color:#64748b;font-size:14px;line-height:1.75;">
-                <p style="margin:0 0 10px;">If the button does not work, copy and paste the link below into your browser:</p>
-                <p style="margin:0;"><a href="${escapeHtml(verificationUrl)}" style="color:#4f46e5;word-break:break-all;text-decoration:none;">${escapeHtml(verificationUrl)}</a></p>
-              </td>
-            </tr>
-            <tr>
-              <td style="padding:0 30px 30px;color:#475569;font-size:14px;line-height:1.75;border-top:1px solid #e2e8f0;">
-                <p style="margin:0 0 8px;">If you didn’t create this account, you can safely ignore this email.</p>
-                <p style="margin:0;">Need help? Reply to this email and we’ll assist you.</p>
-              </td>
-            </tr>
-          </table>
-        </td>
-      </tr>
-    </table>
-  </body>
-</html>`,
-    from,
+    subject,
+    text,
+    html: renderEmailHtml({ heading, paragraphs, actionLabel, actionUrl }),
   });
-};
 
-// Send a password reset email using the same provider and email flow.
-const sendPasswordResetEmail = async ({ to, username, resetUrl }) => {
-  const from = process.env.EMAIL_FROM || process.env.EMAIL_USER || '"SNPLPORT" <no-reply@example.com>';
-
-  return sendEmailRequest({
+const sendVerificationEmail = ({ to, username, verificationUrl }) => {
+  const safeUsername = typeof username === "string" ? username.trim() : "there";
+  return sendAccountEmail({
     to,
-    subject: "Reset your SNPLPORT password",
-    html: `<!DOCTYPE html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Reset your SNPLPORT password</title>
-  </head>
-  <body style="margin:0;padding:0;background-color:#f5f7fb;font-family:Arial,Helvetica,sans-serif;">
-    <table width="100%" cellpadding="0" cellspacing="0" role="presentation">
-      <tr>
-        <td align="center" style="padding:32px 16px;">
-          <table width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:18px;overflow:hidden;box-shadow:0 24px 60px rgba(15,23,42,0.08);">
-            <tr>
-              <td style="background:#4f46e5;padding:28px 30px;text-align:center;color:#ffffff;">
-                <h1 style="margin:0;font-size:28px;letter-spacing:-0.04em;">SNPLPORT</h1>
-                <p style="margin:8px 0 0;font-size:16px;color:rgba(255,255,255,0.9);">Password reset request</p>
-              </td>
-            </tr>
-            <tr>
-              <td style="padding:32px 30px 16px;color:#0f172a;">
-                <p style="margin:0 0 18px;font-size:18px;font-weight:600;">Hello ${escapeHtml(username)},</p>
-                <p style="margin:0 0 20px;font-size:15px;line-height:1.75;color:#475569;">
-                  We received a request to reset your SNPLPORT password. Click the button below to choose a new password.
-                </p>
-              </td>
-            </tr>
-            <tr>
-              <td style="padding:0 30px 24px;">
-                <a href="${escapeHtml(resetUrl)}" style="display:inline-block;background:#4f46e5;color:#ffffff;text-decoration:none;padding:14px 24px;border-radius:12px;font-size:16px;font-weight:600;">Reset my password</a>
-              </td>
-            </tr>
-            <tr>
-              <td style="padding:0 30px 18px;color:#64748b;font-size:14px;line-height:1.75;">
-                <p style="margin:0 0 10px;">This link expires in 15 minutes.</p>
-                <p style="margin:0 0 10px;">If the button does not work, paste this link into your browser:</p>
-                <p style="margin:0;"><a href="${escapeHtml(resetUrl)}" style="color:#4f46e5;word-break:break-all;text-decoration:none;">${escapeHtml(resetUrl)}</a></p>
-              </td>
-            </tr>
-            <tr>
-              <td style="padding:0 30px 30px;color:#475569;font-size:14px;line-height:1.75;border-top:1px solid #e2e8f0;">
-                <p style="margin:0 0 8px;">If you did not request a password reset, you can ignore this email and your account will remain secure.</p>
-                <p style="margin:0;">Need help? Reply to this message and we’ll help you out.</p>
-              </td>
-            </tr>
-          </table>
-        </td>
-      </tr>
-    </table>
-  </body>
-</html>`,
-    from,
+    subject: "Verify your SNPL PORT account",
+    heading: "Welcome to SNPL PORT",
+    text: `Hi ${safeUsername},\n\nPlease verify your email address to finish setting up your SNPL PORT account.\n\nVerify your email: ${verificationUrl}\n\nIf you did not create this account, you can ignore this message.`,
+    paragraphs: [
+      `Hi ${escapeHtml(safeUsername)},`,
+      "Please verify your email address to finish setting up your SNPL PORT account.",
+    ],
+    actionLabel: "Verify email address",
+    actionUrl: verificationUrl,
   });
 };
 
-// Export the function so the controller can call it during registration.
-export { sendVerificationEmail, sendPasswordResetEmail };
+const sendPasswordResetEmail = ({ to, username, resetUrl }) => {
+  const safeUsername = typeof username === "string" ? username.trim() : "there";
+  return sendAccountEmail({
+    to,
+    subject: "Reset your SNPL PORT password",
+    heading: "Password reset requested",
+    text: `Hi ${safeUsername},\n\nUse the link below to choose a new SNPL PORT password. This link expires in 15 minutes.\n\nReset your password: ${resetUrl}\n\nIf you did not request a password reset, you can ignore this message.`,
+    paragraphs: [
+      `Hi ${escapeHtml(safeUsername)},`,
+      "Use the button below to choose a new SNPL PORT password. This link expires in 15 minutes.",
+    ],
+    actionLabel: "Reset password",
+    actionUrl: resetUrl,
+  });
+};
+
+export { sendPasswordResetEmail, sendVerificationEmail };
 export default sendVerificationEmail;

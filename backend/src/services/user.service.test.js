@@ -56,7 +56,10 @@ test("registration deletes the newly created account when verification email del
       "Account could not be created because the verification email could not be sent.",
     );
     assert.equal(Object.hasOwn(result.payload, "error"), false);
-    assert.deepEqual(loggedErrors, [["Verification email delivery failed", { errorType: "Error" }]]);
+    assert.deepEqual(loggedErrors, [["Verification email delivery failed", {
+      provider: "brevo",
+      errorType: "Error",
+    }]]);
     assert.deepEqual(deletedEmails, ["new.member@example.test"]);
   } finally {
     User.findOne = originalFindOne;

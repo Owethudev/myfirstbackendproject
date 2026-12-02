@@ -7,6 +7,8 @@ import { generalApiLimiter } from "./middleware/rateLimiter.middleware.js";
 const app = express();
 
 app.disable("x-powered-by");
+// Render's public proxy adds X-Forwarded-For before requests reach Express.
+app.set("trust proxy", 1);
 
 // This middleware allows the server to parse incoming JSON requests.
 app.use(express.json({ limit: "1mb" }));
