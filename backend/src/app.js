@@ -59,6 +59,7 @@ import postRouter from "./routes/post.route.js";
 import eventPostRouter from "./routes/eventpost.route.js";
 import commentRouter from "./routes/comment.route.js";
 import auditRouter from "./routes/audit.route.js";
+import groupRouter from "./routes/group.route.js";
 
 app.use(authMiddleware);
 app.use(auditMiddleware);
@@ -79,6 +80,7 @@ app.use("/api/v1/posts", postRouter);
 app.use("/api/v1", commentRouter);
 app.use("/api/v1/events", eventPostRouter);
 app.use("/api/v1/audit", auditRouter);
+app.use("/api/v1/groups", groupRouter);
 
 app.use((req, res) => {
     res.status(404).json({

@@ -18,11 +18,23 @@ test("audit log expiry is based on the configured 90-day retention", () => {
 test("audit log schema declares query and TTL indexes", () => {
   const indexes = AuditLog.schema.indexes();
   assert.ok(indexes.some(([keys]) => keys.timestamp === -1));
+  assert.ok(indexes.some(([keys]) =>
+    keys.resourceType === 1 && keys.resourceId === 1 && keys.timestamp === -1,
+  ));
   assert.ok(
     indexes.some(
       ([keys, options]) => keys.expiresAt === 1 && options.expireAfterSeconds === 0,
     ),
   );
+});
+
+test("audit logs can identify a domain action and resource without request-body data", () => {
+  assert.ok(AuditLog.schema.path("action"));
+  assert.ok(AuditLog.schema.path("resourceType"));
+  assert.ok(AuditLog.schema.path("resourceId"));
+  for (const field of ["body", "email", "username", "password"]) {
+    assert.equal(AuditLog.schema.path(field), undefined);
+  }
 });
 
 test("new audit logs do not define directly identifying request metadata fields", () => {

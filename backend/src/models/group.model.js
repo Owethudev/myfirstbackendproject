@@ -32,9 +32,10 @@ const groupSchema = new Schema(
     },
     category: {
       type: String,
+      required: true,
       trim: true,
+      minlength: 2,
       maxlength: 64,
-      default: null,
     },
     owner: {
       type: Schema.Types.ObjectId,
@@ -93,11 +94,34 @@ const groupSchema = new Schema(
       enum: GROUP_STATUSES,
       default: "PROVISIONING",
     },
+    creationIdempotencyKey: {
+      type: String,
+      minlength: 8,
+      maxlength: 128,
+      match: /^[A-Za-z0-9._:-]+$/,
+      select: false,
+    },
+    creationRequestHash: {
+      type: String,
+      match: /^[a-f0-9]{64}$/,
+      required() {
+        return Boolean(this.creationIdempotencyKey);
+      },
+      select: false,
+    },
   },
   { timestamps: true },
 );
 
 groupSchema.index({ visibility: 1, status: 1, createdAt: -1 });
 groupSchema.index({ owner: 1, createdAt: -1 });
+groupSchema.index(
+  { owner: 1, creationIdempotencyKey: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { creationIdempotencyKey: { $type: "string" } },
+    name: "unique_group_creation_idempotency_key_per_owner",
+  },
+);
 
 export const Group = mongoose.model("Group", groupSchema);

@@ -228,6 +228,12 @@ Comment authors are taken from the verified session, never from request data. Co
 - `GET /api/v1/events/getEvents`
 - `DELETE /api/v1/events/delete/:id`
 
+### Groups
+
+- `POST /api/v1/groups` - authenticated group creation; requires an `Idempotency-Key` header and accepts `name`, `description`, `category`, `targetAmount` (ZAR), and `maxMembers`.
+
+Group creation verifies the active user and atomically provisions a public group, its virtual R0.00 account, and the creator's approved membership. Target amounts and balances are stored as integer cents. Repeating a request with the same owner, idempotency key, and body returns the original group; reusing the key with different content returns a conflict. This endpoint does not process payments or contributions.
+
 Backend and frontend tests, including the comment API and UI tests, run with `npm --prefix backend test` and `npm --prefix frontend/myfullstack test`.
 
 ### Admin and User Management
