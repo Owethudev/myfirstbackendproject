@@ -1,0 +1,213 @@
+import { useState, type FormEvent } from "react";
+import { apiClient } from "../services/apiClient.ts";
+import type { CommentItem, UserProfile } from "../types.ts";
+
+const PAGE_SIZE = 20;
+const configuredMaxLength = Number(import.meta.env.VITE_MAX_COMMENT_LENGTH);
+const MAX_COMMENT_LENGTH = Number.isInteger(configuredMaxLength) && configuredMaxLength >= 1 && configuredMaxLength <= 5000
+  ? configuredMaxLength
+  : 1000;
+
+type CommentsPage = {
+  items: CommentItem[];
+  currentPage: number;
+  hasNextPage: boolean;
+  totalItems: number;
+};
+
+type CommentSectionProps = {
+  postId: string;
+  commentCount: number;
+  user: UserProfile | null;
+  onCountChange: (postId: string, count: number) => void;
+};
+
+const initials = (username: string) =>
+  username.slice(0, 2).toUpperCase() || "?";
+
+const formatTime = (value: string) => {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : date.toLocaleString();
+};
+
+export function CommentSection({
+  postId,
+  commentCount,
+  user,
+  onCountChange,
+}: CommentSectionProps) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [comments, setComments] = useState<CommentItem[]>([]);
+  const [page, setPage] = useState(1);
+  const [hasNextPage, setHasNextPage] = useState(false);
+  const [hasLoaded, setHasLoaded] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState("");
+  const [error, setError] = useState("");
+
+  const loadComments = async (nextPage = 1) => {
+    setLoading(true);
+    setError("");
+    try {
+      const data = await apiClient.get(
+        `/api/v1/posts/${postId}/comments?page=${nextPage}&limit=${PAGE_SIZE}`,
+      ) as CommentsPage;
+      if (
+        !Array.isArray(data?.items) ||
+        typeof data.currentPage !== "number" ||
+        typeof data.hasNextPage !== "boolean" ||
+        typeof data.totalItems !== "number"
+      ) {
+        throw new Error("Comments could not load. Please try again.");
+      }
+      setComments((current) => nextPage === 1
+        ? data.items
+        : [...current, ...data.items.filter((item) => !current.some((existing) => existing._id === item._id))]);
+      setPage(data.currentPage);
+      setHasNextPage(data.hasNextPage);
+      setHasLoaded(true);
+      onCountChange(postId, data.totalItems);
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : "Comments could not load.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const toggle = () => {
+    const open = !isOpen;
+    setIsOpen(open);
+    if (open && !hasLoaded && !loading) void loadComments();
+  };
+
+  const submitComment = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const content = draft.trim();
+    if (!content || content.length > MAX_COMMENT_LENGTH || saving) return;
+    setSaving(true);
+    setError("");
+    try {
+      const data = await apiClient.post(`/api/v1/posts/${postId}/comments`, { content }) as { comment: CommentItem; commentCount: number };
+      setComments((current) => [data.comment, ...current]);
+      setDraft("");
+      setHasLoaded(true);
+      onCountChange(postId, data.commentCount);
+    } catch (submitError) {
+      setError(submitError instanceof Error ? submitError.message : "Comment could not be posted.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const saveEdit = async (commentId: string) => {
+    const content = editDraft.trim();
+    if (!content || content.length > MAX_COMMENT_LENGTH || saving) return;
+    setSaving(true);
+    setError("");
+    try {
+      const data = await apiClient.patch(`/api/v1/comments/${commentId}`, { content }) as { comment: CommentItem };
+      setComments((current) => current.map((comment) => comment._id === commentId ? data.comment : comment));
+      setEditingId(null);
+      setEditDraft("");
+    } catch (editError) {
+      setError(editError instanceof Error ? editError.message : "Comment could not be updated.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const removeComment = async (commentId: string) => {
+    if (saving) return;
+    setSaving(true);
+    setError("");
+    try {
+      const data = await apiClient.del(`/api/v1/comments/${commentId}`) as { commentCount: number };
+      setComments((current) => current.filter((comment) => comment._id !== commentId));
+      onCountChange(postId, data.commentCount ?? Math.max(0, commentCount - 1));
+    } catch (deleteError) {
+      setError(deleteError instanceof Error ? deleteError.message : "Comment could not be deleted.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <section className="comment-section" aria-label="Post comments">
+      <button type="button" className="comment-toggle" onClick={toggle} aria-expanded={isOpen}>
+        {isOpen ? "Hide comments" : "Comments"} ({commentCount})
+      </button>
+      {isOpen ? (
+        <div className="comment-panel">
+          {user ? (
+            <form className="comment-form" onSubmit={submitComment}>
+              <label className="sr-only" htmlFor={`comment-${postId}`}>Write a comment</label>
+              <textarea
+                id={`comment-${postId}`}
+                value={draft}
+                maxLength={MAX_COMMENT_LENGTH}
+                onChange={(event) => setDraft(event.target.value)}
+                placeholder="Share a thoughtful comment"
+                rows={2}
+                required
+                disabled={saving || (loading && !hasLoaded)}
+              />
+              <div className="comment-form-footer">
+                <span>{draft.trim().length}/{MAX_COMMENT_LENGTH}</span>
+                <button type="submit" disabled={saving || !draft.trim() || draft.trim().length > MAX_COMMENT_LENGTH}>
+                  {saving ? "Posting…" : "Comment"}
+                </button>
+              </div>
+            </form>
+          ) : <p className="comment-sign-in">Sign in to join the conversation.</p>}
+
+          {error ? (
+            <div className="comment-error" role="alert">
+              <span>{error}</span>
+              {!hasLoaded ? <button type="button" onClick={() => void loadComments()}>Retry</button> : null}
+            </div>
+          ) : null}
+          {loading && !hasLoaded ? <p className="comment-state" role="status">Loading comments…</p> : null}
+          {hasLoaded && comments.length === 0 && !error ? <p className="comment-state">No comments yet. Start the conversation.</p> : null}
+
+          <ul className="comment-list">
+            {comments.map((comment) => {
+              const isOwner = user?.id === comment.author.id;
+              return (
+                <li className="comment-item" key={comment._id}>
+                  <span className="comment-avatar" aria-hidden="true">{initials(comment.author.username)}</span>
+                  <div className="comment-content">
+                    <div className="comment-meta">
+                      <strong>{comment.author.username}</strong>
+                      <time dateTime={comment.createdAt}>{formatTime(comment.createdAt)}</time>
+                    </div>
+                    {editingId === comment._id ? (
+                      <div className="comment-edit-form">
+                        <textarea aria-label="Edit comment" rows={2} maxLength={MAX_COMMENT_LENGTH} value={editDraft} onChange={(event) => setEditDraft(event.target.value)} />
+                        <button type="button" disabled={saving || !editDraft.trim()} onClick={() => void saveEdit(comment._id)}>{saving ? "Saving…" : "Save"}</button>
+                        <button type="button" disabled={saving} onClick={() => setEditingId(null)}>Cancel</button>
+                      </div>
+                    ) : <p className="comment-text">{comment.content}</p>}
+                    {isOwner && editingId !== comment._id ? (
+                      <div className="comment-actions">
+                        <button type="button" onClick={() => { setEditingId(comment._id); setEditDraft(comment.content); }}>Edit</button>
+                        <button type="button" disabled={saving} onClick={() => void removeComment(comment._id)}>Delete</button>
+                      </div>
+                    ) : null}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          {hasNextPage ? (
+            <button type="button" className="comment-load-more" disabled={loading} onClick={() => void loadComments(page + 1)}>
+              {loading ? "Loading…" : "Load older comments"}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </section>
+  );
+}

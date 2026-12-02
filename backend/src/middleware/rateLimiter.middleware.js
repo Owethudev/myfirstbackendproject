@@ -1,4 +1,4 @@
-import { rateLimit, ipKeyGenerator } from "express-rate-limit";
+import { rateLimit } from "express-rate-limit";
 
 const createLimiter = ({ windowMs, max, message }) =>
   rateLimit({
@@ -6,7 +6,6 @@ const createLimiter = ({ windowMs, max, message }) =>
     max,
     standardHeaders: true,
     legacyHeaders: false,
-    keyGenerator: ipKeyGenerator,
     handler: (req, res) => {
       const resetTime = req.rateLimit?.resetTime
         ? new Date(req.rateLimit.resetTime).getTime()
@@ -44,4 +43,10 @@ export const forgotPasswordLimiter = createLimiter({
   windowMs: 60 * 60 * 1000,
   max: 3,
   message: "Too many password reset requests. Please try again in 1 hour.",
+});
+
+export const commentWriteLimiter = createLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  message: "Too many comment changes. Please try again later.",
 });

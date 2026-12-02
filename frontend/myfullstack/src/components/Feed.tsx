@@ -1,5 +1,6 @@
 import { motion } from "framer-motion";
 import { Trash2 } from "lucide-react";
+import { CommentSection } from "./CommentSection.tsx";
 import { getCoverStyle, getSafeExternalUrl } from "../utils.ts";
 import type { FeedRequestState, PostItem, UserProfile } from "../types.ts";
 
@@ -11,6 +12,7 @@ type FeedProps = {
   onRetry: () => void;
   onViewModeChange: (view: "current" | "grid") => void;
   onDeletePost: (postId: string) => void;
+  onCommentCountChange?: (postId: string, count: number) => void;
 };
 
 export function Feed({
@@ -21,6 +23,7 @@ export function Feed({
   onRetry,
   onViewModeChange,
   onDeletePost,
+  onCommentCountChange = () => {},
 }: FeedProps) {
   // This part shows project posts and the buttons that belong to each post.
   const isGridView = viewMode === "grid";
@@ -166,6 +169,12 @@ export function Feed({
                   </div>
                 </div>
               ) : null}
+              <CommentSection
+                postId={post._id}
+                commentCount={post.commentCount ?? 0}
+                user={user}
+                onCountChange={onCommentCountChange}
+              />
             </motion.article>
             );
           })}

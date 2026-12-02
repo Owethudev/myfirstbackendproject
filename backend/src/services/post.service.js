@@ -2,6 +2,7 @@ import { createError, createResult } from "../utils/controllerResponse.js";
 import {
   createPost as createPostRepository,
   deletePostById,
+  deleteCommentsForPost,
   findPostById,
   findPostByIdAndUpdate,
   findPosts,
@@ -164,6 +165,7 @@ const deletePost = async (id, principal) => {
   }
 
   await deletePostById(id);
+  await deleteCommentsForPost(id);
   await cacheService.invalidate("public-posts");
 
   return createResult(200, { message: "Post deleted successfully" });

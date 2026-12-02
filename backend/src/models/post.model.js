@@ -25,6 +25,11 @@ const postSchema = new Schema(
             trim: true,
             default: "Unknown",
         },
+        commentCount: {
+            type: Number,
+            min: 0,
+            default: 0,
+        },
         reported: {
             type: Boolean,
             default: false,

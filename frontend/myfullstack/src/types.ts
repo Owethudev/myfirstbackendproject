@@ -33,6 +33,16 @@ export type PostItem = {
   portfolio: string;
   author?: string;
   createdAt?: string;
+  commentCount?: number;
+};
+
+export type CommentItem = {
+  _id: string;
+  post: string;
+  content: string;
+  createdAt: string;
+  updatedAt: string;
+  author: { id: string; username: string };
 };
 
 export type EventItem = {

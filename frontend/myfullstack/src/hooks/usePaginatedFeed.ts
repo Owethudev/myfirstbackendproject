@@ -139,6 +139,12 @@ export function usePaginatedFeed<T extends { _id: string }>(
     setItems((current) => current.filter((item) => item._id !== id));
   }, []);
 
+  const updateItem = useCallback((id: string, update: Partial<T>) => {
+    setItems((current) => current.map((item) =>
+      item._id === id ? { ...item, ...update } : item,
+    ));
+  }, []);
+
   return {
     items,
     currentPage,
@@ -147,5 +153,6 @@ export function usePaginatedFeed<T extends { _id: string }>(
     requestState,
     loadPage,
     removeItem,
+    updateItem,
   };
 }
