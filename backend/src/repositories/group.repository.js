@@ -19,6 +19,113 @@ const createGroupRepository = ({
   startSession = () => mongoose.startSession(),
   writeAuditEvent = createAuditEvent,
 } = {}) => {
+  const discoverGroups = async ({ page = 1, limit = 20, search, category, status = "ACTIVE" }) => {
+    const query = { visibility: "PUBLIC", status };
+    if (category) query.category = category;
+    if (search) query.name = { $regex: search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" };
+    const [total, groups] = await Promise.all([
+      models.Group.countDocuments(query),
+      models.Group.find(query)
+        .select("groupReference name description category owner targetAmountCents currency currentMemberCount maxMembers status createdAt")
+        .populate({ path: "owner", select: "username" })
+        .sort({ createdAt: -1, _id: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+    ]);
+    return { groups, total, page, limit, pages: Math.ceil(total / limit) };
+  };
+
+  const getPublicGroup = async ({ groupId, userId }) => {
+    const group = await models.Group.findOne({
+      _id: groupId,
+      visibility: "PUBLIC",
+      status: { $in: ["ACTIVE", "SUSPENDED", "ARCHIVED"] },
+    })
+      .select("groupReference name description category owner targetAmountCents currency currentMemberCount maxMembers visibility status createdAt updatedAt")
+      .populate({ path: "owner", select: "username" })
+      .lean();
+    if (!group) return null;
+    const [approvedCount, ownMembership] = await Promise.all([
+      models.GroupMembership.countDocuments({ group: groupId, status: "APPROVED", isCurrent: true }),
+      userId ? models.GroupMembership.findOne({ group: groupId, user: userId }).select("status createdAt updatedAt").sort({ createdAt: -1, _id: -1 }).lean() : null,
+    ]);
+    const ownerId = String(group.owner?._id ?? group.owner);
+    const canViewMembers = Boolean(userId && (ownerId === String(userId) || ownMembership?.status === "APPROVED"));
+    const members = canViewMembers
+      ? await models.GroupMembership.find({ group: groupId, status: "APPROVED", isCurrent: true })
+        .select("createdAt")
+        .populate({ path: "user", select: "username" })
+        .sort({ createdAt: 1, _id: 1 }).lean()
+      : null;
+    return { group: { ...group, currentMemberCount: approvedCount }, ownMembership, members };
+  };
+
+  const requestMembership = async ({ groupId, userId }) => {
+    const session = await startSession();
+    let result;
+    try {
+      await session.withTransaction(async () => {
+        // MongoDB sessions do not support parallel operations in one transaction.
+        const group = await models.Group.findOne({ _id: groupId, visibility: "PUBLIC", status: "ACTIVE" }).session(session).lean();
+        if (!group) { result = { kind: "not-found" }; return; }
+        const user = await models.User.findOne({ _id: userId, verified: true, suspended: false }).select("_id role").session(session).lean();
+        if (!user) { result = { kind: "ineligible" }; return; }
+        if (String(group.owner) === String(userId)) { result = { kind: "owner" }; return; }
+        const existing = await models.GroupMembership.findOne({ group: groupId, user: userId, isCurrent: true }).session(session).lean();
+        if (existing) { result = { kind: "duplicate", membership: existing }; return; }
+        const [membership] = await models.GroupMembership.create([{ group: groupId, user: userId, status: "PENDING", isCurrent: true }], { session });
+        await writeAuditEvent({ userId, role: user.role, method: "POST", path: `/api/v1/groups/${groupId}/membership-requests`, statusCode: 201, action: "group.membership_requested", resourceType: "group", resourceId: groupId }, session);
+        result = { kind: "created", membership: membership.toObject() };
+      });
+    } catch (error) {
+      if (error?.code !== 11000) throw error;
+      result = { kind: "duplicate" };
+    } finally { await session.endSession(); }
+    return result;
+  };
+
+  const listMembershipRequests = async ({ groupId, ownerId }) => {
+    const group = await models.Group.findById(groupId).select("owner").lean();
+    if (!group) return { kind: "not-found" };
+    if (String(group.owner) !== String(ownerId)) return { kind: "forbidden" };
+    const requests = await models.GroupMembership.find({ group: groupId, status: "PENDING", isCurrent: true })
+      .select("status createdAt updatedAt")
+      .populate({ path: "user", select: "username" })
+      .sort({ createdAt: 1, _id: 1 }).lean();
+    return { kind: "ok", requests };
+  };
+
+  const decideMembership = async ({ groupId, requestId, ownerId, decision }) => {
+    const session = await startSession();
+    let result;
+    try {
+      await session.withTransaction(async () => {
+        const group = await models.Group.findById(groupId).session(session).lean();
+        if (!group) { result = { kind: "not-found" }; return; }
+        if (String(group.owner) !== String(ownerId)) { result = { kind: "forbidden" }; return; }
+        const membership = await models.GroupMembership.findOne({ _id: requestId, group: groupId }).session(session);
+        if (!membership) { result = { kind: "request-not-found" }; return; }
+        if (membership.status === decision) { result = { kind: "replayed", membership: membership.toObject() }; return; }
+        if (membership.status !== "PENDING" || !membership.isCurrent) { result = { kind: "invalid-transition" }; return; }
+        if (decision === "APPROVED") {
+          const capacity = await models.Group.updateOne({ _id: groupId, status: "ACTIVE", currentMemberCount: { $lt: group.maxMembers } }, { $inc: { currentMemberCount: 1 } }, { session });
+          if (capacity.modifiedCount !== 1) { result = { kind: "full" }; return; }
+          membership.status = "APPROVED";
+          membership.isCurrent = true;
+        } else {
+          membership.status = "REJECTED";
+          membership.isCurrent = false;
+        }
+        await membership.save({ session });
+        const reviewer = await models.User.findById(ownerId).select("role").session(session).lean();
+        await writeAuditEvent({ userId: ownerId, role: reviewer?.role ?? "user", method: "PATCH", path: `/api/v1/groups/${groupId}/membership-requests/${requestId}`, statusCode: 200, action: `group.membership_${decision.toLowerCase()}`, resourceType: "group", resourceId: groupId }, session);
+        result = { kind: "updated", membership: membership.toObject() };
+      });
+    } finally { await session.endSession(); }
+    return result;
+  };
+
   const findIdempotentResult = async ({ ownerId, idempotencyKey, requestHash }) => {
     const group = await models.Group.findOne({ owner: ownerId, creationIdempotencyKey: idempotencyKey })
       .select("+creationRequestHash")
@@ -152,10 +259,15 @@ const createGroupRepository = ({
     return result;
   };
 
-  return { createGroupWithProvisioning };
+  return { createGroupWithProvisioning, discoverGroups, getPublicGroup, requestMembership, listMembershipRequests, decideMembership };
 };
 
 const groupRepository = createGroupRepository();
 export const createGroupWithProvisioning = (...args) => groupRepository.createGroupWithProvisioning(...args);
+export const discoverGroups = (...args) => groupRepository.discoverGroups(...args);
+export const getPublicGroup = (...args) => groupRepository.getPublicGroup(...args);
+export const requestMembership = (...args) => groupRepository.requestMembership(...args);
+export const listMembershipRequests = (...args) => groupRepository.listMembershipRequests(...args);
+export const decideMembership = (...args) => groupRepository.decideMembership(...args);
 export { createGroupRepository };
-export default { createGroupWithProvisioning };
+export default { createGroupWithProvisioning, discoverGroups, getPublicGroup, requestMembership, listMembershipRequests, decideMembership };

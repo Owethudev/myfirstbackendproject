@@ -59,6 +59,7 @@ test("group indexes support unique references, public discovery, and owner listi
   const indexes = Group.schema.indexes();
   assert.ok(indexes.some(([keys, options]) => keys.groupReference === 1 && options.unique));
   assert.ok(indexes.some(([keys]) => keys.visibility === 1 && keys.status === 1 && keys.createdAt === -1));
+  assert.ok(indexes.some(([keys]) => keys.visibility === 1 && keys.status === 1 && keys.category === 1 && keys.createdAt === -1));
   assert.ok(indexes.some(([keys]) => keys.owner === 1 && keys.createdAt === -1));
   assert.ok(indexes.some(([keys, options]) =>
     keys.owner === 1 &&

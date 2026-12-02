@@ -114,6 +114,7 @@ const groupSchema = new Schema(
 );
 
 groupSchema.index({ visibility: 1, status: 1, createdAt: -1 });
+groupSchema.index({ visibility: 1, status: 1, category: 1, createdAt: -1 });
 groupSchema.index({ owner: 1, createdAt: -1 });
 groupSchema.index(
   { owner: 1, creationIdempotencyKey: 1 },

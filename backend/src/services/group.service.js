@@ -1,7 +1,14 @@
 import { createHash } from "node:crypto";
 import mongoose from "mongoose";
 import { createError, createResult } from "../utils/controllerResponse.js";
-import { createGroupWithProvisioning as createGroupRepository } from "../repositories/group.repository.js";
+import {
+  createGroupWithProvisioning as createGroupRepository,
+  discoverGroups as discoverGroupsRepository,
+  getPublicGroup as getPublicGroupRepository,
+  requestMembership as requestMembershipRepository,
+  listMembershipRequests as listMembershipRequestsRepository,
+  decideMembership as decideMembershipRepository,
+} from "../repositories/group.repository.js";
 
 const MAX_NAME_LENGTH = 80;
 const MAX_DESCRIPTION_LENGTH = 2000;
@@ -110,7 +117,39 @@ const serializeCreatedGroup = ({ group, account }) => ({
   },
 });
 
-export const createGroupService = ({ repository = { createGroupWithProvisioning: createGroupRepository } } = {}) => {
+const serializePublicGroup = (group) => ({
+  id: String(group._id),
+  groupReference: group.groupReference,
+  name: group.name,
+  description: group.description,
+  category: group.category,
+  targetAmount: Number((group.targetAmountCents / 100).toFixed(2)),
+  currency: group.currency,
+  currentMemberCount: group.currentMemberCount,
+  maxMembers: group.maxMembers,
+  owner: group.owner ? { username: group.owner.username } : null,
+  status: group.status,
+  createdAt: group.createdAt,
+  ...(group.updatedAt ? { updatedAt: group.updatedAt } : {}),
+});
+
+const parsePage = (value, fallback, max = Number.MAX_SAFE_INTEGER) => {
+  if (value === undefined) return fallback;
+  if (!/^[1-9]\d*$/.test(String(value))) return null;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && parsed <= max ? parsed : null;
+};
+
+const parseGroupId = (value) => mongoose.isObjectIdOrHexString(value);
+
+export const createGroupService = ({ repository = {
+  createGroupWithProvisioning: createGroupRepository,
+  discoverGroups: discoverGroupsRepository,
+  getPublicGroup: getPublicGroupRepository,
+  requestMembership: requestMembershipRepository,
+  listMembershipRequests: listMembershipRequestsRepository,
+  decideMembership: decideMembershipRepository,
+} } = {}) => {
   const create = async (principal, payload, rawIdempotencyKey) => {
     if (!principal || !["user", "admin"].includes(principal.role) || !mongoose.isObjectIdOrHexString(principal.id)) {
       return createError(401, "Session expired.");
@@ -151,7 +190,78 @@ export const createGroupService = ({ repository = { createGroupWithProvisioning:
     });
   };
 
-  return { create };
+  const discover = async (query = {}) => {
+    const page = parsePage(query.page, 1);
+    const limit = parsePage(query.limit, 20, 100);
+    const search = query.search === undefined ? undefined : typeof query.search === "string" ? query.search.trim() : null;
+    const category = query.category === undefined ? undefined : typeof query.category === "string" ? query.category.trim() : null;
+    const status = query.status === undefined ? "ACTIVE" : query.status;
+    if (page === null || limit === null || search === null || category === null ||
+      (search !== undefined && search.length > 80) || (category !== undefined && (category.length < 2 || category.length > 64)) ||
+      !["ACTIVE", "SUSPENDED", "ARCHIVED"].includes(status)) {
+      return createError(400, "Invalid group discovery filters.");
+    }
+    const result = await repository.discoverGroups({ page, limit, search: search || undefined, category: category || undefined, status });
+    return createResult(200, {
+      success: true,
+      data: result.groups.map(serializePublicGroup),
+      pagination: { page: result.page, limit: result.limit, total: result.total, pages: result.pages },
+    });
+  };
+
+  const getDetails = async (principal, groupId) => {
+    if (!parseGroupId(groupId)) return createError(400, "Invalid group ID.");
+    const result = await repository.getPublicGroup({ groupId, userId: principal?.id });
+    if (!result) return createError(404, "Group not found.");
+    return createResult(200, {
+      success: true,
+      data: {
+        ...serializePublicGroup(result.group),
+        visibility: result.group.visibility,
+        membership: result.ownMembership ? { status: result.ownMembership.status, createdAt: result.ownMembership.createdAt, updatedAt: result.ownMembership.updatedAt } : null,
+        ...(result.members ? { members: result.members.map((member) => ({ username: member.user?.username ?? null, joinedAt: member.createdAt })) } : {}),
+      },
+    });
+  };
+
+  const requestToJoin = async (principal, groupId) => {
+    if (!principal || !["user", "admin"].includes(principal.role) || !mongoose.isObjectIdOrHexString(principal.id)) return createError(401, "Session expired.");
+    if (!parseGroupId(groupId)) return createError(400, "Invalid group ID.");
+    const result = await repository.requestMembership({ groupId, userId: principal.id });
+    if (result?.kind === "not-found") return createError(404, "Group not found.");
+    if (result?.kind === "ineligible") return createError(403, "Only verified, active users can request membership.");
+    if (result?.kind === "owner") return createError(409, "Group owners are already members.");
+    if (result?.kind === "duplicate") return createError(409, `A current ${result.membership?.status?.toLowerCase() ?? "membership"} request already exists.`);
+    return createResult(201, { success: true, data: { id: String(result.membership._id), status: result.membership.status, createdAt: result.membership.createdAt } });
+  };
+
+  const getMembershipRequests = async (principal, groupId) => {
+    if (!principal || !["user", "admin"].includes(principal.role) || !mongoose.isObjectIdOrHexString(principal.id)) return createError(401, "Session expired.");
+    if (!parseGroupId(groupId)) return createError(400, "Invalid group ID.");
+    const result = await repository.listMembershipRequests({ groupId, ownerId: principal.id });
+    if (result?.kind === "not-found") return createError(404, "Group not found.");
+    if (result?.kind === "forbidden") return createError(403, "Only the group owner can review membership requests.");
+    return createResult(200, { success: true, data: result.requests.map((request) => ({
+      id: String(request._id), status: request.status, createdAt: request.createdAt,
+      user: request.user ? { username: request.user.username } : null,
+    })) });
+  };
+
+  const decideRequest = async (principal, groupId, requestId, payload) => {
+    if (!principal || !["user", "admin"].includes(principal.role) || !mongoose.isObjectIdOrHexString(principal.id)) return createError(401, "Session expired.");
+    if (!parseGroupId(groupId) || !parseGroupId(requestId)) return createError(400, "Invalid group or request ID.");
+    const decision = payload?.decision;
+    if (!payload || Object.keys(payload).length !== 1 || !["APPROVED", "REJECTED"].includes(decision)) return createError(400, "Decision must be APPROVED or REJECTED.");
+    const result = await repository.decideMembership({ groupId, requestId, ownerId: principal.id, decision });
+    if (result?.kind === "not-found") return createError(404, "Group not found.");
+    if (result?.kind === "request-not-found") return createError(404, "Membership request not found.");
+    if (result?.kind === "forbidden") return createError(403, "Only the group owner can review membership requests.");
+    if (result?.kind === "full") return createError(409, "Group has reached its member capacity.");
+    if (result?.kind === "invalid-transition") return createError(409, "Membership request has already been decided.");
+    return createResult(200, { success: true, data: { id: String(result.membership._id), status: result.membership.status } });
+  };
+
+  return { create, discover, getDetails, requestToJoin, getMembershipRequests, decideRequest };
 };
 
 const groupService = createGroupService();
