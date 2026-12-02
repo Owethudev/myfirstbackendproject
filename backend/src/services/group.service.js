@@ -13,6 +13,7 @@ import {
 const MAX_NAME_LENGTH = 80;
 const MAX_DESCRIPTION_LENGTH = 2000;
 const MAX_CATEGORY_LENGTH = 64;
+const MAX_GROUP_DISCOVERY_OFFSET = 100000;
 const ALLOWED_PAYLOAD_KEYS = new Set([
   "name",
   "description",
@@ -198,6 +199,7 @@ export const createGroupService = ({ repository = {
     const status = query.status === undefined ? "ACTIVE" : query.status;
     if (page === null || limit === null || search === null || category === null ||
       (search !== undefined && search.length > 80) || (category !== undefined && (category.length < 2 || category.length > 64)) ||
+      (page - 1) * limit > MAX_GROUP_DISCOVERY_OFFSET ||
       !["ACTIVE", "SUSPENDED", "ARCHIVED"].includes(status)) {
       return createError(400, "Invalid group discovery filters.");
     }
