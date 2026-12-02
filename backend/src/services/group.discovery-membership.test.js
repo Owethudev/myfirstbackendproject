@@ -33,14 +33,25 @@ test("group discovery validates pagination and serializes only public fields", a
 
 test("group details support guests and reveal only the caller's own membership status", async () => {
   const service = createGroupService({ repository: {
-    getPublicGroup: async ({ userId: requester }) => ({ group, ownMembership: requester ? { status: "APPROVED", createdAt: new Date() } : null, members: requester ? [{ user: { username: "approved_member" }, createdAt: new Date() }] : null }),
+    getPublicGroup: async ({ userId: requester }) => ({
+      group,
+      ownMembership: requester ? { status: "APPROVED", createdAt: new Date() } : null,
+      members: requester ? [{ user: { username: "approved_member" }, createdAt: new Date() }] : null,
+      virtualAccount: requester ? { balanceCents: 0, currency: "ZAR", status: "ACTIVE", accountReference: "private" } : null,
+      permissions: requester ? { isOwner: false, isMember: true, canViewMembers: true } : { isOwner: false, isMember: false, canViewMembers: false },
+    }),
   } });
   const guestResult = await service.getDetails(null, groupId);
   assert.equal(guestResult.statusCode, 200);
   assert.equal(guestResult.payload.data.membership, null);
   assert.equal(Object.hasOwn(guestResult.payload.data, "members"), false);
+  assert.equal(Object.hasOwn(guestResult.payload.data, "virtualAccount"), false);
+  assert.equal(guestResult.payload.data.permissions.canViewMembers, false);
   const memberResult = await service.getDetails(principal, groupId);
   assert.equal(memberResult.payload.data.membership.status, "APPROVED");
+  assert.deepEqual(memberResult.payload.data.virtualAccount, { balance: 0, currency: "ZAR", status: "ACTIVE" });
+  assert.equal(Object.hasOwn(memberResult.payload.data.virtualAccount, "accountReference"), false);
+  assert.equal(memberResult.payload.data.permissions.canViewMembers, true);
   assert.deepEqual(memberResult.payload.data.members[0], { username: "approved_member", joinedAt: memberResult.payload.data.members[0].joinedAt });
   assert.equal((await service.getDetails(null, "not-an-id")).statusCode, 400);
 });

@@ -27,6 +27,7 @@ import { ProfileDrawer } from "./components/ProfileDrawer.tsx";
 import { ResetPasswordPage } from "./components/ResetPasswordPage.tsx";
 import { GroupCreationPage } from "./components/GroupCreationPage.tsx";
 import { GroupDetailsPage } from "./components/GroupDetailsPage.tsx";
+import { GroupDiscoveryPage } from "./components/GroupDiscoveryPage.tsx";
 import { buildApiUrl, getApiErrorMessage, parseJsonResponse } from "./api.ts";
 import { authService } from "./services/authService.ts";
 import { apiClient } from "./services/apiClient.ts";
@@ -569,6 +570,9 @@ function AppShell() {
             >
               Events
             </button>
+            {(user || isGuest) ? (
+              <button type="button" onClick={() => navigate("/groups")}>Groups</button>
+            ) : null}
             {user ? (
               <button type="button" onClick={() => navigate("/groups/new")}>
                 Create group
@@ -630,6 +634,7 @@ function AppRoutes() {
           <Route path="/" element={<AppShell />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password/:token" element={<ResetPasswordPage />} />
+          <Route path="/groups" element={<GroupDiscoveryPage />} />
           <Route
             path="/groups/new"
             element={getStoredUser() ? <GroupCreationPage /> : <Navigate to="/" replace />}

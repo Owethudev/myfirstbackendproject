@@ -58,7 +58,16 @@ const createGroupRepository = ({
         .populate({ path: "user", select: "username" })
         .sort({ createdAt: 1, _id: 1 }).lean()
       : null;
-    return { group: { ...group, currentMemberCount: approvedCount }, ownMembership, members };
+    const virtualAccount = canViewMembers
+      ? await models.GroupAccount.findOne({ group: groupId }).select("balanceCents currency status").lean()
+      : null;
+    return {
+      group: { ...group, currentMemberCount: approvedCount },
+      ownMembership,
+      members,
+      virtualAccount,
+      permissions: { isOwner: Boolean(userId && ownerId === String(userId)), isMember: ownMembership?.status === "APPROVED", canViewMembers },
+    };
   };
 
   const requestMembership = async ({ groupId, userId }) => {
