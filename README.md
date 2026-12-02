@@ -238,7 +238,7 @@ Comment authors are taken from the verified session, never from request data. Co
 
 Group creation verifies the active user and atomically provisions a public group, its virtual R0.00 account, and the creator's approved membership. Target amounts and balances are stored as integer cents. Repeating a request with the same owner, idempotency key, and body returns the original group; reusing the key with different content returns a conflict. This endpoint does not process payments or contributions.
 
-Membership requests are owner-reviewed. Pending requests do not affect capacity; approval, membership state, group count, and audit event are committed in one MongoDB transaction. Rejected users may request again. Public discovery and details never return group account data or private user fields.
+Membership requests are owner-reviewed. Pending requests do not affect capacity; approval, membership state, group count, and audit event are committed in one MongoDB transaction. Rejected users may request again. Discovery and guest/pending-user details omit group account data. Group owners and approved members receive only the virtual account's balance, currency, and status; account references and private user fields are never returned.
 
 Backend and frontend tests, including the comment API and UI tests, run with `npm --prefix backend test` and `npm --prefix frontend/myfullstack test`.
 

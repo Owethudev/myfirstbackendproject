@@ -29,6 +29,7 @@ test("group discovery validates pagination and serializes only public fields", a
   assert.equal(response.payload.data[0].targetAmount, 123.45);
   assert.equal((await service.discover({ page: "0" })).statusCode, 400);
   assert.equal((await service.discover({ limit: "101" })).statusCode, 400);
+  assert.equal((await service.discover({ page: "1002", limit: "100" })).statusCode, 400);
 });
 
 test("group details support guests and reveal only the caller's own membership status", async () => {
