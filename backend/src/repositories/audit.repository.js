@@ -8,5 +8,10 @@ const findAuditLogs = async ({ query = {}, limit = 100 }) => {
     .limit(parsedLimit);
 };
 
-export { findAuditLogs };
-export default { findAuditLogs };
+const createAuditEvent = async (event, session) => {
+  const [created] = await AuditLog.create([event], { session });
+  return created;
+};
+
+export { createAuditEvent, findAuditLogs };
+export default { createAuditEvent, findAuditLogs };

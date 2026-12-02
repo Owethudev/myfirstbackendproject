@@ -5,6 +5,7 @@ import { Group, GROUP_STATUSES, GROUP_VISIBILITIES } from "./group.model.js";
 
 const validGroup = (overrides = {}) => new Group({
   name: "Community Trip",
+  category: "Subscriptions",
   owner: new mongoose.Types.ObjectId(),
   targetAmountCents: 125000,
   maxMembers: 12,
@@ -39,6 +40,7 @@ test("groups require an owner, name, positive integer-cent target, and valid cap
   assert.ok(errors.owner);
   assert.ok(errors.targetAmountCents);
   assert.ok(errors.maxMembers);
+  assert.ok(errors.category);
 
   assert.ok((await getValidationErrors(validGroup({ targetAmountCents: 10.5 }))).targetAmountCents);
   assert.ok((await getValidationErrors(validGroup({ targetAmountCents: 0 }))).targetAmountCents);
@@ -58,6 +60,12 @@ test("group indexes support unique references, public discovery, and owner listi
   assert.ok(indexes.some(([keys, options]) => keys.groupReference === 1 && options.unique));
   assert.ok(indexes.some(([keys]) => keys.visibility === 1 && keys.status === 1 && keys.createdAt === -1));
   assert.ok(indexes.some(([keys]) => keys.owner === 1 && keys.createdAt === -1));
+  assert.ok(indexes.some(([keys, options]) =>
+    keys.owner === 1 &&
+    keys.creationIdempotencyKey === 1 &&
+    options.unique &&
+    options.partialFilterExpression?.creationIdempotencyKey?.$type === "string",
+  ));
 });
 
 test("group schema does not store account credentials or payment provider data", () => {

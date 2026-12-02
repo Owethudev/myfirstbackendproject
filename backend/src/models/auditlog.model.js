@@ -36,6 +36,22 @@ const auditLogSchema = new Schema(
             type: String,
             required: true,
         },
+        action: {
+            type: String,
+            trim: true,
+            maxlength: 100,
+            default: null,
+        },
+        resourceType: {
+            type: String,
+            trim: true,
+            maxlength: 50,
+            default: null,
+        },
+        resourceId: {
+            type: Schema.Types.ObjectId,
+            default: null,
+        },
         statusCode: {
             type: Number,
             default: null,
@@ -51,6 +67,10 @@ const auditLogSchema = new Schema(
 );
 
 auditLogSchema.index({ timestamp: -1 }, { name: "audit_log_timestamp_desc" });
+auditLogSchema.index(
+    { resourceType: 1, resourceId: 1, timestamp: -1 },
+    { name: "audit_log_resource_history" },
+);
 auditLogSchema.index(
     { expiresAt: 1 },
     { expireAfterSeconds: 0, name: "audit_log_expires_at_ttl" },
