@@ -3,65 +3,181 @@ import { EventEmitter } from "node:events";
 import https from "node:https";
 import test, { mock } from "node:test";
 import {
+  DEFAULT_BREVO_API_URL,
+  DEFAULT_EMAIL_API_TIMEOUT_MS,
+  getEmailDeliveryLogContext,
+  sendBrevoEmail,
   sendPasswordResetEmail,
   sendVerificationEmail,
 } from "./email.js";
 
-const captureEmailPayload = (t) => {
-  let payload;
-  const originalApiKey = process.env.API_MAIL_KEY;
-  process.env.API_MAIL_KEY = "test-mail-key";
-  mock.method(https, "request", (_options, onResponse) => {
+const BREVO_ENV_KEYS = [
+  "BREVO_API_KEY",
+  "BREVO_API_URL",
+  "EMAIL_FROM",
+  "EMAIL_API_TIMEOUT_MS",
+  "EMAIL_LOGO_URL",
+];
+
+const configureBrevoEnv = (t, overrides = {}) => {
+  const originals = Object.fromEntries(BREVO_ENV_KEYS.map((key) => [key, process.env[key]]));
+  for (const key of BREVO_ENV_KEYS) delete process.env[key];
+  Object.assign(process.env, {
+    BREVO_API_KEY: "brevo-test-key-never-log",
+    EMAIL_FROM: 'SNPL PORT <verified@example.test>',
+    ...overrides,
+  });
+  t.after(() => {
+    for (const key of BREVO_ENV_KEYS) {
+      if (originals[key] === undefined) delete process.env[key];
+      else process.env[key] = originals[key];
+    }
+  });
+};
+
+const mockBrevoResponse = (t, { statusCode = 201, body = "", timeout = false } = {}) => {
+  let requestDetails;
+  const requestMock = mock.method(https, "request", (url, options, onResponse) => {
+    requestDetails = { url: new URL(url), options, payload: null };
     const request = new EventEmitter();
-    request.write = (body) => {
-      payload = JSON.parse(body);
-    };
-    request.end = () => {
-      const response = new EventEmitter();
-      response.statusCode = 200;
-      onResponse(response);
+    request.end = (payload) => {
+      requestDetails.payload = JSON.parse(payload);
       queueMicrotask(() => {
-        response.emit("data", JSON.stringify({ accepted: true }));
+        if (timeout) {
+          request.emit("timeout");
+          return;
+        }
+        const response = new EventEmitter();
+        response.statusCode = statusCode;
+        response.resume = () => {};
+        onResponse(response);
+        if (body) response.emit("data", body);
         response.emit("end");
       });
     };
+    request.destroy = (error) => queueMicrotask(() => request.emit("error", error));
     return request;
   });
-  t.after(() => {
-    mock.restoreAll();
-    if (originalApiKey === undefined) {
-      delete process.env.API_MAIL_KEY;
-    } else {
-      process.env.API_MAIL_KEY = originalApiKey;
-    }
-  });
-  return () => payload;
+  t.after(() => mock.restoreAll());
+  return { getRequestDetails: () => requestDetails, requestMock };
 };
 
-test("verification email escapes username and URL values in HTML contexts", async (t) => {
-  const getPayload = captureEmailPayload(t);
+test("verification email uses Brevo API auth, sender schema, and escaped HTML plus text content", async (t) => {
+  configureBrevoEnv(t);
+  const { getRequestDetails } = mockBrevoResponse(t);
   await sendVerificationEmail({
     to: "member@example.test",
     username: '<img src=x onerror="run()">',
     verificationUrl: 'https://example.test/verify?a="&b=1',
   });
 
-  const html = getPayload().html;
-  assert.match(html, /&lt;img src=x onerror=&quot;run\(\)&quot;&gt;/);
-  assert.match(html, /href="https:\/\/example\.test\/verify\?a=&quot;&amp;b=1"/);
-  assert.doesNotMatch(html, /<img src=x onerror=/);
+  const request = getRequestDetails();
+  assert.equal(request.url.toString(), DEFAULT_BREVO_API_URL);
+  assert.equal(request.options.method, "POST");
+  assert.equal(request.options.headers["api-key"], "brevo-test-key-never-log");
+  assert.equal(request.options.headers.Authorization, undefined);
+  assert.equal(request.options.timeout, DEFAULT_EMAIL_API_TIMEOUT_MS);
+  assert.deepEqual(request.payload.sender, { name: "SNPL PORT", email: "verified@example.test" });
+  assert.deepEqual(request.payload.to, [{ email: "member@example.test" }]);
+  assert.equal(request.payload.subject, "Verify your SNPL PORT account");
+  assert.match(request.payload.htmlContent, /&lt;img src=x onerror=&quot;run\(\)&quot;&gt;/);
+  assert.doesNotMatch(request.payload.htmlContent, /<img src=x onerror=/);
+  assert.match(request.payload.htmlContent, /href="https:\/\/example\.test\/verify\?a=&quot;&amp;b=1"/);
+  assert.match(request.payload.textContent, /https:\/\/example\.test\/verify\?a="&b=1/);
 });
 
-test("password reset email escapes username and URL values in HTML contexts", async (t) => {
-  const getPayload = captureEmailPayload(t);
+test("password reset email supports a configured HTTPS endpoint, timeout, and optional HTTPS logo", async (t) => {
+  configureBrevoEnv(t, {
+    BREVO_API_URL: "https://brevo.example.test/v3/test-email",
+    EMAIL_API_TIMEOUT_MS: "15000",
+    EMAIL_LOGO_URL: "https://assets.example.test/snpl-logo.png",
+    EMAIL_FROM: "verified@example.test",
+  });
+  const { getRequestDetails } = mockBrevoResponse(t);
   await sendPasswordResetEmail({
     to: "member@example.test",
     username: "<script>alert('x')</script>",
     resetUrl: "https://example.test/reset?token=a&next=b",
   });
 
-  const html = getPayload().html;
-  assert.match(html, /&lt;script&gt;alert\(&#39;x&#39;\)&lt;\/script&gt;/);
-  assert.match(html, /href="https:\/\/example\.test\/reset\?token=a&amp;next=b"/);
-  assert.doesNotMatch(html, /<script>alert/);
+  const request = getRequestDetails();
+  assert.equal(request.url.toString(), "https://brevo.example.test/v3/test-email");
+  assert.equal(request.options.timeout, 15000);
+  assert.deepEqual(request.payload.sender, { name: "SNPL PORT", email: "verified@example.test" });
+  assert.equal(request.payload.subject, "Reset your SNPL PORT password");
+  assert.match(request.payload.htmlContent, /&lt;script&gt;alert\(&#39;x&#39;\)&lt;\/script&gt;/);
+  assert.match(request.payload.htmlContent, /https:\/\/assets\.example\.test\/snpl-logo\.png/);
+  assert.match(request.payload.textContent, /expires in 15 minutes/);
+});
+
+test("Brevo 2xx responses succeed even when the provider returns no response body", async (t) => {
+  configureBrevoEnv(t);
+  mockBrevoResponse(t, { statusCode: 204 });
+  const result = await sendBrevoEmail({
+    to: "member@example.test",
+    subject: "Delivery test",
+    html: "<p>Hello</p>",
+    text: "Hello",
+  });
+  assert.deepEqual(result, { accepted: true, statusCode: 204 });
+});
+
+test("Brevo API rejections expose status metadata without provider body or credentials", async (t) => {
+  configureBrevoEnv(t);
+  mockBrevoResponse(t, {
+    statusCode: 401,
+    body: JSON.stringify({ message: "Rejected for member@example.test, key=private-value" }),
+  });
+  await assert.rejects(
+    sendBrevoEmail({ to: "member@example.test", subject: "Test", html: "<p>Hi</p>", text: "Hi" }),
+    (error) => {
+      const logContext = getEmailDeliveryLogContext(error);
+      assert.deepEqual(logContext, {
+        provider: "brevo",
+        errorType: "EmailDeliveryError",
+        errorCode: "BREVO_API_REJECTED",
+        statusCode: 401,
+      });
+      assert.doesNotMatch(JSON.stringify(logContext), /member@example|private-value|brevo-test-key/);
+      return true;
+    },
+  );
+});
+
+test("missing credentials, sender, insecure endpoint, and out-of-range timeout fail before network access", async (t) => {
+  configureBrevoEnv(t);
+  const { requestMock } = mockBrevoResponse(t);
+  const validEnv = {
+    BREVO_API_KEY: process.env.BREVO_API_KEY,
+    EMAIL_FROM: process.env.EMAIL_FROM,
+  };
+
+  delete process.env.BREVO_API_KEY;
+  await assert.rejects(sendBrevoEmail({ to: "member@example.test", subject: "Test", html: "x", text: "x" }), { code: "BREVO_API_KEY_MISSING" });
+  process.env.BREVO_API_KEY = validEnv.BREVO_API_KEY;
+
+  delete process.env.EMAIL_FROM;
+  await assert.rejects(sendBrevoEmail({ to: "member@example.test", subject: "Test", html: "x", text: "x" }), { code: "EMAIL_FROM_MISSING" });
+  process.env.EMAIL_FROM = validEnv.EMAIL_FROM;
+
+  process.env.BREVO_API_URL = "http://brevo.example.test/send";
+  await assert.rejects(sendBrevoEmail({ to: "member@example.test", subject: "Test", html: "x", text: "x" }), { code: "BREVO_API_URL_INVALID" });
+
+  process.env.BREVO_API_URL = DEFAULT_BREVO_API_URL;
+  process.env.EMAIL_API_TIMEOUT_MS = "120001";
+  await assert.rejects(sendBrevoEmail({ to: "member@example.test", subject: "Test", html: "x", text: "x" }), { code: "EMAIL_API_TIMEOUT_INVALID" });
+  assert.equal(requestMock.mock.callCount(), 0);
+});
+
+test("timeout failures are categorized without exposing their message", async (t) => {
+  configureBrevoEnv(t);
+  mockBrevoResponse(t, { timeout: true });
+  await assert.rejects(
+    sendBrevoEmail({ to: "member@example.test", subject: "Test", html: "x", text: "x" }),
+    (error) => {
+      assert.equal(getEmailDeliveryLogContext(error).errorCode, "BREVO_API_TIMEOUT");
+      assert.doesNotMatch(JSON.stringify(getEmailDeliveryLogContext(error)), /member@example|private-value/);
+      return true;
+    },
+  );
 });

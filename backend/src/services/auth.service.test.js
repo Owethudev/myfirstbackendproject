@@ -46,7 +46,10 @@ test("password reset email failures keep the response generic and allow retry", 
     assert.equal(user.saveCount, 1);
     assert.match(user.resetPasswordToken, /^[a-f0-9]{64}$/);
     assert.equal(logEntries.length, 1);
-    assert.deepEqual(logEntries[0], ["Password reset email delivery failed"]);
+    assert.deepEqual(logEntries[0], ["Password reset email delivery failed", {
+      provider: "brevo",
+      errorType: "Error",
+    }]);
 
     const failedTokenHash = user.resetPasswordToken;
     const retryResult = await forgotPassword(email, async ({ resetUrl }) => {

@@ -6,6 +6,7 @@ import app from './app.js';
 test('app exports an Express app', () => {
   assert.ok(app);
   assert.equal(typeof app.listen, 'function');
+  assert.equal(app.get('trust proxy'), 1);
 });
 
 test('invalid JSON returns a structured 400 response', async () => {

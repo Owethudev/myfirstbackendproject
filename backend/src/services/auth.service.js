@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { sendPasswordResetEmail } from "../config/email.js";
+import { getEmailDeliveryLogContext, sendPasswordResetEmail } from "../config/email.js";
 import { createError, createResult } from "../utils/controllerResponse.js";
 import { findUserByEmail, findUserByResetToken, saveUser } from "../repositories/user.repository.js";
 import { revokeAllUserSessions } from "./session.service.js";
@@ -36,8 +36,8 @@ const forgotPassword = async (email, sendResetEmail = sendPasswordResetEmail) =>
         username: user.username,
         resetUrl,
       });
-    } catch {
-      console.error("Password reset email delivery failed");
+    } catch (error) {
+      console.error("Password reset email delivery failed", getEmailDeliveryLogContext(error));
     }
   }
 

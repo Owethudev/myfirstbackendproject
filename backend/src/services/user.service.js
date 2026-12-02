@@ -1,6 +1,6 @@
 import bcrypt from "bcrypt";
 import { v4 as uuidv4 } from "uuid";
-import { sendVerificationEmail } from "../config/email.js";
+import { getEmailDeliveryLogContext, sendVerificationEmail } from "../config/email.js";
 import { createError, createResult } from "../utils/controllerResponse.js";
 import { signAccessToken } from "../utils/auth.js";
 import { createSession, revokeAllUserSessions, revokeSession } from "../services/session.service.js";
@@ -77,9 +77,7 @@ const registerUser = async (
     });
   } catch (emailError) {
     await deleteUserByEmail(user.email);
-    logger.error("Verification email delivery failed", {
-      errorType: emailError instanceof Error ? emailError.name : "UnknownError",
-    });
+    logger.error("Verification email delivery failed", getEmailDeliveryLogContext(emailError));
     return createError(500, "Account could not be created because the verification email could not be sent.");
   }
 

@@ -81,7 +81,7 @@ The app is designed to feel modern and responsive while keeping the backend orga
 - Mongoose
 - JWT for authentication
 - bcrypt for password hashing
-- nodemailer for email delivery
+- Brevo transactional email delivery over HTTPS
 - express-rate-limit for request protection
 
 ## Project Structure
@@ -120,14 +120,19 @@ MONGO_URI=your_mongodb_connection_string
 JWT_SECRET=your_jwt_secret
 BACKEND_URL=http://localhost:8000
 FRONTEND_URL=http://localhost:5173
-API_MAIL_KEY=your_mail_provider_api_key
-EMAIL_FROM="SNPLPORT <no-reply@example.com>"
+BREVO_API_KEY=your_brevo_api_key
+BREVO_API_URL=https://api.brevo.com/v3/smtp/email
+EMAIL_FROM="SNPL PORT <verified-sender@example.com>"
+EMAIL_API_TIMEOUT_MS=60000
+EMAIL_LOGO_URL=https://example.com/snpl-logo.png
 REDIS_URL=redis://localhost:6379
 PUBLIC_FEED_CACHE_TTL_SECONDS=60
 CORS_ORIGINS=https://snplport.netlify.app
 ```
 
 > If your mail provider is not configured, the app will still run, but email delivery features may be limited.
+
+Transactional email uses Brevo's HTTPS SMTP API. `BREVO_API_KEY` and a verified `EMAIL_FROM` sender are required when sending. `BREVO_API_URL` defaults to `https://api.brevo.com/v3/smtp/email` and must use HTTPS. `EMAIL_API_TIMEOUT_MS` defaults to 60000 and accepts integers from 1000 to 120000. `EMAIL_LOGO_URL` is optional and included only when it is a valid HTTPS URL. The app sends account verification and password reset messages through this provider; this project has no booking flow, so no business booking recipient is configured. Provider error logs include only a provider tag, error category/code, and HTTP status—never the API key, recipient, or response body. Email requests use Node's built-in HTTPS client, so no mail transport dependency is required.
 
 Redis is optional. When `REDIS_URL` is unset or Redis is unavailable, the API reads directly from MongoDB. Configure Redis credentials only through environment variables or your deployment secret manager. The public post and event feeds are cached for 60 seconds by default; `PUBLIC_FEED_CACHE_TTL_SECONDS` accepts values from 1 to 3600 seconds.
 
