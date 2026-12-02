@@ -231,8 +231,14 @@ Comment authors are taken from the verified session, never from request data. Co
 ### Groups
 
 - `POST /api/v1/groups` - authenticated group creation; requires an `Idempotency-Key` header and accepts `name`, `description`, `category`, `targetAmount` (ZAR), and `maxMembers`.
+- `GET /api/v1/groups` and `GET /api/v1/groups/:groupId` - public discovery and public group details. Discovery accepts `page`, `limit`, `search`, `category`, and `status` filters. Guests can browse; member names are shown only to the owner and approved members.
+- `POST /api/v1/groups/:groupId/membership-requests` - authenticated, verified users can request to join.
+- `GET /api/v1/groups/:groupId/membership-requests` - the group owner can list pending requests.
+- `PATCH /api/v1/groups/:groupId/membership-requests/:requestId` - the group owner can submit `{ "decision": "APPROVED" }` or `{ "decision": "REJECTED" }`.
 
 Group creation verifies the active user and atomically provisions a public group, its virtual R0.00 account, and the creator's approved membership. Target amounts and balances are stored as integer cents. Repeating a request with the same owner, idempotency key, and body returns the original group; reusing the key with different content returns a conflict. This endpoint does not process payments or contributions.
+
+Membership requests are owner-reviewed. Pending requests do not affect capacity; approval, membership state, group count, and audit event are committed in one MongoDB transaction. Rejected users may request again. Public discovery and details never return group account data or private user fields.
 
 Backend and frontend tests, including the comment API and UI tests, run with `npm --prefix backend test` and `npm --prefix frontend/myfullstack test`.
 

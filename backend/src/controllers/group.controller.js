@@ -16,4 +16,24 @@ export const createGroupController = (service = { create: createGroupService }) 
       return handleControllerError(res, error, "Unable to create group.");
     }
   },
+  discover: async (req, res) => {
+    try { return sendResult(res, await service.discover(req.query)); }
+    catch (error) { return handleControllerError(res, error, "Unable to discover groups."); }
+  },
+  details: async (req, res) => {
+    try { return sendResult(res, await service.getDetails(req.user, req.params.groupId)); }
+    catch (error) { return handleControllerError(res, error, "Unable to load group."); }
+  },
+  requestMembership: async (req, res) => {
+    try { return sendResult(res, await service.requestToJoin(req.user, req.params.groupId)); }
+    catch (error) { return handleControllerError(res, error, "Unable to submit membership request."); }
+  },
+  listMembershipRequests: async (req, res) => {
+    try { return sendResult(res, await service.getMembershipRequests(req.user, req.params.groupId)); }
+    catch (error) { return handleControllerError(res, error, "Unable to load membership requests."); }
+  },
+  decideMembership: async (req, res) => {
+    try { return sendResult(res, await service.decideRequest(req.user, req.params.groupId, req.params.requestId, req.body)); }
+    catch (error) { return handleControllerError(res, error, "Unable to update membership request."); }
+  },
 });
