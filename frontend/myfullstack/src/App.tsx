@@ -14,7 +14,6 @@ import {
   Navigate,
   Route,
   Routes,
-  useNavigate,
   useLocation,
 } from "react-router-dom";
 import "./App.css";
@@ -28,6 +27,7 @@ import { ResetPasswordPage } from "./components/ResetPasswordPage.tsx";
 import { GroupCreationPage } from "./components/GroupCreationPage.tsx";
 import { GroupDetailsPage } from "./components/GroupDetailsPage.tsx";
 import { GroupDiscoveryPage } from "./components/GroupDiscoveryPage.tsx";
+import { CommunityNav } from "./components/CommunityNav.tsx";
 import { buildApiUrl, getApiErrorMessage, parseJsonResponse } from "./api.ts";
 import { authService } from "./services/authService.ts";
 import { apiClient } from "./services/apiClient.ts";
@@ -75,12 +75,18 @@ const EMPTY_EVENT_FORM: EventForm = {
   time: "",
 };
 
-function AppShell() {
-  const navigate = useNavigate();
+function AppShell({
+  isGuest,
+  setIsGuest,
+  initialFeed = "projects",
+}: {
+  isGuest: boolean;
+  setIsGuest: (value: boolean) => void;
+  initialFeed?: "projects" | "events";
+}) {
   const [mode, setMode] = useState<AuthMode>("login");
   const [form, setForm] = useState<AuthForm>(EMPTY_AUTH_FORM);
   const { user, hasSession, message, signOut, setMessage } = useAuth();
-  const [isGuest, setIsGuest] = useState(false);
   const [localMessage, setLocalMessage] = useState("");
   const [loading, setLoading] = useState(false);
   const postFeed = usePaginatedFeed<PostItem>("/api/v1/posts/getPosts", 6);
@@ -95,9 +101,7 @@ function AppShell() {
   const [isPaused, setIsPaused] = useState(false);
   const [pullDistance, setPullDistance] = useState(0);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [activeFeed, setActiveFeed] = useState<"projects" | "events">(
-    "projects",
-  );
+  const [activeFeed, setActiveFeed] = useState<"projects" | "events">(initialFeed);
   const [feedLayout, setFeedLayout] = useState<"current" | "grid">("current");
   const [searchTerm, setSearchTerm] = useState("");
   const [searchScope, setSearchScope] = useState<"projects" | "events">(
@@ -553,41 +557,6 @@ function AppShell() {
             <ArrowUp size={18} />
           </button>
 
-          <nav className="community-nav">
-            <button
-              type="button"
-              onClick={() => selectFeed("projects")}
-              className={activeFeed === "projects" ? "is-active" : ""}
-              aria-pressed={activeFeed === "projects"}
-            >
-              Feed
-            </button>
-            <button
-              type="button"
-              onClick={() => selectFeed("events")}
-              className={activeFeed === "events" ? "is-active" : ""}
-              aria-pressed={activeFeed === "events"}
-            >
-              Events
-            </button>
-            {(user || isGuest) ? (
-              <button type="button" onClick={() => navigate("/groups")}>Groups</button>
-            ) : null}
-            {user ? (
-              <button type="button" onClick={() => navigate("/groups/new")}>
-                Create group
-              </button>
-            ) : null}
-            {user?.role === "admin" ? (
-              <button
-                type="button"
-                onClick={() => window.location.assign("/admin")}
-                className="admin-nav-link"
-              >
-                Dash
-              </button>
-            ) : null}
-          </nav>
         </>
       ) : null}
 
@@ -617,49 +586,55 @@ function AdminRoute({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-function AppRoutes() {
+export function AppRoutes() {
   const location = useLocation();
+  const [isGuest, setIsGuest] = useState(false);
+  const { user } = useAuth();
 
   return (
-    <AnimatePresence mode="wait" initial={false}>
-      <motion.div
-        key={location.pathname}
-        className="route-transition"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        transition={{ duration: 0.2 }}
-      >
-        <Routes location={location}>
-          <Route path="/" element={<AppShell />} />
-          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-          <Route path="/reset-password/:token" element={<ResetPasswordPage />} />
-          <Route path="/groups" element={<GroupDiscoveryPage />} />
-          <Route
-            path="/groups/new"
-            element={getStoredUser() ? <GroupCreationPage /> : <Navigate to="/" replace />}
-          />
-          <Route path="/groups/:groupId" element={<GroupDetailsPage />} />
-          <Route
-            path="/admin"
-            element={
-              <AdminRoute>
-                <Suspense
-                  fallback={
-                    <div className="p-8 text-center text-sm text-[#2D1E2F]">
-                      Loading admin dashboard…
-                    </div>
-                  }
-                >
-                  <AdminDashboard />
-                </Suspense>
-              </AdminRoute>
-            }
-          />
-          <Route path="*" element={<AppShell />} />
-        </Routes>
-      </motion.div>
-    </AnimatePresence>
+    <>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={location.pathname}
+          className="route-transition"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.2 }}
+        >
+          <Routes location={location}>
+            <Route path="/" element={<AppShell isGuest={isGuest} setIsGuest={setIsGuest} />} />
+            <Route path="/events" element={<AppShell isGuest={isGuest} setIsGuest={setIsGuest} initialFeed="events" />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/reset-password/:token" element={<ResetPasswordPage />} />
+            <Route path="/groups" element={<GroupDiscoveryPage />} />
+            <Route
+              path="/groups/new"
+              element={getStoredUser() ? <GroupCreationPage /> : <Navigate to="/" replace />}
+            />
+            <Route path="/groups/:groupId" element={<GroupDetailsPage />} />
+            <Route
+              path="/admin"
+              element={
+                <AdminRoute>
+                  <Suspense
+                    fallback={
+                      <div className="p-8 text-center text-sm text-[#2D1E2F]">
+                        Loading admin dashboard…
+                      </div>
+                    }
+                  >
+                    <AdminDashboard />
+                  </Suspense>
+                </AdminRoute>
+              }
+            />
+            <Route path="*" element={<AppShell isGuest={isGuest} setIsGuest={setIsGuest} />} />
+          </Routes>
+        </motion.div>
+      </AnimatePresence>
+      <CommunityNav user={user} />
+    </>
   );
 }
 
