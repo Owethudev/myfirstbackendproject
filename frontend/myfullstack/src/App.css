@@ -1167,6 +1167,18 @@ body {
 .group-discovery-error button { min-height: 35px; flex: 0 0 auto; }
 .group-account-summary { display: flex; flex-wrap: wrap; gap: 10px 22px; margin: 20px 0; padding: 16px; border: 1px solid rgba(202, 255, 67, 0.17); border-radius: 13px; color: #dce5d6; background: rgba(202, 255, 67, 0.045); font-size: 0.8rem; }
 .group-account-summary strong { color: #caff43; }
+.group-contribution-panel { display: grid; gap: 12px; margin: 0 0 22px; padding: 16px; border: 1px solid rgba(202, 255, 67, 0.17); border-radius: 13px; background: rgba(202, 255, 67, 0.035); }
+.group-contribution-progress-label { display: flex; justify-content: space-between; color: #dce5d6; font-size: 0.85rem; }
+.group-contribution-progress-label strong { color: #caff43; }
+.group-contribution-panel progress { width: 100%; height: 9px; accent-color: #caff43; }
+.group-mock-disclaimer { margin: 0; color: #bdc7b7; font-size: 0.75rem; line-height: 1.55; }
+.group-modal-backdrop { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 20px; background: rgba(15, 12, 17, 0.78); backdrop-filter: blur(6px); }
+.group-mock-payment-modal { position: relative; display: grid; gap: 14px; width: min(100%, 480px); padding: 30px; border: 1px solid rgba(202, 255, 67, 0.25); border-radius: 20px; color: #f2f3ed; background: #211c24; box-shadow: 0 24px 90px rgba(0, 0, 0, 0.45); }
+.group-mock-payment-modal h2 { margin: 0; font-family: var(--font-display, inherit); font-size: clamp(1.45rem, 5vw, 2rem); }
+.group-modal-close { position: absolute; top: 12px; right: 14px; width: 36px; height: 36px; border: 0; border-radius: 50%; color: #f2f3ed; background: rgba(255, 255, 255, 0.08); font-size: 1.5rem; cursor: pointer; }
+.group-mock-receipt { display: grid; gap: 8px; padding: 16px; border-radius: 12px; background: rgba(255, 255, 255, 0.055); color: #dce5d6; font-size: 0.85rem; }
+.group-mock-receipt strong { color: #caff43; font-size: 1.4rem; }
+.group-secondary-link:disabled { opacity: 0.6; cursor: not-allowed; }
 .group-membership-panel { margin-top: 24px; padding-top: 20px; border-top: 1px solid rgba(233, 238, 228, 0.1); }
 .group-membership-panel h2 { margin: 0 0 11px; color: #f0f4ec; font-size: 1rem; }
 .group-membership-status { margin: 0 0 13px; color: #c4d0bc; font-size: 0.82rem; }

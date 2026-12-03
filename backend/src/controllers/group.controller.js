@@ -24,6 +24,14 @@ export const createGroupController = (service = defaultGroupService) => ({
       return handleControllerError(res, error, "Unable to create group.");
     }
   },
+  contribute: async (req, res) => {
+    try {
+      const result = await service.contribute(req.user, req.params.groupId, req.body, req.get("Idempotency-Key"));
+      return sendResult(res, result);
+    } catch (error) {
+      return handleControllerError(res, error, "Unable to process mock contribution.");
+    }
+  },
   discover: async (req, res) => {
     try { return sendResult(res, await service.discover(req.query)); }
     catch (error) {

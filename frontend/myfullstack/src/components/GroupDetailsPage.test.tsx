@@ -91,6 +91,38 @@ describe("GroupDetailsPage membership actions", () => {
     expect(screen.queryByRole("button", { name: "Request to join" })).not.toBeInTheDocument();
   });
 
+  it("lets an approved member use the clearly labelled mock checkout to update target progress", async () => {
+    window.localStorage.setItem("snpl_user", JSON.stringify({ id: "member-1", username: "member" }));
+    let balance = 0;
+    vi.mocked(apiClient.get).mockImplementation(async () => asGet({ data: {
+      ...baseGroup,
+      membership: { status: "APPROVED", createdAt: "2026-11-01" },
+      permissions: { isOwner: false, isMember: true, canViewMembers: true },
+      virtualAccount: { balance, currency: "ZAR", status: "ACTIVE" },
+    } }));
+    vi.mocked(apiClient.post).mockImplementation(async (_path, body) => {
+      balance += Number((body as { amount: number }).amount);
+      return asPost({ success: true, data: { balance } });
+    });
+    renderDetails();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Contribute to group" }));
+    expect(screen.getByText(/no real money is collected/i)).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("spinbutton", { name: /contribution amount/i }), { target: { value: "12.50" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue to mock checkout" }));
+    expect(screen.getByRole("dialog", { name: /contribute to weekend hikers/i })).toBeInTheDocument();
+    expect(screen.getByText(/no card details are collected, no paystack api is called/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Simulate successful payment" }));
+
+    await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith(
+      "/api/v1/groups/group-1/contributions",
+      { amount: 12.5 },
+      { headers: { "Idempotency-Key": expect.any(String) } },
+    ));
+    expect(await screen.findByText(/mock contribution of/i)).toHaveTextContent(/12,50/);
+    expect(screen.getByLabelText("Virtual group account")).toHaveTextContent(/12,50/);
+  });
+
   it("offers sign-in instead of a membership action to guests", async () => {
     vi.mocked(apiClient.get).mockResolvedValue(asGet({ data: baseGroup }));
     renderDetails();
