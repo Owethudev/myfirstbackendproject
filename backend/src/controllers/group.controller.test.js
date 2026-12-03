@@ -47,3 +47,37 @@ test("group controller returns a generic error when provisioning throws", async 
   assert.equal(res.statusCode, 500);
   assert.deepEqual(res.payload, { success: false, message: "Unable to create group." });
 });
+
+test("group read failures log diagnostics while returning generic client errors", async (t) => {
+  const logs = [];
+  const originalError = console.error;
+  console.error = (...args) => logs.push(args);
+  t.after(() => { console.error = originalError; });
+  const failure = Object.assign(new Error("MongoServerSelectionError: no primary available"), { code: "SERVER_SELECTION" });
+  const controller = createGroupController({
+    discover: async () => { throw failure; },
+    getDetails: async () => { throw failure; },
+  });
+  const discoveryResponse = makeResponse();
+  const detailResponse = makeResponse();
+
+  await controller.discover({ query: {} }, discoveryResponse);
+  await controller.details({ user: null, params: { groupId: "507f1f77bcf86cd799439012" } }, detailResponse);
+
+  assert.deepEqual(logs, [
+    ["Group discovery failed.", {
+      errorName: "Error",
+      errorCode: "SERVER_SELECTION",
+      errorMessage: "MongoServerSelectionError: no primary available",
+    }],
+    ["Group detail lookup failed.", {
+      errorName: "Error",
+      errorCode: "SERVER_SELECTION",
+      errorMessage: "MongoServerSelectionError: no primary available",
+    }],
+  ]);
+  assert.equal(discoveryResponse.statusCode, 500);
+  assert.deepEqual(discoveryResponse.payload, { success: false, message: "Unable to discover groups." });
+  assert.equal(detailResponse.statusCode, 500);
+  assert.deepEqual(detailResponse.payload, { success: false, message: "Unable to load group." });
+});
