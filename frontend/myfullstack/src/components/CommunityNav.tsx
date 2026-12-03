@@ -1,5 +1,6 @@
 import { useLocation, useNavigate } from "react-router-dom";
 import type { UserProfile } from "../types.ts";
+import { NotificationCenter } from "./NotificationCenter.tsx";
 
 type CommunityNavProps = {
   user: UserProfile | null;
@@ -56,6 +57,7 @@ export function CommunityNav({ user }: CommunityNavProps) {
           Dash
         </button>
       ) : null}
+      {user ? <NotificationCenter user={user} /> : null}
     </nav>
   );
 }

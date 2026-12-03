@@ -7,6 +7,7 @@ import {
   DEFAULT_EMAIL_API_TIMEOUT_MS,
   getEmailDeliveryLogContext,
   sendBrevoEmail,
+  sendGroupInvitationEmail,
   sendPasswordResetEmail,
   sendVerificationEmail,
 } from "./email.js";
@@ -180,4 +181,29 @@ test("timeout failures are categorized without exposing their message", async (t
       return true;
     },
   );
+});
+
+test("group invitation email provides accept and reject links with escaped branded content", async (t) => {
+  configureBrevoEnv(t);
+  const { getRequestDetails } = mockBrevoResponse(t);
+  await sendGroupInvitationEmail({
+    to: "invitee@example.test",
+    username: "<member>",
+    inviterName: "friend & co",
+    groupName: "Weekend <walkers>",
+    acceptUrl: "https://snplport.netlify.app/groups/invitations/1#token=secret&decision=ACCEPTED",
+    rejectUrl: "https://snplport.netlify.app/groups/invitations/1#token=secret&decision=REJECTED",
+  });
+
+  const payload = getRequestDetails().payload;
+  assert.equal(payload.to[0].email, "invitee@example.test");
+  assert.match(payload.subject, /Weekend <walkers>/);
+  assert.match(payload.textContent, /Accept invitation:/);
+  assert.match(payload.textContent, /Reject invitation:/);
+  assert.match(payload.textContent, /group owner will review your membership request/i);
+  assert.match(payload.htmlContent, /Accept invitation/);
+  assert.match(payload.htmlContent, /Reject invitation/);
+  assert.match(payload.htmlContent, /&lt;member&gt;/);
+  assert.match(payload.htmlContent, /Weekend &lt;walkers&gt;/);
+  assert.doesNotMatch(payload.htmlContent, /<member>|<walkers>/);
 });

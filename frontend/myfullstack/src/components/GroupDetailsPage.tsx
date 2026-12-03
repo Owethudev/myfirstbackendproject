@@ -3,6 +3,7 @@ import { ArrowLeft, Users } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { apiClient } from "../services/apiClient.ts";
 import { getStoredUser } from "../services/sessionManager.ts";
+import { GroupInvitePanel } from "./GroupInvitePanel.tsx";
 
 type MembershipStatus = "PENDING" | "APPROVED" | "REJECTED";
 type GroupDetails = {
@@ -171,6 +172,7 @@ export function GroupDetailsPage() {
             {group.virtualAccount.balance < group.targetAmount ? <button className="group-membership-action" type="button" onClick={() => { setContributionOpen(true); setContributionStep("amount"); setContributionError(""); setContributionNotice(""); }}>Contribute to group</button> : <p className="group-membership-status">The group target has been reached.</p>}
             <p className="group-mock-disclaimer">Mock payment only. No real money is collected.</p>
           </div> : null}
+          {group.permissions.isMember && group.status === "ACTIVE" ? <GroupInvitePanel groupId={group.id} /> : null}
 
           <div className="group-membership-panel">
             <h2>Membership</h2>

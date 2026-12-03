@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import mongoose from "mongoose";
 import test from "node:test";
 import { createGroupService } from "./group.service.js";
@@ -12,6 +13,7 @@ const validPayload = {
   targetAmount: 3000,
   maxMembers: 6,
 };
+const createHashForTest = (value) => createHash("sha256").update(value).digest("hex");
 
 const createdGroup = () => ({
   _id: new mongoose.Types.ObjectId(),
@@ -191,4 +193,86 @@ test("contribute maps member, target, and idempotency failures to safe API respo
     const service = createGroupService({ repository });
     assert.equal((await service.contribute(validPrincipal, groupId, { amount: 1 }, "contribution-0001")).statusCode, expectedStatus);
   }
+});
+
+test("invite search validates authenticated identity, group ID, and bounded username query", async () => {
+  const calls = [];
+  const repository = { searchInviteCandidates: async (input) => { calls.push(input); return { kind: "ok", candidates: [{ id: ownerId, username: "member" }] }; } };
+  const service = createGroupService({ repository });
+  const groupId = new mongoose.Types.ObjectId().toString();
+  assert.equal((await service.searchInviteCandidates(null, groupId, { search: "an" })).statusCode, 401);
+  assert.equal((await service.searchInviteCandidates(validPrincipal, "bad-id", { search: "an" })).statusCode, 400);
+  assert.equal((await service.searchInviteCandidates(validPrincipal, groupId, { search: "x" })).statusCode, 400);
+  assert.equal((await service.searchInviteCandidates(validPrincipal, groupId, { search: "z".repeat(41) })).statusCode, 400);
+  const result = await service.searchInviteCandidates(validPrincipal, groupId, { search: "  jo  " });
+  assert.equal(result.statusCode, 200);
+  assert.deepEqual(calls, [{ groupId, inviterId: ownerId, search: "jo" }]);
+  assert.deepEqual(result.payload.data, [{ id: ownerId, username: "member" }]);
+});
+
+test("invite sends a secure token by email and returns only invitation status", async (t) => {
+  const originalFrontendUrl = process.env.FRONTEND_URL;
+  process.env.FRONTEND_URL = "https://snplport.netlify.app";
+  t.after(() => { if (originalFrontendUrl === undefined) delete process.env.FRONTEND_URL; else process.env.FRONTEND_URL = originalFrontendUrl; });
+  const invitationId = new mongoose.Types.ObjectId();
+  const groupId = new mongoose.Types.ObjectId().toString();
+  const captured = { repo: null, email: null, emailStatus: null };
+  const repository = {
+    createInvitation: async (input) => {
+      captured.repo = input;
+      return { kind: "created", invitation: { _id: invitationId }, invitee: { id: ownerId, username: "invitee", email: "private@example.test" }, inviter: { username: "inviter" }, group: { id: groupId, name: "Walk club" } };
+    },
+    updateInvitationEmailStatus: async (input) => { captured.emailStatus = input.emailStatus; },
+  };
+  const service = createGroupService({ repository, sendInvitationEmail: async (input) => { captured.email = input; } });
+  const result = await service.inviteUser(validPrincipal, groupId, { userId: ownerId });
+
+  assert.equal(result.statusCode, 201);
+  assert.equal(result.payload.data.emailStatus, "SENT");
+  assert.equal(Object.hasOwn(result.payload.data, "token"), false);
+  assert.match(captured.repo.tokenHash, /^[a-f0-9]{64}$/);
+  assert.ok(captured.repo.tokenExpiresAt > new Date());
+  assert.equal(captured.email.to, "private@example.test");
+  const acceptUrl = new URL(captured.email.acceptUrl);
+  const rejectUrl = new URL(captured.email.rejectUrl);
+  const acceptParams = new URLSearchParams(acceptUrl.hash.slice(1));
+  const rejectParams = new URLSearchParams(rejectUrl.hash.slice(1));
+  assert.equal(acceptParams.get("decision"), "ACCEPTED");
+  assert.equal(rejectParams.get("decision"), "REJECTED");
+  assert.equal(createHashForTest(acceptParams.get("token")), captured.repo.tokenHash);
+  assert.equal(rejectParams.get("token"), acceptParams.get("token"));
+  assert.equal(captured.emailStatus, "SENT");
+});
+
+test("invitation email failures do not undo the in-app invitation", async (t) => {
+  const originalFrontendUrl = process.env.FRONTEND_URL;
+  process.env.FRONTEND_URL = "https://snplport.netlify.app";
+  t.after(() => { if (originalFrontendUrl === undefined) delete process.env.FRONTEND_URL; else process.env.FRONTEND_URL = originalFrontendUrl; });
+  const logs = [];
+  const repository = {
+    createInvitation: async () => ({ kind: "created", invitation: { _id: new mongoose.Types.ObjectId() }, invitee: { username: "invitee", email: "private@example.test" }, inviter: { username: "inviter" }, group: { name: "Walk club" } }),
+    updateInvitationEmailStatus: async ({ emailStatus }) => { logs.push(emailStatus); },
+  };
+  const service = createGroupService({ repository, sendInvitationEmail: async () => { throw Object.assign(new Error("provider private response"), { code: "BREVO_API_TIMEOUT" }); }, logger: { error: (...args) => logs.push(args) } });
+  const result = await service.inviteUser(validPrincipal, new mongoose.Types.ObjectId().toString(), { userId: ownerId });
+  assert.equal(result.statusCode, 201);
+  assert.equal(result.payload.data.emailStatus, "FAILED");
+  assert.match(result.payload.message, /in-app invitation sent/i);
+  assert.deepEqual(logs[0], ["Group invitation email delivery failed", { errorType: "Error", errorCode: "BREVO_API_TIMEOUT" }]);
+  assert.equal(logs[1], "FAILED");
+});
+
+test("invitation responses require the invitee session or a valid-format email token and hash tokens before lookup", async () => {
+  const calls = [];
+  const repository = { respondToInvitation: async (input) => { calls.push(input); return { kind: "updated", invitationId: input.invitationId, groupId: new mongoose.Types.ObjectId().toString(), status: input.decision, membershipStatus: input.decision === "ACCEPTED" ? "PENDING" : null }; } };
+  const service = createGroupService({ repository });
+  const invitationId = new mongoose.Types.ObjectId().toString();
+  assert.equal((await service.respondToInvitation(null, invitationId, { decision: "ACCEPTED" })).statusCode, 401);
+  const token = "t".repeat(43);
+  const result = await service.respondToInvitation(null, invitationId, { decision: "ACCEPTED", token });
+  assert.equal(result.statusCode, 200);
+  assert.equal(result.payload.data.membershipStatus, "PENDING");
+  assert.equal(calls[0].userId, null);
+  assert.match(calls[0].tokenHash, /^[a-f0-9]{64}$/);
+  assert.equal(calls[0].tokenHash, createHashForTest(token));
 });

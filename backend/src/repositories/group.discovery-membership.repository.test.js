@@ -5,8 +5,10 @@ import test from "node:test";
 import { AuditLog } from "../models/auditlog.model.js";
 import { GroupAccount } from "../models/groupAccount.model.js";
 import { GroupContribution } from "../models/groupContribution.model.js";
+import { GroupInvitation } from "../models/groupInvitation.model.js";
 import { GroupMembership } from "../models/groupMembership.model.js";
 import { Group } from "../models/group.model.js";
+import { Notification } from "../models/notification.model.js";
 import { User } from "../models/user.model.js";
 import { createGroupRepository } from "./group.repository.js";
 
@@ -21,7 +23,7 @@ test("group discovery and membership approval are private, audited, idempotent, 
   let groups = [];
   let users = [];
   try {
-    await Promise.all([Group.init(), GroupAccount.init(), GroupContribution.init(), GroupMembership.init(), AuditLog.init(), User.init()]);
+    await Promise.all([Group.init(), GroupAccount.init(), GroupContribution.init(), GroupInvitation.init(), GroupMembership.init(), Notification.init(), AuditLog.init(), User.init()]);
     users = await User.create(userNames.map((username) => ({ username, email: `${username}@example.test`, password: "groups-test-password", verified: true, suspended: false })));
     const [owner, member, left, right] = users;
     groups = await Group.create([
@@ -96,6 +98,26 @@ test("group discovery and membership approval are private, audited, idempotent, 
     assert.equal(await GroupContribution.countDocuments({ group: group._id }), 1);
     assert.equal(await AuditLog.countDocuments({ action: "group.mock_contribution_completed", resourceId: group._id }), 1);
     assert.equal(approvedDetails.permissions.isMember, true);
+
+    const candidates = await repository.searchInviteCandidates({ groupId: group._id, inviterId: member._id, search: `right_${suffix}` });
+    assert.deepEqual(candidates.candidates.map((candidate) => candidate.id), [String(right._id)]);
+    const invitation = await repository.createInvitation({
+      groupId: group._id,
+      inviterId: member._id,
+      inviteeId: right._id,
+      tokenHash: "b".repeat(64),
+      tokenExpiresAt: new Date(Date.now() + 60_000),
+    });
+    assert.equal(invitation.kind, "created");
+    assert.equal(await Notification.countDocuments({ recipient: right._id, type: "GROUP_INVITATION" }), 1);
+    assert.equal((await repository.searchInviteCandidates({ groupId: group._id, inviterId: member._id, search: `right_${suffix}` })).candidates.length, 0);
+    assert.equal((await repository.createInvitation({ groupId: group._id, inviterId: member._id, inviteeId: right._id, tokenHash: "c".repeat(64), tokenExpiresAt: new Date(Date.now() + 60_000) })).kind, "duplicate");
+    const invitationResponse = await repository.respondToInvitation({ invitationId: invitation.invitation._id, userId: right._id, decision: "ACCEPTED" });
+    assert.equal(invitationResponse.status, "ACCEPTED");
+    assert.equal(invitationResponse.membershipStatus, "PENDING");
+    assert.equal(await GroupMembership.countDocuments({ group: group._id, user: right._id, status: "PENDING", isCurrent: true }), 1);
+    assert.equal(await Notification.countDocuments({ recipient: owner._id, type: "GROUP_MEMBERSHIP_REQUEST", group: group._id }), 1);
+    assert.equal((await Notification.findOne({ invitation: invitation.invitation._id }).lean()).readAt instanceof Date, true);
     assert.equal((await repository.decideMembership({ groupId: group._id, requestId: resubmitted.membership._id, ownerId: owner._id, decision: "APPROVED" })).kind, "replayed");
     assert.equal((await Group.findById(group._id).lean()).currentMemberCount, 2);
     assert.equal(await AuditLog.countDocuments({ action: "group.membership_approved", resourceId: group._id }), 1);
@@ -120,6 +142,8 @@ test("group discovery and membership approval are private, audited, idempotent, 
     await AuditLog.deleteMany({ resourceType: "group", resourceId: { $in: ids } });
     await GroupMembership.deleteMany({ group: { $in: ids } });
     await GroupContribution.deleteMany({ group: { $in: ids } });
+    await GroupInvitation.deleteMany({ group: { $in: ids } });
+    await Notification.deleteMany({ group: { $in: ids } });
     await GroupAccount.deleteMany({ group: { $in: ids } });
     await Group.deleteMany({ _id: { $in: ids } });
     await User.deleteMany({ _id: { $in: users.map((user) => user._id) } });

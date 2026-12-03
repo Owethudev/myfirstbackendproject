@@ -1,12 +1,14 @@
 import mongoose from "mongoose";
 import { GroupAccount } from "../models/groupAccount.model.js";
 import { GroupContribution } from "../models/groupContribution.model.js";
+import { GroupInvitation } from "../models/groupInvitation.model.js";
 import { GroupMembership } from "../models/groupMembership.model.js";
 import { Group } from "../models/group.model.js";
+import { Notification } from "../models/notification.model.js";
 import { User } from "../models/user.model.js";
 import { createAuditEvent } from "./audit.repository.js";
 
-const DEFAULT_MODELS = { Group, GroupAccount, GroupContribution, GroupMembership, User };
+const DEFAULT_MODELS = { Group, GroupAccount, GroupContribution, GroupInvitation, GroupMembership, Notification, User };
 const IDEMPOTENCY_INDEX_NAME = "unique_group_creation_idempotency_key_per_owner";
 
 const isIdempotencyDuplicateKey = (error) =>
@@ -124,6 +126,183 @@ const createGroupRepository = ({
       const prior = await models.GroupContribution.findOne({ group: groupId, user: userId, idempotencyKey }).lean();
       if (!prior) throw error;
       result = prior.amountCents === amountCents ? { kind: "replayed", contribution: prior } : { kind: "conflict" };
+    } finally {
+      await session.endSession();
+    }
+    return result;
+  };
+
+  const searchInviteCandidates = async ({ groupId, inviterId, search }) => {
+    const group = await models.Group.findOne({ _id: groupId, visibility: "PUBLIC", status: "ACTIVE" }).select("_id").lean();
+    if (!group) return { kind: "not-found" };
+    const inviterMembership = await models.GroupMembership.findOne({ group: groupId, user: inviterId, status: "APPROVED", isCurrent: true }).lean();
+    if (!inviterMembership) return { kind: "not-member" };
+    const escapedSearch = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const candidates = await models.User.find({
+      _id: { $ne: inviterId },
+      verified: true,
+      suspended: false,
+      username: { $regex: escapedSearch, $options: "i" },
+    }).select("username").sort({ username: 1 }).limit(20).lean();
+    if (!candidates.length) return { kind: "ok", candidates: [] };
+    const candidateIds = candidates.map((candidate) => candidate._id);
+    const memberships = await models.GroupMembership.find({ group: groupId, user: { $in: candidateIds }, isCurrent: true }).select("user").lean();
+    const invitations = await models.GroupInvitation.find({ group: groupId, invitee: { $in: candidateIds }, status: "PENDING" }).select("invitee tokenExpiresAt").lean();
+    const unavailable = new Set([
+      ...memberships.map((membership) => String(membership.user)),
+      ...invitations.filter((invitation) => invitation.tokenExpiresAt > new Date()).map((invitation) => String(invitation.invitee)),
+    ]);
+    return { kind: "ok", candidates: candidates.filter((candidate) => !unavailable.has(String(candidate._id))).map((candidate) => ({ id: String(candidate._id), username: candidate.username })) };
+  };
+
+  const createInvitation = async ({ groupId, inviterId, inviteeId, tokenHash, tokenExpiresAt }) => {
+    const session = await startSession();
+    let result;
+    try {
+      await session.withTransaction(async () => {
+        const group = await models.Group.findOne({ _id: groupId, visibility: "PUBLIC", status: "ACTIVE" }).session(session).lean();
+        if (!group) { result = { kind: "not-found" }; return; }
+        const inviter = await models.User.findOne({ _id: inviterId, verified: true, suspended: false }).select("username").session(session).lean();
+        if (!inviter) { result = { kind: "ineligible-inviter" }; return; }
+        const inviterMembership = await models.GroupMembership.findOne({ group: groupId, user: inviterId, status: "APPROVED", isCurrent: true }).session(session).lean();
+        if (!inviterMembership) { result = { kind: "not-member" }; return; }
+        if (String(inviteeId) === String(inviterId)) { result = { kind: "self" }; return; }
+        const invitee = await models.User.findOne({ _id: inviteeId, verified: true, suspended: false }).select("username email").session(session).lean();
+        if (!invitee) { result = { kind: "ineligible-invitee" }; return; }
+        const membership = await models.GroupMembership.findOne({ group: groupId, user: inviteeId, isCurrent: true }).session(session).lean();
+        if (membership) { result = { kind: membership.status === "APPROVED" ? "already-member" : "membership-pending" }; return; }
+        const pendingInvitation = await models.GroupInvitation.findOne({ group: groupId, invitee: inviteeId, status: "PENDING" }).session(session);
+        if (pendingInvitation) {
+          if (pendingInvitation.tokenExpiresAt > new Date()) { result = { kind: "duplicate", invitation: pendingInvitation.toObject() }; return; }
+          pendingInvitation.status = "EXPIRED";
+          pendingInvitation.decidedAt = new Date();
+          await pendingInvitation.save({ session });
+          await models.Notification.updateOne({ invitation: pendingInvitation._id }, { $set: { readAt: new Date() } }, { session });
+        }
+
+        const [invitation] = await models.GroupInvitation.create([{
+          group: groupId,
+          inviter: inviterId,
+          invitee: inviteeId,
+          tokenHash,
+          tokenExpiresAt,
+          status: "PENDING",
+          emailStatus: "PENDING",
+        }], { session });
+        await models.Notification.create([{
+          recipient: inviteeId,
+          actor: inviterId,
+          type: "GROUP_INVITATION",
+          title: "Group invitation",
+          message: `${inviter.username} invited you to join ${group.name}. Accepting sends a request to the group owner for approval.`,
+          group: groupId,
+          invitation: invitation._id,
+        }], { session });
+        await writeAuditEvent({
+          userId: inviterId,
+          role: "user",
+          method: "POST",
+          path: `/api/v1/groups/${groupId}/invitations`,
+          statusCode: 201,
+          action: "group.invitation_sent",
+          resourceType: "group",
+          resourceId: groupId,
+        }, session);
+        result = {
+          kind: "created",
+          invitation: invitation.toObject(),
+          invitee: { id: String(invitee._id), username: invitee.username, email: invitee.email },
+          inviter: { username: inviter.username },
+          group: { id: String(group._id), name: group.name },
+        };
+      });
+    } catch (error) {
+      // The partial unique index is the final guard if two invites race after
+      // both transactions check for an existing pending invite.
+      if (error?.code !== 11000) throw error;
+      result = { kind: "duplicate" };
+    } finally {
+      await session.endSession();
+    }
+    return result;
+  };
+
+  const updateInvitationEmailStatus = async ({ invitationId, emailStatus }) =>
+    models.GroupInvitation.updateOne({ _id: invitationId }, { $set: { emailStatus } });
+
+  const respondToInvitation = async ({ invitationId, userId, tokenHash, decision, now = new Date() }) => {
+    const session = await startSession();
+    let result;
+    try {
+      await session.withTransaction(async () => {
+        const invitation = await models.GroupInvitation.findById(invitationId).select("+tokenHash").session(session);
+        if (!invitation) { result = { kind: "not-found" }; return; }
+        if (userId && String(invitation.invitee) !== String(userId)) { result = { kind: "forbidden" }; return; }
+        if (tokenHash && invitation.tokenHash !== tokenHash) { result = { kind: "invalid-token" }; return; }
+        if (!userId && !tokenHash) { result = { kind: "unauthorized" }; return; }
+        if (invitation.tokenExpiresAt <= now && invitation.status === "PENDING") {
+          invitation.status = "EXPIRED";
+          invitation.decidedAt = now;
+          await invitation.save({ session });
+          await models.Notification.updateOne({ invitation: invitation._id }, { $set: { readAt: now } }, { session });
+          result = { kind: "expired" };
+          return;
+        }
+        if (invitation.status === decision) { result = { kind: "replayed", invitationId: String(invitation._id), groupId: String(invitation.group) }; return; }
+        if (invitation.status !== "PENDING") { result = { kind: "invalid-transition" }; return; }
+
+        const group = await models.Group.findOne({ _id: invitation.group, status: "ACTIVE" }).select("owner name").session(session).lean();
+        if (!group) { result = { kind: "not-found" }; return; }
+        let membershipStatus = null;
+        if (decision === "ACCEPTED") {
+          const currentMembership = await models.GroupMembership.findOne({ group: invitation.group, user: invitation.invitee, isCurrent: true }).session(session).lean();
+          if (currentMembership) {
+            membershipStatus = currentMembership.status;
+          } else {
+            const [membership] = await models.GroupMembership.create([{
+              group: invitation.group,
+              user: invitation.invitee,
+              status: "PENDING",
+              isCurrent: true,
+            }], { session });
+            membershipStatus = membership.status;
+            await models.Notification.create([{
+              recipient: group.owner,
+              actor: invitation.invitee,
+              type: "GROUP_MEMBERSHIP_REQUEST",
+              title: "Membership request",
+              message: `A member accepted an invitation to join ${group.name}. Review the pending request.`,
+              group: invitation.group,
+              invitation: null,
+            }], { session });
+            await writeAuditEvent({
+              userId: userId || invitation.invitee,
+              role: userId ? "user" : "guest",
+              method: "POST",
+              path: `/api/v1/groups/${invitation.group}/membership-requests`,
+              statusCode: 201,
+              action: "group.membership_requested_via_invitation",
+              resourceType: "group",
+              resourceId: invitation.group,
+            }, session);
+          }
+        }
+        invitation.status = decision;
+        invitation.decidedAt = now;
+        await invitation.save({ session });
+        await models.Notification.updateOne({ invitation: invitation._id }, { $set: { readAt: now } }, { session });
+        await writeAuditEvent({
+          userId: userId || invitation.invitee,
+          role: userId ? "user" : "guest",
+          method: "PATCH",
+          path: `/api/v1/group-invitations/${invitation._id}`,
+          statusCode: 200,
+          action: `group.invitation_${decision.toLowerCase()}`,
+          resourceType: "group",
+          resourceId: invitation.group,
+        }, session);
+        result = { kind: "updated", invitationId: String(invitation._id), groupId: String(invitation.group), status: invitation.status, membershipStatus };
+      });
     } finally {
       await session.endSession();
     }
@@ -328,7 +507,7 @@ const createGroupRepository = ({
     return result;
   };
 
-  return { createGroupWithProvisioning, discoverGroups, getPublicGroup, createContribution, requestMembership, listMembershipRequests, decideMembership };
+  return { createGroupWithProvisioning, discoverGroups, getPublicGroup, createContribution, searchInviteCandidates, createInvitation, updateInvitationEmailStatus, respondToInvitation, requestMembership, listMembershipRequests, decideMembership };
 };
 
 const groupRepository = createGroupRepository();
@@ -336,6 +515,10 @@ export const createGroupWithProvisioning = (...args) => groupRepository.createGr
 export const discoverGroups = (...args) => groupRepository.discoverGroups(...args);
 export const getPublicGroup = (...args) => groupRepository.getPublicGroup(...args);
 export const createContribution = (...args) => groupRepository.createContribution(...args);
+export const searchInviteCandidates = (...args) => groupRepository.searchInviteCandidates(...args);
+export const createInvitation = (...args) => groupRepository.createInvitation(...args);
+export const updateInvitationEmailStatus = (...args) => groupRepository.updateInvitationEmailStatus(...args);
+export const respondToInvitation = (...args) => groupRepository.respondToInvitation(...args);
 export const requestMembership = (...args) => groupRepository.requestMembership(...args);
 export const listMembershipRequests = (...args) => groupRepository.listMembershipRequests(...args);
 export const decideMembership = (...args) => groupRepository.decideMembership(...args);

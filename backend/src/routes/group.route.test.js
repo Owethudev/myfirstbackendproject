@@ -75,6 +75,34 @@ test("group mock contribution route requires an eligible role and passes session
   }
 });
 
+test("group invitation routes search members, send invitations, and accept email link decisions", async () => {
+  const principal = { id: "507f1f77bcf86cd799439012", role: "user" };
+  const calls = [];
+  const service = {
+    searchInviteCandidates: async (...args) => { calls.push(["search", args[0], args[1], { ...args[2] }]); return { statusCode: 200, payload: { data: [] } }; },
+    inviteUser: async (...args) => { calls.push(["invite", ...args]); return { statusCode: 201, payload: { success: true } }; },
+    respondToInvitation: async (...args) => { calls.push(["respond", ...args]); return { statusCode: 200, payload: { success: true } }; },
+  };
+  const server = await startServer(service, principal);
+
+  try {
+    assert.equal((await server.request("/api/v1/groups/group-1/invite-candidates?search=sa")).status, 200);
+    assert.equal((await server.request("/api/v1/groups/group-1/invitations", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: "user-2" }),
+    })).status, 201);
+    assert.equal((await server.request("/api/v1/groups/invitations/invite-1/decision", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ decision: "ACCEPTED", token: "secret" }),
+    })).status, 200);
+    assert.deepEqual(calls, [
+      ["search", principal, "group-1", { search: "sa" }],
+      ["invite", principal, "group-1", { userId: "user-2" }],
+      ["respond", principal, "invite-1", { decision: "ACCEPTED", token: "secret" }],
+    ]);
+  } finally {
+    await server.close();
+  }
+});
+
 test("group route rejects missing and unsupported roles before service access", async () => {
   let calls = 0;
   const service = { create: async () => { calls += 1; return { statusCode: 201, payload: {} }; } };

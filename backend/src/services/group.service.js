@@ -1,9 +1,14 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import mongoose from "mongoose";
 import { createError, createResult } from "../utils/controllerResponse.js";
+import { sendGroupInvitationEmail } from "../config/email.js";
 import {
   createGroupWithProvisioning as createGroupRepository,
   createContribution as createContributionRepository,
+  searchInviteCandidates as searchInviteCandidatesRepository,
+  createInvitation as createInvitationRepository,
+  updateInvitationEmailStatus as updateInvitationEmailStatusRepository,
+  respondToInvitation as respondToInvitationRepository,
   discoverGroups as discoverGroupsRepository,
   getPublicGroup as getPublicGroupRepository,
   requestMembership as requestMembershipRepository,
@@ -147,12 +152,16 @@ const parseGroupId = (value) => mongoose.isObjectIdOrHexString(value);
 export const createGroupService = ({ repository = {
   createGroupWithProvisioning: createGroupRepository,
   createContribution: createContributionRepository,
+  searchInviteCandidates: searchInviteCandidatesRepository,
+  createInvitation: createInvitationRepository,
+  updateInvitationEmailStatus: updateInvitationEmailStatusRepository,
+  respondToInvitation: respondToInvitationRepository,
   discoverGroups: discoverGroupsRepository,
   getPublicGroup: getPublicGroupRepository,
   requestMembership: requestMembershipRepository,
   listMembershipRequests: listMembershipRequestsRepository,
   decideMembership: decideMembershipRepository,
-} } = {}) => {
+}, sendInvitationEmail = sendGroupInvitationEmail, logger = console } = {}) => {
   const create = async (principal, payload, rawIdempotencyKey) => {
     if (!principal || !["user", "admin"].includes(principal.role) || !mongoose.isObjectIdOrHexString(principal.id)) {
       return createError(401, "Session expired.");
@@ -264,6 +273,104 @@ export const createGroupService = ({ repository = {
     });
   };
 
+  const searchInviteCandidates = async (principal, groupId, query = {}) => {
+    if (!principal || !["user", "admin"].includes(principal.role) || !mongoose.isObjectIdOrHexString(principal.id)) return createError(401, "Session expired.");
+    if (!parseGroupId(groupId)) return createError(400, "Invalid group ID.");
+    const search = query.search;
+    if (typeof search !== "string" || search.trim().length < 2 || search.trim().length > 40) return createError(400, "Search must contain 2 to 40 characters.");
+    const result = await repository.searchInviteCandidates({ groupId, inviterId: principal.id, search: search.trim() });
+    if (result?.kind === "not-found") return createError(404, "Group not found.");
+    if (result?.kind === "not-member") return createError(403, "Only approved group members can invite users.");
+    return createResult(200, { success: true, data: result.candidates });
+  };
+
+  const inviteUser = async (principal, groupId, payload) => {
+    if (!principal || !["user", "admin"].includes(principal.role) || !mongoose.isObjectIdOrHexString(principal.id)) return createError(401, "Session expired.");
+    if (!parseGroupId(groupId)) return createError(400, "Invalid group ID.");
+    if (!payload || typeof payload !== "object" || Array.isArray(payload) || Object.keys(payload).length !== 1 || !parseGroupId(payload.userId)) return createError(400, "A valid SNPL user is required.");
+    const token = randomBytes(32).toString("base64url");
+    const result = await repository.createInvitation({
+      groupId,
+      inviterId: principal.id,
+      inviteeId: payload.userId,
+      tokenHash: createHash("sha256").update(token).digest("hex"),
+      tokenExpiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+    });
+    if (result?.kind === "not-found") return createError(404, "Group not found.");
+    if (result?.kind === "not-member") return createError(403, "Only approved group members can invite users.");
+    if (result?.kind === "ineligible-inviter") return createError(403, "Only verified, active users can invite members.");
+    if (result?.kind === "ineligible-invitee") return createError(404, "Verified SNPL user not found.");
+    if (result?.kind === "self") return createError(409, "You cannot invite yourself.");
+    if (result?.kind === "already-member") return createError(409, "That user is already a group member.");
+    if (result?.kind === "membership-pending") return createError(409, "That user already has an active membership request.");
+    if (result?.kind === "duplicate") return createError(409, "That user already has a pending invitation.");
+    if (!result || result.kind !== "created" || !result.invitation) throw new Error("Group invitation returned an invalid result.");
+
+    let emailStatus = "SENT";
+    try {
+      const frontendUrl = new URL(process.env.FRONTEND_URL?.trim() || "https://snplport.netlify.app");
+      if (frontendUrl.protocol !== "https:" || frontendUrl.username || frontendUrl.password) throw new Error("FRONTEND_URL must be a valid HTTPS URL.");
+      const makeActionUrl = (decision) => {
+        const actionUrl = new URL(`/groups/invitations/${result.invitation._id}`, frontendUrl.origin);
+        actionUrl.hash = new URLSearchParams({ token, decision }).toString();
+        return actionUrl.toString();
+      };
+      await sendInvitationEmail({
+        to: result.invitee.email,
+        username: result.invitee.username,
+        inviterName: result.inviter.username,
+        groupName: result.group.name,
+        acceptUrl: makeActionUrl("ACCEPTED"),
+        rejectUrl: makeActionUrl("REJECTED"),
+      });
+    } catch (error) {
+      emailStatus = "FAILED";
+      logger.error("Group invitation email delivery failed", {
+        errorType: error instanceof Error ? error.name : "UnknownError",
+        errorCode: typeof error?.code === "string" ? error.code : undefined,
+      });
+    }
+    try {
+      await repository.updateInvitationEmailStatus({ invitationId: result.invitation._id, emailStatus });
+    } catch (error) {
+      logger.error("Group invitation email status update failed", { errorType: error instanceof Error ? error.name : "UnknownError" });
+    }
+
+    return createResult(201, {
+      success: true,
+      data: { id: String(result.invitation._id), status: "PENDING", emailStatus },
+      message: emailStatus === "SENT" ? "Invitation sent by email and in-app notification." : "In-app invitation sent. Email delivery failed; the user can still respond in SNPL PORT.",
+    });
+  };
+
+  const respondToInvitation = async (principal, invitationId, payload) => {
+    if (!parseGroupId(invitationId)) return createError(400, "Invalid invitation ID.");
+    if (!payload || typeof payload !== "object" || Array.isArray(payload) || Object.keys(payload).some((key) => !["decision", "token"].includes(key)) || !["ACCEPTED", "REJECTED"].includes(payload.decision)) return createError(400, "Decision must be ACCEPTED or REJECTED.");
+    const token = payload.token;
+    if (token !== undefined && (typeof token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(token))) return createError(400, "Invitation token is invalid.");
+    const userId = principal && ["user", "admin"].includes(principal.role) && mongoose.isObjectIdOrHexString(principal.id) ? principal.id : null;
+    if (!userId && !token) return createError(401, "Sign in or use the invitation email link to respond.");
+    const tokenHash = token ? createHash("sha256").update(token).digest("hex") : undefined;
+    const result = await repository.respondToInvitation({ invitationId, userId, tokenHash, decision: payload.decision });
+    if (result?.kind === "not-found") return createError(404, "Invitation or group not found.");
+    if (result?.kind === "forbidden") return createError(403, "This invitation belongs to another SNPL account.");
+    if (result?.kind === "invalid-token") return createError(403, "Invitation link is invalid.");
+    if (result?.kind === "unauthorized") return createError(401, "Sign in or use the invitation email link to respond.");
+    if (result?.kind === "expired") return createError(410, "This invitation has expired.");
+    if (result?.kind === "invalid-transition") return createError(409, "This invitation has already been answered.");
+    if (!result || !["updated", "replayed"].includes(result.kind)) throw new Error("Group invitation response returned an invalid result.");
+    return createResult(200, {
+      success: true,
+      data: {
+        id: result.invitationId,
+        groupId: result.groupId,
+        status: result.status ?? payload.decision,
+        membershipStatus: result.membershipStatus ?? (payload.decision === "ACCEPTED" ? "PENDING" : null),
+      },
+      message: payload.decision === "ACCEPTED" ? "Invitation accepted. The group owner must approve your membership request." : "Invitation declined.",
+    });
+  };
+
   const requestToJoin = async (principal, groupId) => {
     if (!principal || !["user", "admin"].includes(principal.role) || !mongoose.isObjectIdOrHexString(principal.id)) return createError(401, "Session expired.");
     if (!parseGroupId(groupId)) return createError(400, "Invalid group ID.");
@@ -301,7 +408,7 @@ export const createGroupService = ({ repository = {
     return createResult(200, { success: true, data: { id: String(result.membership._id), status: result.membership.status } });
   };
 
-  return { create, discover, getDetails, contribute, requestToJoin, getMembershipRequests, decideRequest };
+  return { create, discover, getDetails, contribute, searchInviteCandidates, inviteUser, respondToInvitation, requestToJoin, getMembershipRequests, decideRequest };
 };
 
 export const groupService = createGroupService();

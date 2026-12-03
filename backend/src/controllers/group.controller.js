@@ -46,6 +46,18 @@ export const createGroupController = (service = defaultGroupService) => ({
       return handleControllerError(res, error, "Unable to load group.");
     }
   },
+  searchInviteCandidates: async (req, res) => {
+    try { return sendResult(res, await service.searchInviteCandidates(req.user, req.params.groupId, req.query)); }
+    catch (error) { return handleControllerError(res, error, "Unable to search SNPL members."); }
+  },
+  inviteUser: async (req, res) => {
+    try { return sendResult(res, await service.inviteUser(req.user, req.params.groupId, req.body)); }
+    catch (error) { return handleControllerError(res, error, "Unable to send group invitation."); }
+  },
+  respondToInvitation: async (req, res) => {
+    try { return sendResult(res, await service.respondToInvitation(req.user, req.params.invitationId, req.body)); }
+    catch (error) { return handleControllerError(res, error, "Unable to respond to group invitation."); }
+  },
   requestMembership: async (req, res) => {
     try { return sendResult(res, await service.requestToJoin(req.user, req.params.groupId)); }
     catch (error) { return handleControllerError(res, error, "Unable to submit membership request."); }
