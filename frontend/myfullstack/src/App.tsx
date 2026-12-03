@@ -26,6 +26,7 @@ import { ProfileDrawer } from "./components/ProfileDrawer.tsx";
 import { ResetPasswordPage } from "./components/ResetPasswordPage.tsx";
 import { GroupCreationPage } from "./components/GroupCreationPage.tsx";
 import { GroupDetailsPage } from "./components/GroupDetailsPage.tsx";
+import { GroupInvitationPage } from "./components/GroupInvitationPage.tsx";
 import { GroupDiscoveryPage } from "./components/GroupDiscoveryPage.tsx";
 import { CommunityNav } from "./components/CommunityNav.tsx";
 import { buildApiUrl, getApiErrorMessage, parseJsonResponse } from "./api.ts";
@@ -610,6 +611,7 @@ export function AppRoutes() {
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
             <Route path="/reset-password/:token" element={<ResetPasswordPage />} />
             <Route path="/groups" element={<GroupDiscoveryPage />} />
+            <Route path="/groups/invitations/:invitationId" element={<GroupInvitationPage />} />
             <Route
               path="/groups/new"
               element={getStoredUser() ? <GroupCreationPage /> : <Navigate to="/" replace />}

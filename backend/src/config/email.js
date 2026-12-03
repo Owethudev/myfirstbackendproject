@@ -159,7 +159,7 @@ const getEmailLogo = () => {
   }
 };
 
-const renderEmailHtml = ({ heading, paragraphs, actionLabel, actionUrl }) => {
+const renderEmailHtml = ({ heading, paragraphs, actionLabel, actionUrl, secondaryActionLabel, secondaryActionUrl }) => {
   const logoUrl = getEmailLogo();
   const logo = logoUrl
     ? `<img src="${escapeHtml(logoUrl)}" alt="SNPL PORT" width="144" style="display:block;max-width:144px;height:auto;margin:0 auto 16px;" />`
@@ -170,8 +170,11 @@ const renderEmailHtml = ({ heading, paragraphs, actionLabel, actionUrl }) => {
   const action = actionUrl
     ? `<p style="margin:26px 0;"><a href="${escapeHtml(actionUrl)}" style="display:inline-block;background:#2d1e2f;color:#fff8f0;text-decoration:none;padding:13px 22px;border-radius:10px;font-weight:700;">${escapeHtml(actionLabel)}</a></p><p style="margin:0 0 20px;font-size:13px;line-height:1.6;color:#766c75;">If the button does not work, open this link:<br /><a href="${escapeHtml(actionUrl)}" style="color:#6c466f;word-break:break-all;">${escapeHtml(actionUrl)}</a></p>`
     : "";
+  const secondaryAction = secondaryActionUrl
+    ? `<p style="margin:12px 0 20px;"><a href="${escapeHtml(secondaryActionUrl)}" style="display:inline-block;background:#f3edf3;color:#2d1e2f;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:700;">${escapeHtml(secondaryActionLabel || "Decline invitation")}</a></p>`
+    : "";
 
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>${escapeHtml(heading)}</title></head><body style="margin:0;padding:24px;background:#f7f2f7;font-family:Arial,Helvetica,sans-serif;color:#2d1e2f;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#fff;border-radius:16px;overflow:hidden;"><tr><td style="padding:28px 30px;background:#2d1e2f;text-align:center;color:#fff8f0;">${logo}<div style="font-size:12px;letter-spacing:.18em;font-weight:700;">SNPL PORT</div></td></tr><tr><td style="padding:30px;"><h1 style="margin:0 0 20px;font-size:24px;">${escapeHtml(heading)}</h1>${paragraphMarkup}${action}<p style="margin:28px 0 0;padding-top:18px;border-top:1px solid #eee7ee;font-size:12px;line-height:1.6;color:#766c75;">If you did not request this message, you can ignore it. SNPL PORT community support.</p></td></tr></table></td></tr></table></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>${escapeHtml(heading)}</title></head><body style="margin:0;padding:24px;background:#f7f2f7;font-family:Arial,Helvetica,sans-serif;color:#2d1e2f;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#fff;border-radius:16px;overflow:hidden;"><tr><td style="padding:28px 30px;background:#2d1e2f;text-align:center;color:#fff8f0;">${logo}<div style="font-size:12px;letter-spacing:.18em;font-weight:700;">SNPL PORT</div></td></tr><tr><td style="padding:30px;"><h1 style="margin:0 0 20px;font-size:24px;">${escapeHtml(heading)}</h1>${paragraphMarkup}${action}${secondaryAction}<p style="margin:28px 0 0;padding-top:18px;border-top:1px solid #eee7ee;font-size:12px;line-height:1.6;color:#766c75;">If you did not request this message, you can ignore it. SNPL PORT community support.</p></td></tr></table></td></tr></table></body></html>`;
 };
 
 const sendAccountEmail = ({ to, subject, heading, text, paragraphs, actionLabel, actionUrl }) =>
@@ -214,5 +217,28 @@ const sendPasswordResetEmail = ({ to, username, resetUrl }) => {
   });
 };
 
-export { sendPasswordResetEmail, sendVerificationEmail };
+const sendGroupInvitationEmail = ({ to, username, inviterName, groupName, acceptUrl, rejectUrl }) => {
+  const safeUsername = typeof username === "string" && username.trim() ? username.trim() : "there";
+  const safeInviter = typeof inviterName === "string" && inviterName.trim() ? inviterName.trim() : "An SNPL member";
+  const safeGroup = typeof groupName === "string" && groupName.trim() ? groupName.trim() : "an SNPL group";
+  return sendBrevoEmail({
+    to,
+    subject: `You are invited to join ${safeGroup}`,
+    text: `Hi ${safeUsername},\n\n${safeInviter} invited you to join ${safeGroup} on SNPL PORT.\n\nAccept invitation: ${acceptUrl}\nReject invitation: ${rejectUrl}\n\nIf you accept, the group owner will review your membership request. You can ignore this email if you do not want to join.`,
+    html: renderEmailHtml({
+      heading: "You have a group invitation",
+      paragraphs: [
+        `Hi ${escapeHtml(safeUsername)},`,
+        `<strong>${escapeHtml(safeInviter)}</strong> invited you to join <strong>${escapeHtml(safeGroup)}</strong> on SNPL PORT.`,
+        "If you accept, the group owner will review your membership request before you become a member.",
+      ],
+      actionLabel: "Accept invitation",
+      actionUrl: acceptUrl,
+      secondaryActionLabel: "Reject invitation",
+      secondaryActionUrl: rejectUrl,
+    }),
+  });
+};
+
+export { sendGroupInvitationEmail, sendPasswordResetEmail, sendVerificationEmail };
 export default sendVerificationEmail;

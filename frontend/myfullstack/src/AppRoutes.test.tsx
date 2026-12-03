@@ -15,6 +15,10 @@ vi.mock("./components/AdminDashboard.tsx", () => ({
   AdminDashboard: () => <main>Admin dashboard page</main>,
 }));
 
+vi.mock("./components/NotificationCenter.tsx", () => ({
+  NotificationCenter: () => null,
+}));
+
 const signInLocallyAs = (role: "user" | "admin") => {
   window.localStorage.setItem("snpl_user", JSON.stringify({
     id: "507f1f77bcf86cd799439012",

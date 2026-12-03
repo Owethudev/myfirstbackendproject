@@ -1179,6 +1179,35 @@ body {
 .group-mock-receipt { display: grid; gap: 8px; padding: 16px; border-radius: 12px; background: rgba(255, 255, 255, 0.055); color: #dce5d6; font-size: 0.85rem; }
 .group-mock-receipt strong { color: #caff43; font-size: 1.4rem; }
 .group-secondary-link:disabled { opacity: 0.6; cursor: not-allowed; }
+.notification-center { position: relative; display: inline-flex; }
+.notification-trigger { position: relative; display: inline-grid; place-items: center; min-width: 40px; min-height: 40px; padding: 0 10px; border: 1px solid rgba(255, 248, 240, 0.2); border-radius: 999px; color: inherit; background: rgba(255, 248, 240, 0.06); cursor: pointer; }
+.notification-unread-badge { position: absolute; top: -5px; right: -6px; display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 999px; color: #211c24; background: #caff43; font-size: 0.65rem; font-weight: 800; }
+.notification-popover { position: absolute; right: 0; bottom: calc(100% + 14px); z-index: 110; width: min(390px, calc(100vw - 28px)); max-height: min(70vh, 620px); overflow: auto; padding: 16px; border: 1px solid rgba(202, 255, 67, 0.22); border-radius: 16px; color: #f2f3ed; background: #211c24; box-shadow: 0 18px 60px rgba(0, 0, 0, 0.4); text-align: left; }
+.notification-popover-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.notification-popover-header button { display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 50%; color: inherit; background: rgba(255, 255, 255, 0.08); cursor: pointer; }
+.notification-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.notification-list li { display: grid; gap: 10px; padding: 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.055); }
+.notification-list li.is-unread { border-left: 3px solid #caff43; }
+.notification-copy strong { display: block; color: #caff43; font-size: 0.82rem; }
+.notification-copy p { margin: 6px 0; color: #e0e3d9; font-size: 0.76rem; line-height: 1.5; }
+.notification-copy span { color: #b8c3b0; font-size: 0.71rem; }
+.notification-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.notification-actions button { display: inline-flex; align-items: center; gap: 4px; min-height: 30px; padding: 0 9px; border: 1px solid rgba(202, 255, 67, 0.22); border-radius: 8px; color: #caff43; background: rgba(202, 255, 67, 0.06); font: inherit; font-size: 0.68rem; font-weight: 700; cursor: pointer; }
+.notification-actions button:disabled { opacity: 0.5; cursor: wait; }
+.notification-error { color: #ffaaa7; font-size: 0.75rem; }
+.notification-message { color: #caff43; font-size: 0.75rem; line-height: 1.5; }
+.notification-empty { color: #c9cec3; font-size: 0.8rem; }
+.group-invite-panel { display: grid; gap: 11px; margin: 0 0 22px; padding: 16px; border: 1px solid rgba(233, 238, 228, 0.11); border-radius: 13px; background: rgba(255, 255, 255, 0.025); }
+.group-invite-panel h2 { margin: 0; color: #f2f3ed; font-size: 1rem; }
+.group-invite-panel > p { margin: 0; color: #c9cec3; font-size: 0.76rem; line-height: 1.5; }
+.group-invite-search { display: grid; gap: 7px; }
+.group-invite-search label { color: #dce5d6; font-size: 0.75rem; font-weight: 650; }
+.group-invite-search > div { display: flex; gap: 8px; }
+.group-invite-search input { flex: 1; min-width: 0; min-height: 40px; padding: 0 11px; border: 1px solid rgba(233, 238, 228, 0.15); border-radius: 9px; color: #f2f3ed; background: rgba(255, 255, 255, 0.045); font: inherit; font-size: 0.8rem; }
+.group-invite-search button, .group-invite-candidates button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 0 11px; border: 1px solid rgba(202, 255, 67, 0.22); border-radius: 9px; color: #caff43; background: rgba(202, 255, 67, 0.06); font: inherit; font-size: 0.73rem; font-weight: 700; cursor: pointer; }
+.group-invite-search button:disabled, .group-invite-candidates button:disabled { opacity: 0.55; cursor: wait; }
+.group-invite-candidates { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
+.group-invite-candidates li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid rgba(233, 238, 228, 0.08); color: #f2f3ed; font-size: 0.8rem; }
 .group-membership-panel { margin-top: 24px; padding-top: 20px; border-top: 1px solid rgba(233, 238, 228, 0.1); }
 .group-membership-panel h2 { margin: 0 0 11px; color: #f0f4ec; font-size: 1rem; }
 .group-membership-status { margin: 0 0 13px; color: #c4d0bc; font-size: 0.82rem; }
