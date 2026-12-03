@@ -3,6 +3,14 @@ import { createGroup as createGroupService } from "../services/group.service.js"
 
 const sendResult = (res, result) => res.status(result.statusCode).json(result.payload);
 
+const logGroupReadFailure = (operation, error) => {
+  console.error(`Group ${operation} failed.`, {
+    errorName: error instanceof Error ? error.name : "UnknownError",
+    errorCode: error && typeof error === "object" && "code" in error ? error.code : undefined,
+    errorMessage: error instanceof Error ? error.message : "Unknown error",
+  });
+};
+
 export const createGroupController = (service = { create: createGroupService }) => ({
   create: async (req, res) => {
     try {
@@ -18,11 +26,17 @@ export const createGroupController = (service = { create: createGroupService }) 
   },
   discover: async (req, res) => {
     try { return sendResult(res, await service.discover(req.query)); }
-    catch (error) { return handleControllerError(res, error, "Unable to discover groups."); }
+    catch (error) {
+      logGroupReadFailure("discovery", error);
+      return handleControllerError(res, error, "Unable to discover groups.");
+    }
   },
   details: async (req, res) => {
     try { return sendResult(res, await service.getDetails(req.user, req.params.groupId)); }
-    catch (error) { return handleControllerError(res, error, "Unable to load group."); }
+    catch (error) {
+      logGroupReadFailure("detail lookup", error);
+      return handleControllerError(res, error, "Unable to load group.");
+    }
   },
   requestMembership: async (req, res) => {
     try { return sendResult(res, await service.requestToJoin(req.user, req.params.groupId)); }
