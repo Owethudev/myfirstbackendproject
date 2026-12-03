@@ -64,3 +64,37 @@ test('state-changing requests reject untrusted browser origins', async () => {
     else process.env.CORS_ORIGINS = originalCorsOrigins;
   }
 });
+
+test('CORS preflight allows the group creation idempotency header', async () => {
+  const originalCorsOrigins = process.env.CORS_ORIGINS;
+  process.env.CORS_ORIGINS = 'https://app.example.test';
+  const server = app.listen(0);
+
+  try {
+    const address = server.address();
+    assert.ok(address && typeof address === 'object');
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/v1/groups`, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'https://app.example.test',
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': 'content-type,idempotency-key',
+      },
+    });
+
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('access-control-allow-origin'), 'https://app.example.test');
+    const allowedHeaders = response.headers.get('access-control-allow-headers')
+      .split(',')
+      .map((header) => header.trim().toLowerCase());
+    assert.ok(allowedHeaders.includes('content-type'));
+    assert.ok(allowedHeaders.includes('idempotency-key'));
+    assert.match(response.headers.get('access-control-allow-methods'), /POST/);
+  } finally {
+    await new Promise((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
+    if (originalCorsOrigins === undefined) delete process.env.CORS_ORIGINS;
+    else process.env.CORS_ORIGINS = originalCorsOrigins;
+  }
+});
