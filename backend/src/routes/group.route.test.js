@@ -66,3 +66,23 @@ test("group route rejects missing and unsupported roles before service access", 
   }
   assert.equal(calls, 0);
 });
+
+test("default group route wires the complete service for public discovery and detail reads", async () => {
+  const server = await startServer(undefined, null);
+
+  try {
+    const discovery = await server.request("/api/v1/groups?page=0");
+    assert.equal(discovery.status, 400);
+    assert.deepEqual(await discovery.json(), {
+      message: "Invalid group discovery filters.",
+    });
+
+    const details = await server.request("/api/v1/groups/not-an-object-id");
+    assert.equal(details.status, 400);
+    assert.deepEqual(await details.json(), {
+      message: "Invalid group ID.",
+    });
+  } finally {
+    await server.close();
+  }
+});

@@ -272,5 +272,5 @@ export const createGroupService = ({ repository = {
   return { create, discover, getDetails, requestToJoin, getMembershipRequests, decideRequest };
 };
 
-const groupService = createGroupService();
+export const groupService = createGroupService();
 export const createGroup = (...args) => groupService.create(...args);
