@@ -68,4 +68,11 @@ describe("persistent community navigation", () => {
     expect(screen.queryByRole("button", { name: "Create group" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Dash" })).not.toBeInTheDocument();
   });
+
+  it("hides the community navigation on the sign-in screen until the user enters the app", () => {
+    renderAppAt("/");
+
+    expect(screen.getAllByRole("button", { name: "Login" })).toHaveLength(2);
+    expect(screen.queryByRole("navigation", { name: "Primary navigation" })).not.toBeInTheDocument();
+  });
 });

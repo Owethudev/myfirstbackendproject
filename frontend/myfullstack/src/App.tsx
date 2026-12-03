@@ -590,6 +590,8 @@ export function AppRoutes() {
   const location = useLocation();
   const [isGuest, setIsGuest] = useState(false);
   const { user } = useAuth();
+  const isPublicGroupsRoute = location.pathname.startsWith("/groups");
+  const hasEnteredApp = Boolean(user || isGuest || isPublicGroupsRoute || location.pathname === "/admin");
 
   return (
     <>
@@ -633,7 +635,7 @@ export function AppRoutes() {
           </Routes>
         </motion.div>
       </AnimatePresence>
-      <CommunityNav user={user} />
+      {hasEnteredApp ? <CommunityNav user={user} /> : null}
     </>
   );
 }
