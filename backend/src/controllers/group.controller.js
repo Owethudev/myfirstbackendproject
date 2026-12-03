@@ -1,5 +1,5 @@
 import { handleControllerError } from "../utils/controllerResponse.js";
-import { createGroup as createGroupService } from "../services/group.service.js";
+import { groupService as defaultGroupService } from "../services/group.service.js";
 
 const sendResult = (res, result) => res.status(result.statusCode).json(result.payload);
 
@@ -11,7 +11,7 @@ const logGroupReadFailure = (operation, error) => {
   });
 };
 
-export const createGroupController = (service = { create: createGroupService }) => ({
+export const createGroupController = (service = defaultGroupService) => ({
   create: async (req, res) => {
     try {
       const result = await service.create(
