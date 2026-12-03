@@ -51,6 +51,30 @@ test("group route protects creation and passes the verified session identity", a
   }
 });
 
+test("group mock contribution route requires an eligible role and passes session identity", async () => {
+  const principal = { id: "507f1f77bcf86cd799439012", role: "user" };
+  const calls = [];
+  const server = await startServer({
+    contribute: async (...args) => {
+      calls.push(args);
+      return { statusCode: 201, payload: { success: true, mode: "MOCK" } };
+    },
+  }, principal);
+
+  try {
+    const response = await server.request("/api/v1/groups/group-1/contributions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": "mock-contribution-01" },
+      body: JSON.stringify({ amount: 25 }),
+    });
+    assert.equal(response.status, 201);
+    assert.deepEqual(calls, [[principal, "group-1", { amount: 25 }, "mock-contribution-01"]]);
+    assert.deepEqual(await response.json(), { success: true, mode: "MOCK" });
+  } finally {
+    await server.close();
+  }
+});
+
 test("group route rejects missing and unsupported roles before service access", async () => {
   let calls = 0;
   const service = { create: async () => { calls += 1; return { statusCode: 201, payload: {} }; } };

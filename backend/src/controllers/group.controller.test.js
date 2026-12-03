@@ -48,6 +48,21 @@ test("group controller returns a generic error when provisioning throws", async 
   assert.deepEqual(res.payload, { success: false, message: "Unable to create group." });
 });
 
+test("group controller passes only the session principal, route ID, payload, and idempotency key to contribution service", async () => {
+  const calls = [];
+  const controller = createGroupController({
+    contribute: async (...args) => { calls.push(args); return { statusCode: 201, payload: { success: true, mode: "MOCK" } }; },
+  });
+  const req = { user: principal, params: { groupId: "group-1" }, body: { amount: 25 }, get: (name) => name === "Idempotency-Key" ? "mock-contribution-01" : undefined };
+  const res = makeResponse();
+
+  await controller.contribute(req, res);
+
+  assert.deepEqual(calls, [[principal, "group-1", req.body, "mock-contribution-01"]]);
+  assert.equal(res.statusCode, 201);
+  assert.deepEqual(res.payload, { success: true, mode: "MOCK" });
+});
+
 test("group read failures log diagnostics while returning generic client errors", async (t) => {
   const logs = [];
   const originalError = console.error;

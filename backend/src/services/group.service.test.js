@@ -48,13 +48,27 @@ const createdAccount = () => ({
 
 const createHarness = (result = { kind: "created", group: createdGroup(), account: createdAccount() }) => {
   const calls = [];
+  const contributionCalls = [];
   const repository = {
     createGroupWithProvisioning: async (input) => {
       calls.push(input);
       return result;
     },
+    createContribution: async (input) => {
+      contributionCalls.push(input);
+      return {
+        kind: "created",
+        contribution: {
+          _id: new mongoose.Types.ObjectId(),
+          amountCents: input.amountCents,
+          currency: "ZAR",
+          status: "COMPLETED",
+        },
+        balanceCents: 1250,
+      };
+    },
   };
-  return { service: createGroupService({ repository }), calls };
+  return { service: createGroupService({ repository }), calls, contributionCalls };
 };
 
 test("create validates and normalizes group values and derives the owner from the session", async () => {
@@ -138,4 +152,43 @@ test("create rejects users who are no longer eligible", async () => {
   const { service } = createHarness({ kind: "ineligible" });
   const result = await service.create(validPrincipal, validPayload, "create-group-0001");
   assert.equal(result.statusCode, 403);
+});
+
+test("contribute only accepts signed-in principals and safe mock amounts", async () => {
+  const { service, contributionCalls } = createHarness();
+  const groupId = new mongoose.Types.ObjectId().toString();
+  assert.equal((await service.contribute(null, groupId, { amount: 12.5 }, "contribution-0001")).statusCode, 401);
+  assert.equal((await service.contribute({ ...validPrincipal, role: "guest" }, groupId, { amount: 12.5 }, "contribution-0001")).statusCode, 401);
+  for (const amount of [0, -1, "5", 1.005, Number.MAX_SAFE_INTEGER, NaN]) {
+    assert.equal((await service.contribute(validPrincipal, groupId, { amount }, "contribution-0001")).statusCode, 400);
+  }
+  assert.equal((await service.contribute(validPrincipal, groupId, { amount: 1 }, "short")).statusCode, 400);
+  assert.equal(contributionCalls.length, 0);
+});
+
+test("contribute sends integer cents and returns an explicitly mocked contribution", async () => {
+  const { service, contributionCalls } = createHarness();
+  const groupId = new mongoose.Types.ObjectId().toString();
+  const result = await service.contribute(validPrincipal, groupId, { amount: 12.5 }, "contribution-0001");
+  assert.equal(result.statusCode, 201);
+  assert.equal(contributionCalls[0].groupId, groupId);
+  assert.equal(contributionCalls[0].userId, ownerId);
+  assert.equal(contributionCalls[0].amountCents, 1250);
+  assert.equal(contributionCalls[0].idempotencyKey, "contribution-0001");
+  assert.equal(result.payload.data.amount, 12.5);
+  assert.equal(result.payload.data.balance, 12.5);
+  assert.equal(result.payload.data.mode, "MOCK");
+});
+
+test("contribute maps member, target, and idempotency failures to safe API responses", async () => {
+  const groupId = new mongoose.Types.ObjectId().toString();
+  for (const [repositoryResult, expectedStatus] of [
+    [{ kind: "not-member" }, 403],
+    [{ kind: "target-reached" }, 409],
+    [{ kind: "conflict" }, 409],
+  ]) {
+    const repository = { createContribution: async () => repositoryResult };
+    const service = createGroupService({ repository });
+    assert.equal((await service.contribute(validPrincipal, groupId, { amount: 1 }, "contribution-0001")).statusCode, expectedStatus);
+  }
 });

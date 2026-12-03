@@ -23,6 +23,10 @@ type GroupDetails = {
 };
 type JoinRequest = { id: string; status: "PENDING"; createdAt: string; user: { username: string } | null };
 
+const makeIdempotencyKey = () => typeof globalThis.crypto?.randomUUID === "function"
+  ? globalThis.crypto.randomUUID()
+  : `mock-contribution-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
 const money = (amount: number, currency: string) => new Intl.NumberFormat("en-ZA", { style: "currency", currency }).format(amount);
 
 export function GroupDetailsPage() {
@@ -35,6 +39,13 @@ export function GroupDetailsPage() {
   const actionLock = useRef(false);
   const [actionError, setActionError] = useState("");
   const [actionMessage, setActionMessage] = useState("");
+  const [contributionOpen, setContributionOpen] = useState(false);
+  const [contributionStep, setContributionStep] = useState<"amount" | "checkout">("amount");
+  const [contributionAmount, setContributionAmount] = useState("");
+  const [contributionError, setContributionError] = useState("");
+  const [contributionNotice, setContributionNotice] = useState("");
+  const [contributionBusy, setContributionBusy] = useState(false);
+  const [contributionKey, setContributionKey] = useState("");
 
   const key = `${groupId ?? "missing"}:${refreshKey}`;
   const loading = Boolean(groupId && groupResult?.key !== key);
@@ -91,6 +102,44 @@ export function GroupDetailsPage() {
     }
   };
 
+  const beginMockCheckout = () => {
+    const amount = Number(contributionAmount);
+    const balance = group?.virtualAccount?.balance ?? 0;
+    const remaining = (group?.targetAmount ?? 0) - balance;
+    if (!Number.isFinite(amount) || amount <= 0 || !/^\d+(?:\.\d{1,2})?$/.test(contributionAmount)) {
+      setContributionError("Enter a positive ZAR amount with up to two decimal places.");
+      return;
+    }
+    if (amount > remaining) {
+      setContributionError(`The remaining target is ${money(Math.max(0, remaining), group?.currency ?? "ZAR")}.`);
+      return;
+    }
+    setContributionError("");
+    setContributionKey(makeIdempotencyKey());
+    setContributionStep("checkout");
+  };
+
+  const completeMockContribution = async () => {
+    if (!groupId || !contributionKey || contributionBusy) return;
+    setContributionBusy(true);
+    setContributionError("");
+    try {
+      await apiClient.post(`/api/v1/groups/${encodeURIComponent(groupId)}/contributions`, { amount: Number(contributionAmount) }, {
+        headers: { "Idempotency-Key": contributionKey },
+      });
+      setContributionNotice(`Mock contribution of ${money(Number(contributionAmount), group?.currency ?? "ZAR")} added to the group balance.`);
+      setContributionOpen(false);
+      setContributionStep("amount");
+      setContributionAmount("");
+      setContributionKey("");
+      setRefreshKey((value) => value + 1);
+    } catch (requestError) {
+      setContributionError(requestError instanceof Error ? requestError.message : "Unable to complete mock contribution.");
+    } finally {
+      setContributionBusy(false);
+    }
+  };
+
   return (
     <main className="group-page-shell">
       <div className="group-page-topbar">
@@ -112,7 +161,15 @@ export function GroupDetailsPage() {
 
           {group.virtualAccount ? <div className="group-account-summary" aria-label="Virtual group account">
             <span>Virtual account <strong>{group.virtualAccount.status.toLowerCase()}</strong></span>
-            <span>Balance <strong>{money(group.virtualAccount.balance, group.virtualAccount.currency)}</strong></span>
+            <span>Mock balance <strong>{money(group.virtualAccount.balance, group.virtualAccount.currency)}</strong></span>
+            <span>Target <strong>{money(group.targetAmount, group.currency)}</strong></span>
+          </div> : null}
+          {group.permissions.isMember && group.virtualAccount ? <div className="group-contribution-panel">
+            <div className="group-contribution-progress-label"><span>Target progress</span><strong>{Math.min(100, Math.round((group.virtualAccount.balance / group.targetAmount) * 100))}%</strong></div>
+            <progress aria-label="Group target progress" max={group.targetAmount} value={Math.min(group.targetAmount, group.virtualAccount.balance)} />
+            {contributionNotice ? <p className="group-membership-status" role="status">{contributionNotice}</p> : null}
+            {group.virtualAccount.balance < group.targetAmount ? <button className="group-membership-action" type="button" onClick={() => { setContributionOpen(true); setContributionStep("amount"); setContributionError(""); setContributionNotice(""); }}>Contribute to group</button> : <p className="group-membership-status">The group target has been reached.</p>}
+            <p className="group-mock-disclaimer">Mock payment only. No real money is collected.</p>
           </div> : null}
 
           <div className="group-membership-panel">
@@ -155,6 +212,26 @@ export function GroupDetailsPage() {
           </div>
         </> : null}
       </section>
+      {contributionOpen ? <div className="group-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !contributionBusy) setContributionOpen(false); }}>
+        <section className="group-mock-payment-modal" role="dialog" aria-modal="true" aria-labelledby="mock-payment-title">
+          <button type="button" className="group-modal-close" aria-label="Close mock payment" disabled={contributionBusy} onClick={() => setContributionOpen(false)}>×</button>
+          <p className="group-form-eyebrow">MOCK PAYSTACK CHECKOUT</p>
+          <h2 id="mock-payment-title">Contribute to {group?.name}</h2>
+          <p className="group-mock-disclaimer">This is a simulated payment for testing. No card details are collected, no Paystack API is called, and no real money moves.</p>
+          {contributionStep === "amount" ? <>
+            <label className="group-field" htmlFor="mock-contribution-amount">Contribution amount (ZAR)
+              <div className="group-currency-input"><span aria-hidden="true">R</span><input id="mock-contribution-amount" type="number" min="0.01" max={Math.max(0, group!.targetAmount - (group!.virtualAccount?.balance ?? 0))} step="0.01" inputMode="decimal" value={contributionAmount} onChange={(event) => { setContributionAmount(event.target.value); setContributionKey(""); setContributionError(""); }} /></div>
+            </label>
+            <p className="group-membership-status">Remaining to target: {money(Math.max(0, group!.targetAmount - (group!.virtualAccount?.balance ?? 0)), group!.currency)}</p>
+            <button className="group-membership-action" type="button" onClick={beginMockCheckout}>Continue to mock checkout</button>
+          </> : <>
+            <div className="group-mock-receipt"><span>Simulated contribution</span><strong>{money(Number(contributionAmount), group!.currency)}</strong><span>Payment method: Mock Paystack</span></div>
+            <button className="group-membership-action" type="button" disabled={contributionBusy} onClick={() => void completeMockContribution()}>{contributionBusy ? "Processing mock payment…" : "Simulate successful payment"}</button>
+            <button className="group-secondary-link" type="button" disabled={contributionBusy} onClick={() => setContributionStep("amount")}>Back</button>
+          </>}
+          {contributionError ? <p className="group-inline-error" role="alert">{contributionError}</p> : null}
+        </section>
+      </div> : null}
     </main>
   );
 }

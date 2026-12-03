@@ -10,6 +10,7 @@ export const createGroupRouter = (service) => {
   router.get("/", controller.discover);
   router.get("/:groupId", controller.details);
   router.post("/", authorize("user", "admin"), controller.create);
+  router.post("/:groupId/contributions", authorize("user", "admin"), controller.contribute);
   router.post("/:groupId/membership-requests", authorize("user", "admin"), controller.requestMembership);
   router.get("/:groupId/membership-requests", authorize("user", "admin"), controller.listMembershipRequests);
   router.patch("/:groupId/membership-requests/:requestId", authorize("user", "admin"), controller.decideMembership);

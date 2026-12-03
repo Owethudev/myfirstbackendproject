@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import { createError, createResult } from "../utils/controllerResponse.js";
 import {
   createGroupWithProvisioning as createGroupRepository,
+  createContribution as createContributionRepository,
   discoverGroups as discoverGroupsRepository,
   getPublicGroup as getPublicGroupRepository,
   requestMembership as requestMembershipRepository,
@@ -145,6 +146,7 @@ const parseGroupId = (value) => mongoose.isObjectIdOrHexString(value);
 
 export const createGroupService = ({ repository = {
   createGroupWithProvisioning: createGroupRepository,
+  createContribution: createContributionRepository,
   discoverGroups: discoverGroupsRepository,
   getPublicGroup: getPublicGroupRepository,
   requestMembership: requestMembershipRepository,
@@ -232,6 +234,36 @@ export const createGroupService = ({ repository = {
     });
   };
 
+  const contribute = async (principal, groupId, payload, rawIdempotencyKey) => {
+    if (!principal || !["user", "admin"].includes(principal.role) || !mongoose.isObjectIdOrHexString(principal.id)) return createError(401, "Session expired.");
+    if (!parseGroupId(groupId)) return createError(400, "Invalid group ID.");
+    if (!payload || typeof payload !== "object" || Array.isArray(payload) || Object.keys(payload).length !== 1 || typeof payload.amount !== "number" || !Number.isFinite(payload.amount) || payload.amount <= 0 || !/^\d+(?:\.\d{1,2})?$/.test(String(payload.amount))) {
+      return createError(400, "Enter a positive ZAR contribution with up to two decimal places.");
+    }
+    const amountCents = Math.round(payload.amount * 100);
+    if (!Number.isSafeInteger(amountCents) || amountCents < 1) return createError(400, "Contribution amount is invalid.");
+    const idempotencyKey = parseIdempotencyKey(rawIdempotencyKey);
+    if (!idempotencyKey) return createError(400, "A valid Idempotency-Key header is required.");
+    const result = await repository.createContribution({ groupId, userId: principal.id, amountCents, idempotencyKey });
+    if (result?.kind === "not-found") return createError(404, "Group not found.");
+    if (result?.kind === "ineligible") return createError(403, "Only verified, active users can contribute.");
+    if (result?.kind === "not-member") return createError(403, "Only approved group members can contribute.");
+    if (result?.kind === "target-reached") return createError(409, "This contribution would exceed the group target.");
+    if (result?.kind === "conflict") return createError(409, "This Idempotency-Key was already used for a different contribution.");
+    if (!result || !["created", "replayed"].includes(result.kind) || !result.contribution) throw new Error("Group contribution returned an invalid result.");
+    return createResult(result.kind === "created" ? 201 : 200, {
+      success: true,
+      data: {
+        id: String(result.contribution._id),
+        amount: Number((result.contribution.amountCents / 100).toFixed(2)),
+        currency: result.contribution.currency,
+        status: result.contribution.status,
+        mode: "MOCK",
+        balance: result.balanceCents === undefined ? undefined : Number((result.balanceCents / 100).toFixed(2)),
+      },
+    });
+  };
+
   const requestToJoin = async (principal, groupId) => {
     if (!principal || !["user", "admin"].includes(principal.role) || !mongoose.isObjectIdOrHexString(principal.id)) return createError(401, "Session expired.");
     if (!parseGroupId(groupId)) return createError(400, "Invalid group ID.");
@@ -269,7 +301,7 @@ export const createGroupService = ({ repository = {
     return createResult(200, { success: true, data: { id: String(result.membership._id), status: result.membership.status } });
   };
 
-  return { create, discover, getDetails, requestToJoin, getMembershipRequests, decideRequest };
+  return { create, discover, getDetails, contribute, requestToJoin, getMembershipRequests, decideRequest };
 };
 
 export const groupService = createGroupService();

@@ -1,11 +1,12 @@
 import mongoose from "mongoose";
 import { GroupAccount } from "../models/groupAccount.model.js";
+import { GroupContribution } from "../models/groupContribution.model.js";
 import { GroupMembership } from "../models/groupMembership.model.js";
 import { Group } from "../models/group.model.js";
 import { User } from "../models/user.model.js";
 import { createAuditEvent } from "./audit.repository.js";
 
-const DEFAULT_MODELS = { Group, GroupAccount, GroupMembership, User };
+const DEFAULT_MODELS = { Group, GroupAccount, GroupContribution, GroupMembership, User };
 const IDEMPOTENCY_INDEX_NAME = "unique_group_creation_idempotency_key_per_owner";
 
 const isIdempotencyDuplicateKey = (error) =>
@@ -68,6 +69,65 @@ const createGroupRepository = ({
       virtualAccount,
       permissions: { isOwner: Boolean(userId && ownerId === String(userId)), isMember: ownMembership?.status === "APPROVED", canViewMembers },
     };
+  };
+
+  const createContribution = async ({ groupId, userId, amountCents, idempotencyKey }) => {
+    const session = await startSession();
+    let result;
+    try {
+      await session.withTransaction(async () => {
+        const prior = await models.GroupContribution.findOne({ group: groupId, user: userId, idempotencyKey }).session(session).lean();
+        if (prior) {
+          result = prior.amountCents === amountCents ? { kind: "replayed", contribution: prior } : { kind: "conflict" };
+          return;
+        }
+
+        const group = await models.Group.findOne({ _id: groupId, visibility: "PUBLIC", status: "ACTIVE" }).select("targetAmountCents currency").session(session).lean();
+        const user = await models.User.findById(userId).select("verified suspended").session(session).lean();
+        const membership = await models.GroupMembership.findOne({ group: groupId, user: userId, status: "APPROVED", isCurrent: true }).session(session).lean();
+        const account = await models.GroupAccount.findOne({ group: groupId, status: "ACTIVE" }).select("_id balanceCents currency").session(session).lean();
+        if (!group) { result = { kind: "not-found" }; return; }
+        if (!user || !user.verified || user.suspended) { result = { kind: "ineligible" }; return; }
+        if (!membership) { result = { kind: "not-member" }; return; }
+        if (!account) throw new Error("Active group account is missing.");
+
+        const balance = await models.GroupAccount.updateOne(
+          { _id: account._id, status: "ACTIVE", balanceCents: { $lte: group.targetAmountCents - amountCents } },
+          { $inc: { balanceCents: amountCents } },
+          { session },
+        );
+        if (balance.matchedCount !== 1) { result = { kind: "target-reached" }; return; }
+
+        const [contribution] = await models.GroupContribution.create([{
+          group: groupId,
+          user: userId,
+          amountCents,
+          currency: group.currency,
+          status: "COMPLETED",
+          mode: "MOCK",
+          idempotencyKey,
+        }], { session });
+        await writeAuditEvent({
+          userId,
+          role: "user",
+          method: "POST",
+          path: `/api/v1/groups/${groupId}/contributions`,
+          statusCode: 201,
+          action: "group.mock_contribution_completed",
+          resourceType: "group",
+          resourceId: groupId,
+        }, session);
+        result = { kind: "created", contribution: contribution.toObject(), balanceCents: account.balanceCents + amountCents };
+      });
+    } catch (error) {
+      if (error?.code !== 11000) throw error;
+      const prior = await models.GroupContribution.findOne({ group: groupId, user: userId, idempotencyKey }).lean();
+      if (!prior) throw error;
+      result = prior.amountCents === amountCents ? { kind: "replayed", contribution: prior } : { kind: "conflict" };
+    } finally {
+      await session.endSession();
+    }
+    return result;
   };
 
   const requestMembership = async ({ groupId, userId }) => {
@@ -268,13 +328,14 @@ const createGroupRepository = ({
     return result;
   };
 
-  return { createGroupWithProvisioning, discoverGroups, getPublicGroup, requestMembership, listMembershipRequests, decideMembership };
+  return { createGroupWithProvisioning, discoverGroups, getPublicGroup, createContribution, requestMembership, listMembershipRequests, decideMembership };
 };
 
 const groupRepository = createGroupRepository();
 export const createGroupWithProvisioning = (...args) => groupRepository.createGroupWithProvisioning(...args);
 export const discoverGroups = (...args) => groupRepository.discoverGroups(...args);
 export const getPublicGroup = (...args) => groupRepository.getPublicGroup(...args);
+export const createContribution = (...args) => groupRepository.createContribution(...args);
 export const requestMembership = (...args) => groupRepository.requestMembership(...args);
 export const listMembershipRequests = (...args) => groupRepository.listMembershipRequests(...args);
 export const decideMembership = (...args) => groupRepository.decideMembership(...args);

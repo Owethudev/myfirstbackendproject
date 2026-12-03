@@ -4,6 +4,7 @@ import mongoose from "mongoose";
 import test from "node:test";
 import { AuditLog } from "../models/auditlog.model.js";
 import { GroupAccount } from "../models/groupAccount.model.js";
+import { GroupContribution } from "../models/groupContribution.model.js";
 import { GroupMembership } from "../models/groupMembership.model.js";
 import { Group } from "../models/group.model.js";
 import { User } from "../models/user.model.js";
@@ -20,7 +21,7 @@ test("group discovery and membership approval are private, audited, idempotent, 
   let groups = [];
   let users = [];
   try {
-    await Promise.all([Group.init(), GroupAccount.init(), GroupMembership.init(), AuditLog.init(), User.init()]);
+    await Promise.all([Group.init(), GroupAccount.init(), GroupContribution.init(), GroupMembership.init(), AuditLog.init(), User.init()]);
     users = await User.create(userNames.map((username) => ({ username, email: `${username}@example.test`, password: "groups-test-password", verified: true, suspended: false })));
     const [owner, member, left, right] = users;
     groups = await Group.create([
@@ -76,6 +77,14 @@ test("group discovery and membership approval are private, audited, idempotent, 
     assert.equal((await repository.getPublicGroup({ groupId: group._id, userId: member._id })).ownMembership.status, "PENDING");
     const approved = await repository.decideMembership({ groupId: group._id, requestId: resubmitted.membership._id, ownerId: owner._id, decision: "APPROVED" });
     assert.equal(approved.membership.status, "APPROVED");
+    const contribution = await repository.createContribution({ groupId: group._id, userId: member._id, amountCents: 1250, idempotencyKey: `mock-contribution-${suffix}` });
+    assert.equal(contribution.kind, "created");
+    assert.equal(contribution.contribution.mode, "MOCK");
+    assert.equal(contribution.balanceCents, 1250);
+    assert.equal((await repository.createContribution({ groupId: group._id, userId: member._id, amountCents: 1250, idempotencyKey: `mock-contribution-${suffix}` })).kind, "replayed");
+    assert.equal((await repository.createContribution({ groupId: group._id, userId: member._id, amountCents: 1500, idempotencyKey: `mock-contribution-${suffix}` })).kind, "conflict");
+    assert.equal((await repository.createContribution({ groupId: group._id, userId: left._id, amountCents: 100, idempotencyKey: `not-member-${suffix}` })).kind, "not-member");
+    assert.equal((await repository.createContribution({ groupId: group._id, userId: member._id, amountCents: 90000, idempotencyKey: `over-target-${suffix}` })).kind, "target-reached");
     const approvedDetails = await repository.getPublicGroup({ groupId: group._id, userId: member._id });
     assert.equal(approvedDetails.members.length, 2);
     assert.ok(approvedDetails.members.every((entry) => entry.user?.username));
@@ -83,7 +92,9 @@ test("group discovery and membership approval are private, audited, idempotent, 
       balanceCents: approvedDetails.virtualAccount.balanceCents,
       currency: approvedDetails.virtualAccount.currency,
       status: approvedDetails.virtualAccount.status,
-    }, { balanceCents: 0, currency: "ZAR", status: "ACTIVE" });
+    }, { balanceCents: 1250, currency: "ZAR", status: "ACTIVE" });
+    assert.equal(await GroupContribution.countDocuments({ group: group._id }), 1);
+    assert.equal(await AuditLog.countDocuments({ action: "group.mock_contribution_completed", resourceId: group._id }), 1);
     assert.equal(approvedDetails.permissions.isMember, true);
     assert.equal((await repository.decideMembership({ groupId: group._id, requestId: resubmitted.membership._id, ownerId: owner._id, decision: "APPROVED" })).kind, "replayed");
     assert.equal((await Group.findById(group._id).lean()).currentMemberCount, 2);
@@ -108,6 +119,7 @@ test("group discovery and membership approval are private, audited, idempotent, 
     const ids = groups.map((group) => group._id);
     await AuditLog.deleteMany({ resourceType: "group", resourceId: { $in: ids } });
     await GroupMembership.deleteMany({ group: { $in: ids } });
+    await GroupContribution.deleteMany({ group: { $in: ids } });
     await GroupAccount.deleteMany({ group: { $in: ids } });
     await Group.deleteMany({ _id: { $in: ids } });
     await User.deleteMany({ _id: { $in: users.map((user) => user._id) } });
