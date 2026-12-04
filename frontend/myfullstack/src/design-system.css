@@ -217,12 +217,15 @@ select:focus-visible {
   background: rgba(255, 255, 255, 0.94);
   box-shadow: 0 12px 36px rgba(31, 76, 72, 0.16);
 }
+.community-nav--single-row { flex-wrap: nowrap; white-space: nowrap; scrollbar-width: none; }
+.community-nav--single-row::-webkit-scrollbar { display: none; }
 .community-nav button { color: #5d706e; }
 .community-nav button:not(.admin-nav-link) { min-width: 44px; padding-inline: 12px; }
 .community-nav button.is-active,
 .community-nav button.admin-nav-link.is-active { color: #fff; background: var(--snpl-teal); }
 .community-nav button.admin-nav-link { color: #78618c; }
 .notification-trigger { border-color: var(--snpl-line); color: var(--snpl-ink); background: #f8fcfb; }
+.community-nav .notification-trigger { display: grid; min-width: 44px; min-height: 44px; padding: 0; }
 .notification-unread-badge { color: #fff; background: var(--snpl-teal); }
 
 /* Group pages preserve their current single-column and grid layouts. */
@@ -369,6 +372,13 @@ select:focus-visible {
 .notification-copy p { color: #405653; }
 .notification-copy span,
 .notification-empty { color: var(--snpl-muted); }
+.notifications-page { min-height: 100svh; padding: 28px max(16px, calc((100vw - 800px) / 2)) 110px; background: var(--snpl-mint); }
+.notifications-page-inner { width: min(100%, 800px); margin-inline: auto; }
+.notifications-page-heading { margin-bottom: 20px; padding: 23px 25px; border: 1px solid var(--snpl-line); border-radius: var(--snpl-radius-surface); background: #fff; box-shadow: var(--snpl-shadow); }
+.notifications-page-heading h1 { margin: 5px 0 8px; color: var(--snpl-ink); font-size: clamp(1.5rem, 5vw, 2rem); font-weight: 800; letter-spacing: -0.04em; }
+.notifications-page-heading > p:last-child { margin: 0; color: var(--snpl-muted); font-size: 0.9rem; }
+.notifications-page-content { padding: 18px; border: 1px solid var(--snpl-line); border-radius: var(--snpl-radius-surface); background: #fff; box-shadow: var(--snpl-shadow); }
+.notifications-unread-count { margin: 0 0 12px; color: var(--snpl-muted); font-size: 0.78rem; font-weight: 700; }
 .notification-actions button,
 .group-invite-search button,
 .group-invite-candidates button,
@@ -665,6 +675,12 @@ select:focus-visible {
   .app-tour-card { right: 14px; bottom: max(94px, env(safe-area-inset-bottom) + 82px); left: 14px; max-height: calc(100dvh - 112px - env(safe-area-inset-bottom)); padding: 19px 18px 15px; }
   .app-tour-card h2 { font-size: 1.25rem; }
   .app-tour-group-explainer { grid-template-columns: 1fr; gap: 9px; }
+  .community-nav--single-row { max-width: calc(100vw - 20px); gap: 2px; padding: 5px; }
+  .community-nav--single-row > button { min-width: 44px; min-height: 44px; padding-inline: 8px; }
+  .community-nav--single-row .notification-center { flex: 0 0 auto; }
+  .notifications-page { padding: 16px 14px 104px; }
+  .notifications-page-heading { padding: 19px 18px; }
+  .notifications-page-content { padding: 14px; }
   .content-feed { gap: 14px; }
   .feed-heading { min-height: 82px; padding: 15px 16px; }
   .feed-heading h2 { font-size: clamp(1.05rem, 5vw, 1.45rem); }

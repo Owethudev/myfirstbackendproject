@@ -929,8 +929,9 @@ body {
   display: flex;
   width: fit-content;
   max-width: calc(100% - 24px);
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: center;
+  align-items: center;
   gap: 5px;
   margin: 0;
   padding: 6px;
@@ -940,7 +941,10 @@ body {
   box-shadow: 0 15px 50px rgba(0, 0, 0, 0.32);
   backdrop-filter: blur(18px);
   transform: translateX(-50%);
+  overflow-x: auto;
 }
+
+.community-nav > * { flex: 0 0 auto; }
 
 .community-nav button {
   min-height: 39px;

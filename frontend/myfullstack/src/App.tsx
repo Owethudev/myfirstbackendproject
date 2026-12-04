@@ -32,6 +32,7 @@ import { GroupInvitationPage } from "./components/GroupInvitationPage.tsx";
 import { GroupDiscoveryPage } from "./components/GroupDiscoveryPage.tsx";
 import { CommunityNav } from "./components/CommunityNav.tsx";
 import { AppTour } from "./components/AppTour.tsx";
+import { NotificationsPage } from "./components/NotificationsPage.tsx";
 import { buildApiUrl, getApiErrorMessage, parseJsonResponse } from "./api.ts";
 import { authService } from "./services/authService.ts";
 import { apiClient } from "./services/apiClient.ts";
@@ -620,6 +621,7 @@ export function AppRoutes() {
             <Route path="/events" element={<AppShell isGuest={isGuest} setIsGuest={setIsGuest} initialFeed="events" />} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
             <Route path="/reset-password/:token" element={<ResetPasswordPage />} />
+            <Route path="/notifications" element={user ? <NotificationsPage user={user} /> : <Navigate to="/" replace />} />
             <Route path="/groups" element={<GroupDiscoveryPage />} />
             <Route path="/groups/invitations/:invitationId" element={<GroupInvitationPage />} />
             <Route

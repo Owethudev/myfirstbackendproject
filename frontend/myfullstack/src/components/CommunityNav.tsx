@@ -1,5 +1,5 @@
 import { useLocation, useNavigate } from "react-router-dom";
-import { House, PartyPopper, Users } from "lucide-react";
+import { House, LayoutDashboard, PartyPopper, Users } from "lucide-react";
 import type { UserProfile } from "../types.ts";
 import { NotificationCenter } from "./NotificationCenter.tsx";
 
@@ -13,7 +13,7 @@ export function CommunityNav({ user }: CommunityNavProps) {
   const isGroupsPage = pathname.startsWith("/groups");
 
   return (
-    <nav className="community-nav" aria-label="Primary navigation" data-tour="community-nav">
+    <nav className="community-nav community-nav--single-row" aria-label="Primary navigation" data-tour="community-nav">
       <button
         type="button"
         onClick={() => navigate("/")}
@@ -49,9 +49,11 @@ export function CommunityNav({ user }: CommunityNavProps) {
           type="button"
           onClick={() => navigate("/admin")}
           className={`admin-nav-link ${pathname === "/admin" ? "is-active" : ""}`}
+          aria-label="Dash"
+          title="Dashboard"
           aria-current={pathname === "/admin" ? "page" : undefined}
         >
-          Dash
+          <LayoutDashboard size={19} aria-hidden="true" />
         </button>
       ) : null}
       {user ? <NotificationCenter user={user} /> : null}

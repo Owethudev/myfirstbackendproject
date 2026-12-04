@@ -20,8 +20,18 @@ vi.mock("./components/AdminDashboard.tsx", () => ({
   AdminDashboard: () => <main>Admin dashboard page</main>,
 }));
 
-vi.mock("./components/NotificationCenter.tsx", () => ({
-  NotificationCenter: () => null,
+vi.mock("./components/NotificationCenter.tsx", async () => {
+  const { useNavigate } = await import("react-router-dom");
+  return {
+    NotificationCenter: () => {
+      const navigate = useNavigate();
+      return <button type="button" aria-label="Notifications" onClick={() => navigate("/notifications")} />;
+    },
+  };
+});
+
+vi.mock("./components/NotificationsPage.tsx", () => ({
+  NotificationsPage: () => <main>Notifications page</main>,
 }));
 
 const signInLocallyAs = (role: "user" | "admin") => {
@@ -53,6 +63,7 @@ describe("persistent community navigation", () => {
 
     const nav = screen.getByRole("navigation", { name: "Primary navigation" });
     expect(nav).toBeInTheDocument();
+    expect(nav).toHaveClass("community-nav--single-row");
     for (const name of ["Feed", "Events", "Groups"]) {
       const navButton = screen.getByRole("button", { name });
       expect(navButton.querySelector("svg")).toBeInTheDocument();
@@ -71,6 +82,15 @@ describe("persistent community navigation", () => {
     expect(screen.getByText("Create group page")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Groups" })).toHaveAttribute("aria-current", "page");
     expect(screen.queryByRole("button", { name: "Create group" })).not.toBeInTheDocument();
+  });
+
+  it("opens notifications as a dedicated page from the navigation", async () => {
+    signInLocallyAs("user");
+    renderAppAt();
+
+    fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
+
+    expect(await screen.findByText("Notifications page")).toBeInTheDocument();
   });
 
   it("stays visible in the admin dashboard and preserves the admin navigation item", async () => {
