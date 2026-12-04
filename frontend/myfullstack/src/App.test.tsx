@@ -150,7 +150,7 @@ describe("guest feed access", () => {
   });
 
   it("shows only the creator and title for projects in grid view", () => {
-    render(
+    const { container } = render(
       <Feed
         posts={[
           {
@@ -172,6 +172,7 @@ describe("guest feed access", () => {
 
     expect(screen.getByText("CREATOR")).toBeInTheDocument();
     expect(screen.getByText("Grid project")).toBeInTheDocument();
+    expect(container.querySelector(".project-card-cover")).not.toHaveAttribute("style");
     expect(
       screen.queryByText("Project details are hidden in the grid"),
     ).toBeNull();

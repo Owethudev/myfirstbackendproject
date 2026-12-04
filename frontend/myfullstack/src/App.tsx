@@ -104,7 +104,7 @@ function AppShell({
   const [pullDistance, setPullDistance] = useState(0);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [activeFeed, setActiveFeed] = useState<"projects" | "events">(initialFeed);
-  const [feedLayout, setFeedLayout] = useState<"current" | "grid">("current");
+  const [feedLayout, setFeedLayout] = useState<"current" | "grid">("grid");
   const [searchTerm, setSearchTerm] = useState("");
   const [searchScope, setSearchScope] = useState<"projects" | "events">(
     "projects",

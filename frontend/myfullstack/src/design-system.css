@@ -183,6 +183,14 @@ select:focus-visible {
 .content-card:hover { border-color: #a8d8d3; box-shadow: 0 18px 44px rgba(38, 83, 80, 0.13); }
 .content-card-cover { color: #fff; }
 .card-author { color: rgba(255, 255, 255, 0.84); }
+.project-card-cover {
+  color: var(--snpl-ink);
+  background: var(--snpl-aqua);
+  background-blend-mode: normal;
+}
+.project-card-cover::before { display: none; }
+.project-card-cover .card-author { color: var(--snpl-muted); }
+.project-card-cover .card-title { color: var(--snpl-ink); }
 .content-card-name { color: var(--snpl-ink); }
 .content-card-meta,
 .event-details { color: var(--snpl-muted); }

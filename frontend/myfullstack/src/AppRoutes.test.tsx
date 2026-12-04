@@ -1,7 +1,11 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppRoutes } from "./App.tsx";
+
+vi.mock("./components/OrbitalScene.tsx", () => ({
+  OrbitalScene: () => <div data-testid="orbital-scene" />,
+}));
 
 vi.mock("./components/GroupDiscoveryPage.tsx", () => ({
   GroupDiscoveryPage: () => <main>Group discovery page</main>,
@@ -37,6 +41,7 @@ const renderAppAt = (path = "/groups") => render(
 
 describe("persistent community navigation", () => {
   beforeEach(() => window.localStorage.clear());
+  afterEach(() => vi.unstubAllGlobals());
 
   it("stays visible while a signed-in user moves from groups to group creation", async () => {
     signInLocallyAs("user");
@@ -78,5 +83,29 @@ describe("persistent community navigation", () => {
 
     expect(screen.getAllByRole("button", { name: "Login" })).toHaveLength(2);
     expect(screen.queryByRole("navigation", { name: "Primary navigation" })).not.toBeInTheDocument();
+  });
+
+  it("opens the community feed in grid view by default", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const isPostRequest = String(input).includes("/posts/getPosts");
+      const payload = isPostRequest
+        ? {
+            currentPage: 1,
+            hasNextPage: false,
+            items: [{ _id: "grid-default", name: "Grid by default", description: "A public project", portfolio: "https://example.com", author: "creator" }],
+          }
+        : { currentPage: 1, hasNextPage: false, items: [] };
+      return new Response(JSON.stringify(payload), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }));
+
+    const { container } = renderAppAt("/");
+    fireEvent.click(screen.getByRole("button", { name: /browse as a guest/i }));
+
+    const post = await screen.findByRole("article");
+    expect(post.parentElement).toHaveClass("grid");
+    expect(container.querySelector(".project-card-cover")).not.toHaveAttribute("style");
   });
 });
