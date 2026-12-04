@@ -144,6 +144,33 @@ describe("persistent community navigation", () => {
     expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: "smooth" });
   });
 
+  it("refreshes feed data after pull-to-refresh without showing a refresh notice", async () => {
+    const requestedUrls = new Set<string>();
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      requestedUrls.add(String(input));
+      return new Response(JSON.stringify({ currentPage: 1, hasNextPage: false, items: [] }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderAppAt("/");
+    fireEvent.click(screen.getByRole("button", { name: /browse as a guest/i }));
+    await screen.findByText(/No posts yet/i);
+
+    const initialRequestCount = fetchMock.mock.calls.length;
+    const main = document.querySelector("main.app-main");
+    expect(main).not.toBeNull();
+    fireEvent.touchStart(main!, { touches: [{ clientY: 100 }] });
+    fireEvent.touchMove(main!, { touches: [{ clientY: 210 }] });
+    fireEvent.touchEnd(main!);
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(initialRequestCount + 2));
+    expect([...requestedUrls].some((url) => url.includes("/api/v1/posts/getPosts"))).toBe(true);
+    expect([...requestedUrls].some((url) => url.includes("/api/v1/events/getEvents"))).toBe(true);
+    expect(screen.queryByText(/refreshing the feed/i)).not.toBeInTheDocument();
+  });
+
   it("offers the intro tour to each new guest tab session", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 200 })));
     const { unmount } = renderAppAt("/");

@@ -105,7 +105,6 @@ function AppShell({
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [pullDistance, setPullDistance] = useState(0);
-  const [isRefreshing, setIsRefreshing] = useState(false);
   const [activeFeed, setActiveFeed] = useState<"projects" | "events">(initialFeed);
   const [feedLayout, setFeedLayout] = useState<"current" | "grid">("grid");
   const [searchTerm, setSearchTerm] = useState("");
@@ -376,13 +375,7 @@ function AppShell({
 
   const handleTouchEnd = () => {
     if (pullDistance > 90) {
-      setIsRefreshing(true);
       void refreshCommunityData();
-      window.setTimeout(() => {
-        setIsRefreshing(false);
-        setPullDistance(0);
-      }, 700);
-      return;
     }
     setPullDistance(0);
   };
@@ -573,13 +566,6 @@ function AppShell({
 
       {isTourActive ? <AppTour user={user} onFinish={() => setDismissedTourFor(tourIdentity)} /> : null}
 
-      {isRefreshing ? (
-        <div className="fixed inset-x-0 top-16 z-40 flex justify-center">
-          <div className="rounded-full border border-[#2D1E2F]/10 bg-[#FFF8F0]/90 px-3 py-2 text-sm font-semibold text-[#2D1E2F] shadow-sm">
-            Refreshing the feed…
-          </div>
-        </div>
-      ) : null}
     </div>
   );
 }
