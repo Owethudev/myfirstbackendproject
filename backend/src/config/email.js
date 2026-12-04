@@ -148,9 +148,11 @@ export const getEmailDeliveryLogContext = (error) => {
 
 const getEmailLogo = () => {
   const configuredLogo = process.env.EMAIL_LOGO_URL?.trim();
-  if (!configuredLogo) return null;
   try {
-    const logoUrl = new URL(configuredLogo);
+    const frontendUrl = process.env.FRONTEND_URL?.trim() || "https://snplport.netlify.app";
+    const logoUrl = configuredLogo
+      ? new URL(configuredLogo)
+      : new URL("/snpl-port-logo.png", frontendUrl);
     return logoUrl.protocol === "https:" && !logoUrl.username && !logoUrl.password
       ? logoUrl.toString()
       : null;
@@ -162,19 +164,19 @@ const getEmailLogo = () => {
 const renderEmailHtml = ({ heading, paragraphs, actionLabel, actionUrl, secondaryActionLabel, secondaryActionUrl }) => {
   const logoUrl = getEmailLogo();
   const logo = logoUrl
-    ? `<img src="${escapeHtml(logoUrl)}" alt="SNPL PORT" width="144" style="display:block;max-width:144px;height:auto;margin:0 auto 16px;" />`
+    ? `<img src="${escapeHtml(logoUrl)}" alt="SNPL PORT" width="80" height="80" style="display:block;width:80px;height:80px;object-fit:contain;margin:0 auto 12px;border-radius:16px;background:#ffffff;" />`
     : "";
   const paragraphMarkup = paragraphs
-    .map((paragraph) => `<p style="margin:0 0 16px;font-size:15px;line-height:1.7;color:#514851;">${paragraph}</p>`)
+    .map((paragraph) => `<p style="margin:0 0 16px;font-size:15px;line-height:1.7;color:#465757;">${paragraph}</p>`)
     .join("");
   const action = actionUrl
-    ? `<p style="margin:26px 0;"><a href="${escapeHtml(actionUrl)}" style="display:inline-block;background:#2d1e2f;color:#fff8f0;text-decoration:none;padding:13px 22px;border-radius:10px;font-weight:700;">${escapeHtml(actionLabel)}</a></p><p style="margin:0 0 20px;font-size:13px;line-height:1.6;color:#766c75;">If the button does not work, open this link:<br /><a href="${escapeHtml(actionUrl)}" style="color:#6c466f;word-break:break-all;">${escapeHtml(actionUrl)}</a></p>`
+    ? `<p style="margin:26px 0;"><a href="${escapeHtml(actionUrl)}" style="display:inline-block;background:#1596a0;color:#ffffff;text-decoration:none;padding:13px 22px;border-radius:12px;font-weight:700;">${escapeHtml(actionLabel)}</a></p><p style="margin:0 0 20px;font-size:13px;line-height:1.6;color:#647474;">If the button does not work, open this link:<br /><a href="${escapeHtml(actionUrl)}" style="color:#0e737d;word-break:break-all;">${escapeHtml(actionUrl)}</a></p>`
     : "";
   const secondaryAction = secondaryActionUrl
-    ? `<p style="margin:12px 0 20px;"><a href="${escapeHtml(secondaryActionUrl)}" style="display:inline-block;background:#f3edf3;color:#2d1e2f;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:700;">${escapeHtml(secondaryActionLabel || "Decline invitation")}</a></p>`
+    ? `<p style="margin:12px 0 20px;"><a href="${escapeHtml(secondaryActionUrl)}" style="display:inline-block;background:#e9eeee;color:#172323;text-decoration:none;padding:12px 20px;border-radius:12px;font-weight:700;">${escapeHtml(secondaryActionLabel || "Decline invitation")}</a></p>`
     : "";
 
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>${escapeHtml(heading)}</title></head><body style="margin:0;padding:24px;background:#f7f2f7;font-family:Arial,Helvetica,sans-serif;color:#2d1e2f;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#fff;border-radius:16px;overflow:hidden;"><tr><td style="padding:28px 30px;background:#2d1e2f;text-align:center;color:#fff8f0;">${logo}<div style="font-size:12px;letter-spacing:.18em;font-weight:700;">SNPL PORT</div></td></tr><tr><td style="padding:30px;"><h1 style="margin:0 0 20px;font-size:24px;">${escapeHtml(heading)}</h1>${paragraphMarkup}${action}${secondaryAction}<p style="margin:28px 0 0;padding-top:18px;border-top:1px solid #eee7ee;font-size:12px;line-height:1.6;color:#766c75;">If you did not request this message, you can ignore it. SNPL PORT community support.</p></td></tr></table></td></tr></table></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>${escapeHtml(heading)}</title></head><body style="margin:0;padding:24px;background:#f0faf8;font-family:Arial,Helvetica,sans-serif;color:#172323;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border:1px solid #dce9e6;border-radius:18px;overflow:hidden;"><tr><td style="padding:28px 30px;background:#ffffff;text-align:center;border-bottom:1px solid #dce9e6;">${logo}<div style="font-size:12px;letter-spacing:.18em;font-weight:700;color:#172323;">SNPL <span style="color:#1596a0;">PORT</span></div></td></tr><tr><td style="padding:32px;"><h1 style="margin:0 0 20px;font-size:24px;line-height:1.25;color:#172323;">${escapeHtml(heading)}</h1>${paragraphMarkup}${action}${secondaryAction}<p style="margin:28px 0 0;padding-top:18px;border-top:1px solid #dce9e6;font-size:12px;line-height:1.6;color:#647474;">If you did not request this message, you can ignore it. SNPL PORT community support.</p></td></tr></table></td></tr></table></body></html>`;
 };
 
 const sendAccountEmail = ({ to, subject, heading, text, paragraphs, actionLabel, actionUrl }) =>
