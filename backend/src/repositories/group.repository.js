@@ -73,62 +73,150 @@ const createGroupRepository = ({
     };
   };
 
-  const createContribution = async ({ groupId, userId, amountCents, idempotencyKey }) => {
+  const createPendingContribution = async ({ groupId, userId, amountCents, idempotencyKey, paymentReference }) => {
     const session = await startSession();
     let result;
     try {
       await session.withTransaction(async () => {
-        const prior = await models.GroupContribution.findOne({ group: groupId, user: userId, idempotencyKey }).session(session).lean();
+        const prior = await models.GroupContribution.findOne({ group: groupId, user: userId, idempotencyKey }).select("+paymentReference +checkoutUrl").session(session).lean();
         if (prior) {
-          result = prior.amountCents === amountCents ? { kind: "replayed", contribution: prior } : { kind: "conflict" };
+          result = prior.amountCents === amountCents && prior.mode === "PAYSTACK_TEST"
+            ? { kind: "replayed", contribution: prior }
+            : { kind: "conflict" };
           return;
         }
 
         const group = await models.Group.findOne({ _id: groupId, visibility: "PUBLIC", status: "ACTIVE" }).select("targetAmountCents currency").session(session).lean();
-        const user = await models.User.findById(userId).select("verified suspended").session(session).lean();
+        const user = await models.User.findById(userId).select("verified suspended email").session(session).lean();
         const membership = await models.GroupMembership.findOne({ group: groupId, user: userId, status: "APPROVED", isCurrent: true }).session(session).lean();
         const account = await models.GroupAccount.findOne({ group: groupId, status: "ACTIVE" }).select("_id balanceCents currency").session(session).lean();
         if (!group) { result = { kind: "not-found" }; return; }
         if (!user || !user.verified || user.suspended) { result = { kind: "ineligible" }; return; }
         if (!membership) { result = { kind: "not-member" }; return; }
         if (!account) throw new Error("Active group account is missing.");
-
-        const balance = await models.GroupAccount.updateOne(
-          { _id: account._id, status: "ACTIVE", balanceCents: { $lte: group.targetAmountCents - amountCents } },
-          { $inc: { balanceCents: amountCents } },
-          { session },
-        );
-        if (balance.matchedCount !== 1) { result = { kind: "target-reached" }; return; }
+        if (account.balanceCents > group.targetAmountCents - amountCents) { result = { kind: "target-reached" }; return; }
 
         const [contribution] = await models.GroupContribution.create([{
           group: groupId,
           user: userId,
           amountCents,
           currency: group.currency,
-          status: "COMPLETED",
-          mode: "MOCK",
+          status: "PENDING",
+          mode: "PAYSTACK_TEST",
           idempotencyKey,
+          paymentReference,
         }], { session });
         await writeAuditEvent({
           userId,
           role: "user",
           method: "POST",
           path: `/api/v1/groups/${groupId}/contributions`,
-          statusCode: 201,
-          action: "group.mock_contribution_completed",
+          statusCode: 202,
+          action: "group.paystack_test_contribution_initiated",
           resourceType: "group",
           resourceId: groupId,
         }, session);
-        result = { kind: "created", contribution: contribution.toObject(), balanceCents: account.balanceCents + amountCents };
+        result = { kind: "created", contribution: contribution.toObject(), email: user.email };
       });
     } catch (error) {
       if (error?.code !== 11000) throw error;
-      const prior = await models.GroupContribution.findOne({ group: groupId, user: userId, idempotencyKey }).lean();
+      const prior = await models.GroupContribution.findOne({ group: groupId, user: userId, idempotencyKey }).select("+paymentReference +checkoutUrl").lean();
       if (!prior) throw error;
-      result = prior.amountCents === amountCents ? { kind: "replayed", contribution: prior } : { kind: "conflict" };
+      result = prior.amountCents === amountCents && prior.mode === "PAYSTACK_TEST"
+        ? { kind: "replayed", contribution: prior }
+        : { kind: "conflict" };
     } finally {
       await session.endSession();
     }
+    return result;
+  };
+
+  const saveContributionCheckout = async ({ contributionId, authorizationUrl }) =>
+    models.GroupContribution.findOneAndUpdate(
+      { _id: contributionId, status: "PENDING", mode: "PAYSTACK_TEST" },
+      { $set: { checkoutUrl: authorizationUrl } },
+      { new: true },
+    ).select("+paymentReference +checkoutUrl").lean();
+
+  const getContributionForVerification = async ({ groupId, userId, paymentReference }) => {
+    const contribution = await models.GroupContribution.findOne({
+      group: groupId,
+      user: userId,
+      paymentReference,
+      mode: "PAYSTACK_TEST",
+    }).select("+paymentReference +checkoutUrl").lean();
+    if (!contribution) return { kind: "not-found" };
+    if (contribution.status === "COMPLETED") {
+      const account = await models.GroupAccount.findOne({ group: groupId }).select("balanceCents").lean();
+      return { kind: "completed", contribution, balanceCents: account?.balanceCents };
+    }
+    if (contribution.status !== "PENDING") return { kind: "failed", contribution };
+    return { kind: "pending", contribution };
+  };
+
+  const completePaystackTestContribution = async ({ contributionId }) => {
+    const session = await startSession();
+    let result;
+    try {
+      await session.withTransaction(async () => {
+        const contribution = await models.GroupContribution.findOne({ _id: contributionId, mode: "PAYSTACK_TEST" }).session(session);
+        if (!contribution) { result = { kind: "not-found" }; return; }
+        if (contribution.status === "COMPLETED") {
+          const account = await models.GroupAccount.findOne({ group: contribution.group }).select("balanceCents").session(session).lean();
+          result = { kind: "replayed", contribution: contribution.toObject(), balanceCents: account?.balanceCents };
+          return;
+        }
+        if (contribution.status !== "PENDING") { result = { kind: "invalid-transition" }; return; }
+        const group = await models.Group.findById(contribution.group).select("targetAmountCents").session(session).lean();
+        if (!group) { result = { kind: "not-found" }; return; }
+        const accountUpdate = await models.GroupAccount.updateOne(
+          { group: contribution.group, status: "ACTIVE", balanceCents: { $lte: group.targetAmountCents - contribution.amountCents } },
+          { $inc: { balanceCents: contribution.amountCents } },
+          { session },
+        );
+        if (accountUpdate.modifiedCount !== 1) {
+          contribution.status = "FAILED";
+          contribution.verifiedAt = new Date();
+          await contribution.save({ session });
+          await writeAuditEvent({ userId: contribution.user, role: "user", method: "POST", path: `/api/v1/groups/${contribution.group}/contributions/verify`, statusCode: 409, action: "group.paystack_test_contribution_target_reached", resourceType: "group", resourceId: contribution.group }, session);
+          result = { kind: "target-reached", contribution: contribution.toObject() };
+          return;
+        }
+        contribution.status = "COMPLETED";
+        contribution.verifiedAt = new Date();
+        await contribution.save({ session });
+        const account = await models.GroupAccount.findOne({ group: contribution.group }).select("balanceCents").session(session).lean();
+        await writeAuditEvent({
+          userId: contribution.user,
+          role: "user",
+          method: "POST",
+          path: `/api/v1/groups/${contribution.group}/contributions/verify`,
+          statusCode: 200,
+          action: "group.paystack_test_contribution_verified",
+          resourceType: "group",
+          resourceId: contribution.group,
+        }, session);
+        result = { kind: "completed", contribution: contribution.toObject(), balanceCents: account?.balanceCents };
+      });
+    } finally { await session.endSession(); }
+    return result;
+  };
+
+  const failPaystackTestContribution = async ({ contributionId }) => {
+    const session = await startSession();
+    let result;
+    try {
+      await session.withTransaction(async () => {
+        const contribution = await models.GroupContribution.findOne({ _id: contributionId, mode: "PAYSTACK_TEST" }).session(session);
+        if (!contribution) { result = { kind: "not-found" }; return; }
+        if (contribution.status !== "PENDING") { result = { kind: contribution.status === "FAILED" ? "replayed" : "completed", contribution: contribution.toObject() }; return; }
+        contribution.status = "FAILED";
+        contribution.verifiedAt = new Date();
+        await contribution.save({ session });
+        await writeAuditEvent({ userId: contribution.user, role: "user", method: "POST", path: `/api/v1/groups/${contribution.group}/contributions/verify`, statusCode: 200, action: "group.paystack_test_contribution_failed", resourceType: "group", resourceId: contribution.group }, session);
+        result = { kind: "failed", contribution: contribution.toObject() };
+      });
+    } finally { await session.endSession(); }
     return result;
   };
 
@@ -507,14 +595,18 @@ const createGroupRepository = ({
     return result;
   };
 
-  return { createGroupWithProvisioning, discoverGroups, getPublicGroup, createContribution, searchInviteCandidates, createInvitation, updateInvitationEmailStatus, respondToInvitation, requestMembership, listMembershipRequests, decideMembership };
+  return { createGroupWithProvisioning, discoverGroups, getPublicGroup, createPendingContribution, saveContributionCheckout, getContributionForVerification, completePaystackTestContribution, failPaystackTestContribution, searchInviteCandidates, createInvitation, updateInvitationEmailStatus, respondToInvitation, requestMembership, listMembershipRequests, decideMembership };
 };
 
 const groupRepository = createGroupRepository();
 export const createGroupWithProvisioning = (...args) => groupRepository.createGroupWithProvisioning(...args);
 export const discoverGroups = (...args) => groupRepository.discoverGroups(...args);
 export const getPublicGroup = (...args) => groupRepository.getPublicGroup(...args);
-export const createContribution = (...args) => groupRepository.createContribution(...args);
+export const createPendingContribution = (...args) => groupRepository.createPendingContribution(...args);
+export const saveContributionCheckout = (...args) => groupRepository.saveContributionCheckout(...args);
+export const getContributionForVerification = (...args) => groupRepository.getContributionForVerification(...args);
+export const completePaystackTestContribution = (...args) => groupRepository.completePaystackTestContribution(...args);
+export const failPaystackTestContribution = (...args) => groupRepository.failPaystackTestContribution(...args);
 export const searchInviteCandidates = (...args) => groupRepository.searchInviteCandidates(...args);
 export const createInvitation = (...args) => groupRepository.createInvitation(...args);
 export const updateInvitationEmailStatus = (...args) => groupRepository.updateInvitationEmailStatus(...args);

@@ -79,14 +79,25 @@ test("group discovery and membership approval are private, audited, idempotent, 
     assert.equal((await repository.getPublicGroup({ groupId: group._id, userId: member._id })).ownMembership.status, "PENDING");
     const approved = await repository.decideMembership({ groupId: group._id, requestId: resubmitted.membership._id, ownerId: owner._id, decision: "APPROVED" });
     assert.equal(approved.membership.status, "APPROVED");
-    const contribution = await repository.createContribution({ groupId: group._id, userId: member._id, amountCents: 1250, idempotencyKey: `mock-contribution-${suffix}` });
+    const paymentReference = `snpl-${group._id}-${suffix}${"a".repeat(20)}`;
+    const contribution = await repository.createPendingContribution({ groupId: group._id, userId: member._id, amountCents: 1250, idempotencyKey: `test-payment-${suffix}`, paymentReference });
     assert.equal(contribution.kind, "created");
-    assert.equal(contribution.contribution.mode, "MOCK");
-    assert.equal(contribution.balanceCents, 1250);
-    assert.equal((await repository.createContribution({ groupId: group._id, userId: member._id, amountCents: 1250, idempotencyKey: `mock-contribution-${suffix}` })).kind, "replayed");
-    assert.equal((await repository.createContribution({ groupId: group._id, userId: member._id, amountCents: 1500, idempotencyKey: `mock-contribution-${suffix}` })).kind, "conflict");
-    assert.equal((await repository.createContribution({ groupId: group._id, userId: left._id, amountCents: 100, idempotencyKey: `not-member-${suffix}` })).kind, "not-member");
-    assert.equal((await repository.createContribution({ groupId: group._id, userId: member._id, amountCents: 90000, idempotencyKey: `over-target-${suffix}` })).kind, "target-reached");
+    assert.equal(contribution.contribution.mode, "PAYSTACK_TEST");
+    assert.equal(contribution.contribution.status, "PENDING");
+    assert.equal(contribution.email, member.email);
+    assert.equal((await repository.createPendingContribution({ groupId: group._id, userId: member._id, amountCents: 1250, idempotencyKey: `test-payment-${suffix}`, paymentReference: `snpl-${group._id}-${suffix}${"b".repeat(20)}` })).kind, "replayed");
+    assert.equal((await repository.createPendingContribution({ groupId: group._id, userId: member._id, amountCents: 1500, idempotencyKey: `test-payment-${suffix}`, paymentReference: `snpl-${group._id}-${suffix}${"c".repeat(20)}` })).kind, "conflict");
+    assert.equal((await repository.createPendingContribution({ groupId: group._id, userId: left._id, amountCents: 100, idempotencyKey: `not-member-${suffix}`, paymentReference: `snpl-${group._id}-${suffix}${"d".repeat(20)}` })).kind, "not-member");
+    assert.equal((await repository.createPendingContribution({ groupId: group._id, userId: member._id, amountCents: 90000, idempotencyKey: `over-target-${suffix}`, paymentReference: `snpl-${group._id}-${suffix}${"e".repeat(20)}` })).kind, "target-reached");
+    const checkout = await repository.saveContributionCheckout({ contributionId: contribution.contribution._id, authorizationUrl: "https://checkout.paystack.com/test-fixture" });
+    assert.equal(checkout.checkoutUrl, "https://checkout.paystack.com/test-fixture");
+    assert.equal((await repository.getContributionForVerification({ groupId: group._id, userId: left._id, paymentReference })).kind, "not-found");
+    const completed = await repository.completePaystackTestContribution({ contributionId: contribution.contribution._id, providerTransactionId: 123456 });
+    assert.equal(completed.kind, "completed");
+    assert.equal(completed.balanceCents, 1250);
+    assert.equal((await repository.completePaystackTestContribution({ contributionId: contribution.contribution._id, providerTransactionId: 123456 })).kind, "replayed");
+    const failedAttempt = await repository.createPendingContribution({ groupId: group._id, userId: member._id, amountCents: 100, idempotencyKey: `cancelled-payment-${suffix}`, paymentReference: `snpl-${group._id}-${suffix}${"f".repeat(20)}` });
+    assert.equal((await repository.failPaystackTestContribution({ contributionId: failedAttempt.contribution._id })).kind, "failed");
     const approvedDetails = await repository.getPublicGroup({ groupId: group._id, userId: member._id });
     assert.equal(approvedDetails.members.length, 2);
     assert.ok(approvedDetails.members.every((entry) => entry.user?.username));
@@ -95,8 +106,8 @@ test("group discovery and membership approval are private, audited, idempotent, 
       currency: approvedDetails.virtualAccount.currency,
       status: approvedDetails.virtualAccount.status,
     }, { balanceCents: 1250, currency: "ZAR", status: "ACTIVE" });
-    assert.equal(await GroupContribution.countDocuments({ group: group._id }), 1);
-    assert.equal(await AuditLog.countDocuments({ action: "group.mock_contribution_completed", resourceId: group._id }), 1);
+    assert.equal(await GroupContribution.countDocuments({ group: group._id }), 2);
+    assert.equal(await AuditLog.countDocuments({ action: "group.paystack_test_contribution_verified", resourceId: group._id }), 1);
     assert.equal(approvedDetails.permissions.isMember, true);
 
     const candidates = await repository.searchInviteCandidates({ groupId: group._id, inviterId: member._id, search: `right_${suffix}` });
@@ -137,6 +148,20 @@ test("group discovery and membership approval are private, audited, idempotent, 
     assert.equal(outcomes.filter((entry) => entry.kind === "full").length, 1);
     assert.equal((await Group.findById(raceGroup._id).lean()).currentMemberCount, 2);
     assert.equal(await GroupMembership.countDocuments({ group: raceGroup._id, status: "APPROVED", isCurrent: true }), 2);
+
+    const raceWinner = outcomes.findIndex((entry) => entry.kind === "updated") === 0 ? left : right;
+    const paymentAttempts = await Promise.all([owner, raceWinner].map((payer, index) => repository.createPendingContribution({
+      groupId: raceGroup._id,
+      userId: payer._id,
+      amountCents: 60000,
+      idempotencyKey: `target-race-${suffix}-${index}`,
+      paymentReference: `snpl-${raceGroup._id}-${suffix}${index}${"g".repeat(20)}`,
+    })));
+    assert.ok(paymentAttempts.every((entry) => entry.kind === "created"));
+    const paymentOutcomes = await Promise.all(paymentAttempts.map((entry) => repository.completePaystackTestContribution({ contributionId: entry.contribution._id })));
+    assert.equal(paymentOutcomes.filter((entry) => entry.kind === "completed").length, 1);
+    assert.equal(paymentOutcomes.filter((entry) => entry.kind === "target-reached").length, 1);
+    assert.equal((await GroupAccount.findOne({ group: raceGroup._id }).lean()).balanceCents, 60000);
   } finally {
     const ids = groups.map((group) => group._id);
     await AuditLog.deleteMany({ resourceType: "group", resourceId: { $in: ids } });

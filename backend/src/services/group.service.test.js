@@ -48,29 +48,34 @@ const createdAccount = () => ({
   __v: 0,
 });
 
-const createHarness = (result = { kind: "created", group: createdGroup(), account: createdAccount() }) => {
+const createHarness = (result = { kind: "created", group: createdGroup(), account: createdAccount() }, overrides = {}) => {
   const calls = [];
   const contributionCalls = [];
+  const paymentCalls = [];
+  const paymentReference = `snpl-${new mongoose.Types.ObjectId()}-${"a".repeat(32)}`;
+  const contribution = { _id: new mongoose.Types.ObjectId(), amountCents: 1250, currency: "ZAR", status: "PENDING", mode: "PAYSTACK_TEST", paymentReference, checkoutUrl: null };
   const repository = {
     createGroupWithProvisioning: async (input) => {
       calls.push(input);
       return result;
     },
-    createContribution: async (input) => {
+    createPendingContribution: async (input) => {
       contributionCalls.push(input);
-      return {
-        kind: "created",
-        contribution: {
-          _id: new mongoose.Types.ObjectId(),
-          amountCents: input.amountCents,
-          currency: "ZAR",
-          status: "COMPLETED",
-        },
-        balanceCents: 1250,
-      };
+      return { kind: "created", email: "member@example.test", contribution: { ...contribution, amountCents: input.amountCents, paymentReference: input.paymentReference } };
     },
+    saveContributionCheckout: async ({ authorizationUrl }) => ({ ...contribution, checkoutUrl: authorizationUrl }),
+    getContributionForVerification: async () => ({ kind: "pending", contribution }),
+    completePaystackTestContribution: async ({ providerTransactionId }) => ({ kind: "completed", contribution: { ...contribution, status: "COMPLETED", providerTransactionId }, balanceCents: 1250 }),
+    failPaystackTestContribution: async () => ({ kind: "failed", contribution: { ...contribution, status: "FAILED" } }),
+    ...overrides.repository,
   };
-  return { service: createGroupService({ repository }), calls, contributionCalls };
+  const paystackGateway = {
+    isConfigured: () => true,
+    initializeTransaction: async (input) => { paymentCalls.push(input); return { authorizationUrl: "https://checkout.paystack.com/test-checkout", accessCode: "test-access-code", reference: input.reference }; },
+    verifyTransaction: async () => ({ id: 12345, status: "success", reference: paymentReference, amount: 1250, currency: "ZAR", metadata: { snplGroupContribution: true, groupId: paymentCalls[0]?.metadata.groupId, userId: ownerId } }),
+    ...overrides.paystackGateway,
+  };
+  return { service: createGroupService({ repository, paystackGateway, logger: { error() {} } }), calls, contributionCalls, paymentCalls, contribution, paymentReference };
 };
 
 test("create validates and normalizes group values and derives the owner from the session", async () => {
@@ -156,7 +161,7 @@ test("create rejects users who are no longer eligible", async () => {
   assert.equal(result.statusCode, 403);
 });
 
-test("contribute only accepts signed-in principals and safe mock amounts", async () => {
+test("contribute only accepts signed-in principals and safe ZAR amounts", async () => {
   const { service, contributionCalls } = createHarness();
   const groupId = new mongoose.Types.ObjectId().toString();
   assert.equal((await service.contribute(null, groupId, { amount: 12.5 }, "contribution-0001")).statusCode, 401);
@@ -168,31 +173,137 @@ test("contribute only accepts signed-in principals and safe mock amounts", async
   assert.equal(contributionCalls.length, 0);
 });
 
-test("contribute sends integer cents and returns an explicitly mocked contribution", async () => {
-  const { service, contributionCalls } = createHarness();
+test("contribute initializes a Paystack test checkout with server-derived member and group metadata", async (t) => {
+  const originalFrontendUrl = process.env.FRONTEND_URL;
+  process.env.FRONTEND_URL = "https://snplport.example.test";
+  t.after(() => { if (originalFrontendUrl === undefined) delete process.env.FRONTEND_URL; else process.env.FRONTEND_URL = originalFrontendUrl; });
+  const { service, contributionCalls, paymentCalls } = createHarness();
   const groupId = new mongoose.Types.ObjectId().toString();
   const result = await service.contribute(validPrincipal, groupId, { amount: 12.5 }, "contribution-0001");
-  assert.equal(result.statusCode, 201);
+  assert.equal(result.statusCode, 202);
   assert.equal(contributionCalls[0].groupId, groupId);
   assert.equal(contributionCalls[0].userId, ownerId);
   assert.equal(contributionCalls[0].amountCents, 1250);
   assert.equal(contributionCalls[0].idempotencyKey, "contribution-0001");
+  assert.match(contributionCalls[0].paymentReference, /^snpl-[a-f0-9]{24}-[a-f0-9-]{36}$/);
+  assert.equal(paymentCalls[0].email, "member@example.test");
+  assert.equal(paymentCalls[0].amountCents, 1250);
+  assert.equal(paymentCalls[0].currency, "ZAR");
+  assert.equal(paymentCalls[0].callbackUrl, `https://snplport.example.test/groups/${groupId}?paystack=test-return`);
+  assert.deepEqual(paymentCalls[0].metadata, { snplGroupContribution: true, groupId, userId: ownerId });
   assert.equal(result.payload.data.amount, 12.5);
-  assert.equal(result.payload.data.balance, 12.5);
-  assert.equal(result.payload.data.mode, "MOCK");
+  assert.equal(result.payload.data.status, "PENDING");
+  assert.equal(result.payload.data.mode, "PAYSTACK_TEST");
+  assert.equal(result.payload.data.authorizationUrl, "https://checkout.paystack.com/test-checkout");
 });
 
-test("contribute maps member, target, and idempotency failures to safe API responses", async () => {
+test("contribute requires test credentials and maps member, target, and idempotency failures safely", async () => {
   const groupId = new mongoose.Types.ObjectId().toString();
   for (const [repositoryResult, expectedStatus] of [
     [{ kind: "not-member" }, 403],
     [{ kind: "target-reached" }, 409],
     [{ kind: "conflict" }, 409],
   ]) {
-    const repository = { createContribution: async () => repositoryResult };
-    const service = createGroupService({ repository });
+    const repository = { createPendingContribution: async () => repositoryResult };
+    const service = createGroupService({ repository, paystackGateway: { isConfigured: () => true, initializeTransaction: async () => ({ authorizationUrl: "https://checkout.paystack.com/test", reference: "reference" }) } });
     assert.equal((await service.contribute(validPrincipal, groupId, { amount: 1 }, "contribution-0001")).statusCode, expectedStatus);
   }
+  let calls = 0;
+  const disabledService = createGroupService({ repository: { createPendingContribution: async () => { calls += 1; } }, paystackGateway: { isConfigured: () => false } });
+  const disabled = await disabledService.contribute(validPrincipal, groupId, { amount: 1 }, "contribution-0001");
+  assert.equal(disabled.statusCode, 503);
+  assert.equal(calls, 0);
+});
+
+test("Paystack initialization failure is logged without secrets and never updates the group balance", async (t) => {
+  const originalFrontendUrl = process.env.FRONTEND_URL;
+  process.env.FRONTEND_URL = "https://snplport.example.test";
+  t.after(() => { if (originalFrontendUrl === undefined) delete process.env.FRONTEND_URL; else process.env.FRONTEND_URL = originalFrontendUrl; });
+  const logs = [];
+  const contribution = { _id: new mongoose.Types.ObjectId(), amountCents: 1250, currency: "ZAR", status: "PENDING", mode: "PAYSTACK_TEST", paymentReference: "snpl-test-timeout-reference" };
+  let failed = false;
+  const safeService = createGroupService({
+    repository: {
+      createPendingContribution: async (input) => ({ kind: "created", email: "member@example.test", contribution: { ...contribution, paymentReference: input.paymentReference } }),
+      failPaystackTestContribution: async ({ contributionId }) => { failed = contributionId === contribution._id; return { kind: "failed", contribution: { ...contribution, status: "FAILED" } }; },
+      saveContributionCheckout: async () => null,
+    },
+    paystackGateway: { isConfigured: () => true, initializeTransaction: async () => { throw Object.assign(new Error("private provider response"), { code: "PAYSTACK_TIMEOUT" }); } },
+    logger: { error: (...args) => logs.push(args) },
+  });
+  const response = await safeService.contribute(validPrincipal, new mongoose.Types.ObjectId().toString(), { amount: 12.5 }, "payment-timeout-001");
+  assert.equal(response.statusCode, 502);
+  assert.match(response.payload.message, /no group balance was changed/i);
+  assert.equal(failed, true);
+  assert.deepEqual(logs, [["Paystack test transaction initialization failed", { errorCode: "PAYSTACK_TIMEOUT" }]]);
+});
+
+test("verifyContribution credits only a Paystack-verified transaction that matches its owner, group, amount and currency", async () => {
+  const groupId = new mongoose.Types.ObjectId().toString();
+  let completed = null;
+  const contribution = { _id: new mongoose.Types.ObjectId(), amountCents: 1250, currency: "ZAR", status: "PENDING", paymentReference: "snpl-test-reference-123" };
+  const repository = {
+    getContributionForVerification: async (input) => {
+      assert.deepEqual(input, { groupId, userId: ownerId, paymentReference: contribution.paymentReference });
+      return { kind: "pending", contribution };
+    },
+    completePaystackTestContribution: async (input) => { completed = input; return { kind: "completed", contribution: { ...contribution, status: "COMPLETED" }, balanceCents: 1250 }; },
+  };
+  const gateway = { isConfigured: () => true, verifyTransaction: async () => ({ id: 789, status: "success", reference: contribution.paymentReference, amount: 1250, currency: "ZAR", metadata: { snplGroupContribution: true, groupId, userId: ownerId } }) };
+  const service = createGroupService({ repository, paystackGateway: gateway });
+  const response = await service.verifyContribution(validPrincipal, groupId, { reference: contribution.paymentReference });
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.payload.data.status, "COMPLETED");
+  assert.equal(response.payload.data.mode, "PAYSTACK_TEST");
+  assert.equal(response.payload.data.balance, 12.5);
+  assert.deepEqual(completed, { contributionId: contribution._id });
+});
+
+test("verifyContribution rejects provider amount, currency, reference and metadata mismatches without crediting", async () => {
+  const groupId = new mongoose.Types.ObjectId().toString();
+  const contribution = { _id: new mongoose.Types.ObjectId(), amountCents: 1250, currency: "ZAR", status: "PENDING", paymentReference: "snpl-test-reference-123" };
+  let completeCalls = 0;
+  const repository = { getContributionForVerification: async () => ({ kind: "pending", contribution }), completePaystackTestContribution: async () => { completeCalls += 1; } };
+  const gateway = { isConfigured: () => true, verifyTransaction: async () => ({ id: 789, status: "success", reference: contribution.paymentReference, amount: 999, currency: "USD", metadata: { snplGroupContribution: true, groupId, userId: ownerId } }) };
+  const service = createGroupService({ repository, paystackGateway: gateway, logger: { error() {} } });
+  const response = await service.verifyContribution(validPrincipal, groupId, { reference: contribution.paymentReference });
+  assert.equal(response.statusCode, 409);
+  assert.equal(completeCalls, 0);
+});
+
+test("verifyContribution records declined sandbox payments as failed without changing the group balance", async () => {
+  const groupId = new mongoose.Types.ObjectId().toString();
+  const contribution = { _id: new mongoose.Types.ObjectId(), amountCents: 1250, currency: "ZAR", status: "PENDING", paymentReference: "snpl-test-reference-456" };
+  let failCalls = 0;
+  const repository = {
+    getContributionForVerification: async () => ({ kind: "pending", contribution }),
+    failPaystackTestContribution: async ({ contributionId }) => { failCalls += 1; assert.equal(contributionId, contribution._id); return { kind: "failed", contribution: { ...contribution, status: "FAILED" } }; },
+    completePaystackTestContribution: async () => { throw new Error("declined payments must not be completed"); },
+  };
+  const service = createGroupService({ repository, paystackGateway: { isConfigured: () => true, verifyTransaction: async () => ({ status: "abandoned" }) } });
+  const response = await service.verifyContribution(validPrincipal, groupId, { reference: contribution.paymentReference });
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.payload.data.status, "FAILED");
+  assert.equal(response.payload.data.balance, undefined);
+  assert.equal(failCalls, 1);
+});
+
+test("verifyContribution leaves ongoing Paystack transactions pending for another verification attempt", async () => {
+  const groupId = new mongoose.Types.ObjectId().toString();
+  const contribution = { _id: new mongoose.Types.ObjectId(), amountCents: 1250, currency: "ZAR", status: "PENDING", paymentReference: "snpl-test-reference-789" };
+  let failCalls = 0;
+  const service = createGroupService({
+    repository: {
+      getContributionForVerification: async () => ({ kind: "pending", contribution }),
+      failPaystackTestContribution: async () => { failCalls += 1; },
+    },
+    paystackGateway: { isConfigured: () => true, verifyTransaction: async () => ({ status: "ongoing" }) },
+  });
+  const response = await service.verifyContribution(validPrincipal, groupId, { reference: contribution.paymentReference });
+  assert.equal(response.statusCode, 202);
+  assert.equal(response.payload.data.status, "PENDING");
+  assert.equal(response.payload.data.balance, undefined);
+  assert.equal(failCalls, 0);
 });
 
 test("invite search validates authenticated identity, group ID, and bounded username query", async () => {

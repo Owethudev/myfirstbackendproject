@@ -1,10 +1,15 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import mongoose from "mongoose";
 import { createError, createResult } from "../utils/controllerResponse.js";
 import { sendGroupInvitationEmail } from "../config/email.js";
+import { paystackTestGateway } from "../config/paystack.js";
 import {
   createGroupWithProvisioning as createGroupRepository,
-  createContribution as createContributionRepository,
+  createPendingContribution as createPendingContributionRepository,
+  saveContributionCheckout as saveContributionCheckoutRepository,
+  getContributionForVerification as getContributionForVerificationRepository,
+  completePaystackTestContribution as completePaystackTestContributionRepository,
+  failPaystackTestContribution as failPaystackTestContributionRepository,
   searchInviteCandidates as searchInviteCandidatesRepository,
   createInvitation as createInvitationRepository,
   updateInvitationEmailStatus as updateInvitationEmailStatusRepository,
@@ -151,7 +156,11 @@ const parseGroupId = (value) => mongoose.isObjectIdOrHexString(value);
 
 export const createGroupService = ({ repository = {
   createGroupWithProvisioning: createGroupRepository,
-  createContribution: createContributionRepository,
+  createPendingContribution: createPendingContributionRepository,
+  saveContributionCheckout: saveContributionCheckoutRepository,
+  getContributionForVerification: getContributionForVerificationRepository,
+  completePaystackTestContribution: completePaystackTestContributionRepository,
+  failPaystackTestContribution: failPaystackTestContributionRepository,
   searchInviteCandidates: searchInviteCandidatesRepository,
   createInvitation: createInvitationRepository,
   updateInvitationEmailStatus: updateInvitationEmailStatusRepository,
@@ -161,7 +170,7 @@ export const createGroupService = ({ repository = {
   requestMembership: requestMembershipRepository,
   listMembershipRequests: listMembershipRequestsRepository,
   decideMembership: decideMembershipRepository,
-}, sendInvitationEmail = sendGroupInvitationEmail, logger = console } = {}) => {
+}, sendInvitationEmail = sendGroupInvitationEmail, paystackGateway = paystackTestGateway, logger = console } = {}) => {
   const create = async (principal, payload, rawIdempotencyKey) => {
     if (!principal || !["user", "admin"].includes(principal.role) || !mongoose.isObjectIdOrHexString(principal.id)) {
       return createError(401, "Session expired.");
@@ -253,25 +262,122 @@ export const createGroupService = ({ repository = {
     if (!Number.isSafeInteger(amountCents) || amountCents < 1) return createError(400, "Contribution amount is invalid.");
     const idempotencyKey = parseIdempotencyKey(rawIdempotencyKey);
     if (!idempotencyKey) return createError(400, "A valid Idempotency-Key header is required.");
-    const result = await repository.createContribution({ groupId, userId: principal.id, amountCents, idempotencyKey });
+    if (!paystackGateway.isConfigured()) return createError(503, "Paystack test mode is not configured. No payment was started.");
+    const paymentReference = `snpl-${groupId}-${randomUUID()}`;
+    const result = await repository.createPendingContribution({ groupId, userId: principal.id, amountCents, idempotencyKey, paymentReference });
     if (result?.kind === "not-found") return createError(404, "Group not found.");
     if (result?.kind === "ineligible") return createError(403, "Only verified, active users can contribute.");
     if (result?.kind === "not-member") return createError(403, "Only approved group members can contribute.");
     if (result?.kind === "target-reached") return createError(409, "This contribution would exceed the group target.");
     if (result?.kind === "conflict") return createError(409, "This Idempotency-Key was already used for a different contribution.");
-    if (!result || !["created", "replayed"].includes(result.kind) || !result.contribution) throw new Error("Group contribution returned an invalid result.");
-    return createResult(result.kind === "created" ? 201 : 200, {
+    if (!result || !["created", "replayed"].includes(result.kind) || !result.contribution) throw new Error("Group test payment returned an invalid result.");
+    if (result.contribution.status !== "PENDING") return createError(409, "This payment attempt is no longer active. Start a new test payment.");
+    if (result.contribution.checkoutUrl) return serializePendingPayment(result.contribution, 200);
+    if (result.kind === "replayed") return createError(409, "This test checkout is still being prepared. Retry shortly.");
+
+    let callbackUrl;
+    try {
+      const frontendUrl = new URL(process.env.FRONTEND_URL?.trim() || "https://snplport.netlify.app");
+      if (frontendUrl.protocol !== "https:" || frontendUrl.username || frontendUrl.password) throw new Error("FRONTEND_URL must be HTTPS.");
+      callbackUrl = new URL(`/groups/${encodeURIComponent(groupId)}`, frontendUrl);
+      callbackUrl.searchParams.set("paystack", "test-return");
+    } catch {
+      await repository.failPaystackTestContribution({ contributionId: result.contribution._id });
+      return createError(503, "The Paystack test return URL is not configured safely. No payment was started.");
+    }
+
+    try {
+      const checkout = await paystackGateway.initializeTransaction({
+        email: result.email,
+        amountCents,
+        currency: result.contribution.currency,
+        reference: result.contribution.paymentReference,
+        callbackUrl: callbackUrl.toString(),
+        metadata: { snplGroupContribution: true, groupId, userId: principal.id },
+      });
+      const saved = await repository.saveContributionCheckout({ contributionId: result.contribution._id, authorizationUrl: checkout.authorizationUrl });
+      if (!saved) throw new Error("Unable to persist Paystack test checkout.");
+      return serializePendingPayment(saved, result.kind === "created" ? 202 : 200);
+    } catch (error) {
+      await repository.failPaystackTestContribution({ contributionId: result.contribution._id });
+      logger.error("Paystack test transaction initialization failed", { errorCode: error?.code ?? "PAYSTACK_INITIALIZATION_FAILED" });
+      return createError(502, "Unable to start the Paystack test checkout. No group balance was changed.");
+    }
+  };
+
+  const verifyContribution = async (principal, groupId, payload) => {
+    if (!principal || !["user", "admin"].includes(principal.role) || !mongoose.isObjectIdOrHexString(principal.id)) return createError(401, "Session expired.");
+    if (!parseGroupId(groupId)) return createError(400, "Invalid group ID.");
+    if (!payload || typeof payload !== "object" || Array.isArray(payload) || Object.keys(payload).length !== 1 || typeof payload.reference !== "string" || !/^[A-Za-z0-9.=\-]{12,100}$/.test(payload.reference)) {
+      return createError(400, "A valid Paystack test reference is required.");
+    }
+    if (!paystackGateway.isConfigured()) return createError(503, "Paystack test mode is not configured.");
+    const result = await repository.getContributionForVerification({ groupId, userId: principal.id, paymentReference: payload.reference });
+    if (result?.kind === "not-found") return createError(404, "Test payment was not found for this account.");
+    if (result?.kind === "completed") return serializeVerifiedPayment(result, 200);
+    if (result?.kind === "failed") return serializeVerifiedPayment(result, 200);
+    if (result?.kind !== "pending" || !result.contribution) throw new Error("Group test payment returned an invalid verification result.");
+
+    let providerPayment;
+    try {
+      providerPayment = await paystackGateway.verifyTransaction(payload.reference);
+    } catch (error) {
+      logger.error("Paystack test transaction verification failed", { errorCode: error?.code ?? "PAYSTACK_VERIFICATION_FAILED" });
+      return createError(502, "Unable to verify the Paystack test payment. Try again shortly.");
+    }
+
+    if (["pending", "ongoing", "processing", "queued"].includes(providerPayment.status)) {
+      return serializeVerifiedPayment({ kind: "pending", contribution: result.contribution }, 202);
+    }
+    if (["failed", "abandoned", "reversed"].includes(providerPayment.status)) {
+      const failed = await repository.failPaystackTestContribution({ contributionId: result.contribution._id });
+      return serializeVerifiedPayment({ ...failed, contribution: failed?.contribution ?? result.contribution }, 200);
+    }
+    if (providerPayment.status !== "success") return serializeVerifiedPayment({ kind: "pending", contribution: result.contribution }, 202);
+    let metadata = providerPayment.metadata ?? {};
+    if (typeof metadata === "string") {
+      try { metadata = JSON.parse(metadata); } catch { metadata = {}; }
+    }
+    const verified = providerPayment.reference === payload.reference &&
+      providerPayment.amount === result.contribution.amountCents &&
+      providerPayment.currency === result.contribution.currency &&
+      metadata.snplGroupContribution === true &&
+      String(metadata.groupId) === String(groupId) &&
+      String(metadata.userId) === String(principal.id);
+    if (!verified) {
+      logger.error("Paystack test transaction did not match the pending contribution", { groupId, userId: principal.id });
+      return createError(409, "The Paystack test payment details could not be matched. The group balance was not changed.");
+    }
+    const completed = await repository.completePaystackTestContribution({ contributionId: result.contribution._id });
+    if (completed?.kind === "target-reached") return createError(409, "The group target was reached before this test payment was verified. The group balance was not changed.");
+    if (!completed || !["completed", "replayed"].includes(completed.kind)) return createError(409, "This payment attempt is no longer available for verification.");
+    return serializeVerifiedPayment(completed, 200);
+  };
+
+  const serializePendingPayment = (contribution, statusCode) => createResult(statusCode, {
       success: true,
       data: {
-        id: String(result.contribution._id),
-        amount: Number((result.contribution.amountCents / 100).toFixed(2)),
-        currency: result.contribution.currency,
-        status: result.contribution.status,
-        mode: "MOCK",
-        balance: result.balanceCents === undefined ? undefined : Number((result.balanceCents / 100).toFixed(2)),
+        id: String(contribution._id),
+        amount: Number((contribution.amountCents / 100).toFixed(2)),
+        currency: contribution.currency,
+        status: contribution.status,
+        mode: "PAYSTACK_TEST",
+        reference: contribution.paymentReference,
+        authorizationUrl: contribution.checkoutUrl,
       },
     });
-  };
+
+  const serializeVerifiedPayment = (result, statusCode) => createResult(statusCode, {
+    success: true,
+    data: {
+      id: String(result.contribution._id),
+      amount: Number((result.contribution.amountCents / 100).toFixed(2)),
+      currency: result.contribution.currency,
+      status: result.contribution.status,
+      mode: "PAYSTACK_TEST",
+      balance: result.balanceCents === undefined ? undefined : Number((result.balanceCents / 100).toFixed(2)),
+    },
+  });
 
   const searchInviteCandidates = async (principal, groupId, query = {}) => {
     if (!principal || !["user", "admin"].includes(principal.role) || !mongoose.isObjectIdOrHexString(principal.id)) return createError(401, "Session expired.");
@@ -408,7 +514,7 @@ export const createGroupService = ({ repository = {
     return createResult(200, { success: true, data: { id: String(result.membership._id), status: result.membership.status } });
   };
 
-  return { create, discover, getDetails, contribute, searchInviteCandidates, inviteUser, respondToInvitation, requestToJoin, getMembershipRequests, decideRequest };
+  return { create, discover, getDetails, contribute, verifyContribution, searchInviteCandidates, inviteUser, respondToInvitation, requestToJoin, getMembershipRequests, decideRequest };
 };
 
 export const groupService = createGroupService();
