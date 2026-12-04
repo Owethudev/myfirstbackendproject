@@ -7,7 +7,7 @@ import {
   useEffect,
   useState,
 } from "react";
-import { ArrowUp } from "lucide-react";
+import { ArrowUp, Plus } from "lucide-react";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import {
   BrowserRouter,
@@ -553,7 +553,18 @@ function AppShell({
       </main>
 
       {user || isGuest ? (
-        <>
+        <div className="floating-action-stack">
+          {user ? (
+            <button
+              type="button"
+              onClick={() => setIsProfileMenuOpen(true)}
+              className="quick-create-action"
+              aria-label={activeFeed === "events" ? "Create event" : "Create project"}
+              title={activeFeed === "events" ? "Create event" : "Create project"}
+            >
+              <Plus size={19} aria-hidden="true" />
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={scrollToTop}
@@ -562,8 +573,7 @@ function AppShell({
           >
             <ArrowUp size={18} />
           </button>
-
-        </>
+        </div>
       ) : null}
 
       {isTourActive ? <AppTour user={user} onFinish={() => setDismissedTourFor(tourIdentity)} /> : null}

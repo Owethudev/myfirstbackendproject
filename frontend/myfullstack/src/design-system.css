@@ -221,6 +221,7 @@ select:focus-visible {
 .community-nav button.admin-nav-link { color: #78618c; }
 .notification-trigger { border-color: var(--snpl-line); color: var(--snpl-ink); background: #f8fcfb; }
 .community-nav .notification-trigger { display: grid; min-width: 44px; min-height: 44px; padding: 0; }
+.community-nav .notification-unread-badge { top: -2px; right: -2px; }
 .notification-unread-badge { color: #fff; background: var(--snpl-teal); }
 
 /* Group pages preserve their current single-column and grid layouts. */
@@ -518,6 +519,8 @@ select:focus-visible {
   background: var(--snpl-teal);
   box-shadow: 0 8px 24px rgba(21, 150, 160, 0.22);
 }
+.quick-create-action { border-color: var(--snpl-line); color: var(--snpl-teal-dark); background: #fff; }
+.quick-create-action:hover { color: #fff; background: var(--snpl-teal-dark); }
 .return-top:hover {
   border-color: var(--snpl-teal-dark);
   background: var(--snpl-teal-dark);

@@ -164,6 +164,34 @@ describe("persistent community navigation", () => {
     expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: "smooth" });
   });
 
+  it("opens the project composer from the floating plus on the feed page", async () => {
+    signInLocallyAs("user");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ currentPage: 1, hasNextPage: false, items: [] }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    })));
+    renderAppAt("/");
+
+    fireEvent.click(await screen.findByRole("button", { name: "Create project" }));
+
+    expect(await screen.findByRole("heading", { name: "Share your project" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Publish project" })).toBeInTheDocument();
+  });
+
+  it("opens the event composer from the floating plus on the Events page", async () => {
+    signInLocallyAs("user");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ currentPage: 1, hasNextPage: false, items: [] }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    })));
+    renderAppAt("/events");
+
+    fireEvent.click(await screen.findByRole("button", { name: "Create event" }));
+
+    expect(await screen.findByRole("heading", { name: "Create an event" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Publish event" })).toBeInTheDocument();
+  });
+
   it("refreshes feed data after pull-to-refresh without showing a refresh notice", async () => {
     const requestedUrls = new Set<string>();
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {

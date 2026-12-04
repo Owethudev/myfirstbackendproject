@@ -1194,11 +1194,21 @@ body {
   .group-discovery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-.return-top {
+.floating-action-stack {
   position: fixed;
   z-index: 20;
   right: max(20px, calc((100vw - 1380px) / 2));
   bottom: 23px;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+}
+
+.return-top {
+  position: relative;
+  z-index: auto;
+  right: auto;
+  bottom: auto;
   display: grid;
   width: 42px;
   height: 42px;
@@ -1211,6 +1221,23 @@ body {
   cursor: pointer;
   transition: transform 160ms ease, border-color 160ms ease;
 }
+
+.quick-create-action {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border: 1px solid var(--snpl-line);
+  border-radius: 50%;
+  color: var(--snpl-teal-dark);
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(21, 150, 160, 0.2);
+  cursor: pointer;
+  transition: transform 160ms ease, background 160ms ease, color 160ms ease;
+}
+
+.quick-create-action:hover { color: #fff; background: var(--snpl-teal-dark); transform: translateY(-2px); }
+.quick-create-action:focus-visible { outline: 3px solid var(--snpl-teal); outline-offset: 3px; }
 
 .return-top:hover {
   border-color: rgba(202, 255, 67, 0.5);
@@ -1776,9 +1803,14 @@ body {
     padding: 0 15px;
   }
 
-  .return-top {
+  .floating-action-stack {
     right: 13px;
     bottom: 17px;
+    gap: 10px;
+  }
+
+  .return-top,
+  .quick-create-action {
     width: 38px;
     height: 38px;
   }
