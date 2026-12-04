@@ -10,7 +10,6 @@ type TourStep = {
   title: string;
   description: string;
   sections?: { heading: string; text: string }[];
-  callout?: string;
 };
 
 const TOUR_STEPS: TourStep[] = [
@@ -49,7 +48,6 @@ const TOUR_STEPS: TourStep[] = [
         text: "Groups are designed to coordinate group purchases, such as developer tools and AI subscriptions. This app does not yet buy a subscription, pay a supplier, or connect real accounts. The current payment flow ends with a verified test transaction and a sandbox balance update.",
       },
     ],
-    callout: "Use Paystack test details only. Live payment keys are rejected by the server.",
   },
   {
     target: "[data-tour='header-tools']",
@@ -121,7 +119,6 @@ export function AppTour({ user, onFinish }: AppTourProps) {
             <h3>{section.heading}</h3>
             <p>{section.text}</p>
           </section>)}
-          {step.callout ? <p className="app-tour-group-callout">{step.callout}</p> : null}
         </div> : null}
         <div className="app-tour-footer">
           <span aria-live="polite">{stepIndex + 1} of {TOUR_STEPS.length}</span>

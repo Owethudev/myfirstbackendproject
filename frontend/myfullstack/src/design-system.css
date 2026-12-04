@@ -556,7 +556,6 @@ select:focus-visible {
 .app-tour-group-explainer section { padding: 12px 14px; border: 1px solid var(--snpl-line); border-radius: 12px; background: #f7fbfa; }
 .app-tour-group-explainer h3 { margin: 0 0 5px; color: var(--snpl-ink); font-size: 0.82rem; font-weight: 750; }
 .app-tour-group-explainer section p { margin: 0; color: #526563; font-size: 0.78rem; line-height: 1.5; }
-.app-tour-group-callout { grid-column: 1 / -1; margin: 0; padding: 10px 12px; border-left: 3px solid var(--snpl-teal); border-radius: 4px 10px 10px 4px; color: var(--snpl-teal-dark); background: #eaf7f4; font-size: 0.78rem; font-weight: 650; }
 .app-tour-footer { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--snpl-line); }
 .app-tour-footer > span { color: var(--snpl-muted); font-size: 0.8rem; }
 .app-tour-skip,
