@@ -591,7 +591,7 @@ select:focus-visible {
   min-height: 44px;
   align-items: center;
   gap: 8px;
-  margin-top: 18px;
+  margin-top: 0;
   padding: 0 16px;
   border: 1px solid var(--snpl-teal);
   border-radius: var(--snpl-radius-control);
