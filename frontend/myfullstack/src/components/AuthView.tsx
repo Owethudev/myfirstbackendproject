@@ -8,7 +8,7 @@ import {
 } from "react";
 import { Link } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowDownRight, ArrowUpRight, Eye, EyeOff, Send } from "lucide-react";
+import { ArrowUpRight, Eye, EyeOff, Send } from "lucide-react";
 import logo from "../assets/logo.png";
 import { MARQUEE_ITEMS } from "../constants.ts";
 import type { AuthForm, AuthMode } from "../types.ts";
@@ -63,23 +63,14 @@ export function AuthView({
             <p className="auth-intro">
               A place to put your work out there, find your people, and make something worth sharing.
             </p>
-            <a className="auth-explore-link" href="#community">
-              Explore the community <ArrowDownRight size={17} />
-            </a>
           </div>
           <div className="auth-artwork">
-            <span className="artwork-caption">FORM / 001</span>
             <Suspense fallback={<div className="orbital-fallback" />}>
               <OrbitalScene />
             </Suspense>
-            <span className="artwork-coordinate">36° 09' 12.0" N<br />115° 08' 32.4" W</span>
           </div>
         </div>
         <div className="auth-community" id="community">
-          <div className="community-label">
-            <span className="eyebrow">Good things happen together</span>
-            <span className="community-count">A PLACE TO BEGIN <ArrowUpRight size={14} /></span>
-          </div>
           <div
             className="conveyor-track"
             onMouseEnter={() => onPauseChange(true)}

@@ -228,15 +228,6 @@ body {
   pointer-events: none;
 }
 
-.community-label {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
 .eyebrow {
   color: #aab4a4;
   font-size: 10px;
@@ -244,15 +235,6 @@ body {
   letter-spacing: 0.17em;
   line-height: 1.5;
   text-transform: uppercase;
-}
-
-.community-count,
-.artwork-caption,
-.artwork-coordinate {
-  color: #748071;
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
 }
 
 .auth-hero-copy {
@@ -294,25 +276,6 @@ body {
   color: #a5aea0;
   font-size: 14px;
   line-height: 1.8;
-}
-
-.auth-explore-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.55rem;
-  margin-top: 27px;
-  color: #eef4e5;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.auth-explore-link svg {
-  color: #caff43;
-  transition: transform 180ms ease;
-}
-
-.auth-explore-link:hover svg {
-  transform: translate(3px, 3px);
 }
 
 .auth-artwork {
@@ -364,36 +327,12 @@ body {
   transform: rotate(-24deg);
 }
 
-.artwork-caption {
-  position: absolute;
-  top: 4%;
-  right: 4%;
-}
-
-.artwork-coordinate {
-  position: absolute;
-  right: 4%;
-  bottom: 4%;
-  text-align: right;
-  line-height: 1.8;
-}
-
 .auth-community {
   position: relative;
   z-index: 2;
   overflow: hidden;
   padding-top: 19px;
   border-top: 1px solid rgba(233, 238, 228, 0.1);
-}
-
-.community-label {
-  margin-bottom: 15px;
-}
-
-.community-count {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
 }
 
 .conveyor-track {
@@ -1756,11 +1695,6 @@ body {
     font-size: 12px;
   }
 
-  .auth-explore-link {
-    margin-top: 16px;
-    font-size: 11px;
-  }
-
   .auth-artwork {
     top: 11%;
     right: -16%;
@@ -1769,25 +1703,8 @@ body {
     opacity: 0.72;
   }
 
-  .artwork-caption,
-  .artwork-coordinate {
-    display: none;
-  }
-
   .auth-community {
     padding-top: 14px;
-  }
-
-  .community-label {
-    margin-bottom: 10px;
-  }
-
-  .community-label .eyebrow {
-    font-size: 8px;
-  }
-
-  .community-count {
-    font-size: 7px;
   }
 
   .community-pill {
@@ -1888,9 +1805,6 @@ body {
     font-size: 46px;
   }
 
-  .community-count {
-    display: none;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

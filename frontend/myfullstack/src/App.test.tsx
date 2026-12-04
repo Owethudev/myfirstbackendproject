@@ -34,6 +34,9 @@ describe("AuthView", () => {
     expect(screen.getByText(/welcome back/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /browse as a guest/i })).toBeInTheDocument();
     expect(container.querySelector(".auth-panel-icon img")).toBeInTheDocument();
+    expect(screen.queryByText(/FORM\s*\/\s*001/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Explore the community|A PLACE TO BEGIN|Good things happen together/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/36° 09' 12\.0" N|115° 08' 32\.4" W/)).not.toBeInTheDocument();
     expect(screen.queryByText(/a home for the next generation/i)).toBeNull();
     expect(screen.queryByText(/01 \/ create/i)).toBeNull();
   });
