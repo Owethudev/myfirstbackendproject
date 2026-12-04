@@ -35,13 +35,37 @@ type AppTourProps = { user: UserProfile | null; onFinish: () => void };
 
 export function AppTour({ user, onFinish }: AppTourProps) {
   const [stepIndex, setStepIndex] = useState(0);
+  const [targetBounds, setTargetBounds] = useState<{ top: number; left: number; right: number; bottom: number } | null>(null);
   const step = TOUR_STEPS[stepIndex];
 
   useEffect(() => {
     const target = document.querySelector(step.target);
     target?.classList.add("app-tour-highlight");
     target?.scrollIntoView?.({ behavior: "smooth", block: "center" });
-    return () => target?.classList.remove("app-tour-highlight");
+    const measureTarget = () => {
+      if (!target) {
+        setTargetBounds(null);
+        return;
+      }
+      const rect = target.getBoundingClientRect();
+      setTargetBounds({
+        top: Math.max(0, Math.min(window.innerHeight, rect.top - 8)),
+        left: Math.max(0, Math.min(window.innerWidth, rect.left - 8)),
+        right: Math.max(0, Math.min(window.innerWidth, rect.right + 8)),
+        bottom: Math.max(0, Math.min(window.innerHeight, rect.bottom + 8)),
+      });
+    };
+    const animationFrame = window.requestAnimationFrame(measureTarget);
+    const settleTimer = window.setTimeout(measureTarget, 350);
+    window.addEventListener("resize", measureTarget);
+    window.addEventListener("scroll", measureTarget, true);
+    return () => {
+      window.cancelAnimationFrame(animationFrame);
+      window.clearTimeout(settleTimer);
+      window.removeEventListener("resize", measureTarget);
+      window.removeEventListener("scroll", measureTarget, true);
+      target?.classList.remove("app-tour-highlight");
+    };
   }, [step]);
 
   const finish = () => {
@@ -51,7 +75,12 @@ export function AppTour({ user, onFinish }: AppTourProps) {
 
   return createPortal(
     <div className="app-tour-layer" role="dialog" aria-modal="true" aria-labelledby="app-tour-title" aria-describedby="app-tour-description">
-      <div className="app-tour-scrim" />
+      {!targetBounds ? <div className="app-tour-scrim app-tour-scrim-full" /> : <>
+        <div className="app-tour-scrim" data-testid="app-tour-scrim-top" style={{ top: 0, left: 0, right: 0, height: targetBounds.top }} />
+        <div className="app-tour-scrim" data-testid="app-tour-scrim-left" style={{ top: targetBounds.top, left: 0, width: targetBounds.left, height: targetBounds.bottom - targetBounds.top }} />
+        <div className="app-tour-scrim" data-testid="app-tour-scrim-right" style={{ top: targetBounds.top, left: targetBounds.right, right: 0, height: targetBounds.bottom - targetBounds.top }} />
+        <div className="app-tour-scrim" data-testid="app-tour-scrim-bottom" style={{ top: targetBounds.bottom, right: 0, bottom: 0, left: 0 }} />
+      </>}
       <section className="app-tour-card">
         <div className="app-tour-heading">
           <p className="app-tour-eyebrow">{step.eyebrow}</p>
