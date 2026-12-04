@@ -2,11 +2,13 @@ import { createError, createResult } from "../utils/controllerResponse.js";
 import {
   createEventPost as createEventPostRepository,
   deleteEventPostById,
+  deleteExpiredEventPosts as deleteExpiredEventPostsRepository,
   findEventPostById,
   findEventPosts,
 } from "../repositories/eventpost.repository.js";
 import { canManageContent, getContentAuthor } from "./contentOwnership.js";
 import { cacheService, getPublicFeedCacheTtlSeconds } from "./cache.service.js";
+import { resolveEventAt } from "../utils/eventTime.js";
 
 const parsePagination = (query = {}) => {
   const page = query.page ?? "1";
@@ -18,9 +20,14 @@ const parsePagination = (query = {}) => {
   return { parsedPage, parsedLimit, skip };
 };
 
-const createEventPost = async (principal, { name, location, theme, time }) => {
+const createEventPost = async (principal, { name, location, theme, time, eventAt }) => {
   if (!name || !location || !theme || !time) {
     return createError(400, "Please provide name, location, theme and time");
+  }
+
+  const parsedEventAt = resolveEventAt(eventAt, time);
+  if (!parsedEventAt) {
+    return createError(400, "Please provide a valid event date and time");
   }
 
   const author = getContentAuthor(principal);
@@ -33,6 +40,7 @@ const createEventPost = async (principal, { name, location, theme, time }) => {
     location,
     theme,
     time,
+    eventAt: parsedEventAt,
     author,
   });
   await cacheService.invalidate("public-events");
@@ -78,5 +86,13 @@ const deleteEventPost = async (id, principal) => {
   return createResult(200, { message: "Event deleted successfully" });
 };
 
-export { createEventPost, getEventPosts, deleteEventPost };
-export default { createEventPost, getEventPosts, deleteEventPost };
+const cleanupExpiredEventPosts = async (now = new Date()) => {
+  const result = await deleteExpiredEventPostsRepository(now);
+  if (result.deletedCount > 0) {
+    await cacheService.invalidate("public-events");
+  }
+  return result.deletedCount;
+};
+
+export { createEventPost, getEventPosts, deleteEventPost, cleanupExpiredEventPosts };
+export default { createEventPost, getEventPosts, deleteEventPost, cleanupExpiredEventPosts };

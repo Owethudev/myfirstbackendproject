@@ -27,6 +27,10 @@ const eventPostSchema = new Schema(
 			trim: true,
 		},
 
+		eventAt: {
+			type: Date,
+		},
+
 		author: {
 			type: String,
 			trim: true,
@@ -39,5 +43,6 @@ const eventPostSchema = new Schema(
 );
 
 eventPostSchema.index({ createdAt: -1 });
+eventPostSchema.index({ eventAt: 1 });
 
 export const EventPost = mongoose.model("EventPost", eventPostSchema);

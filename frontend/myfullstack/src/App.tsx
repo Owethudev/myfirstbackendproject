@@ -264,6 +264,7 @@ function AppShell({
           location: eventForm.location,
           theme: eventForm.theme,
           time: eventForm.time,
+          eventAt: new Date(eventForm.time).toISOString(),
           author: user.username,
       });
 
