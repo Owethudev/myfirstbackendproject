@@ -20,7 +20,7 @@ const VERIFICATION_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 const DUMMY_PASSWORD_HASH = "$2b$10$AEaWEXNFNYHusKXsgqzbR.gbSK9EfRlksxP7bq2yUhyxxLubjX2WK";
 const LOGIN_FAILURE = "Invalid email or password.";
 const REGISTRATION_ACCEPTED_MESSAGE =
-  "If this email can be registered, verification instructions will be sent.";
+  "Verification email sent. Please check your inbox.";
 
 const registrationAccepted = () =>
   createResult(202, {
@@ -128,7 +128,7 @@ const loginUser = async ({ email, password }) => {
   const token = signAccessToken(user, session.sessionId);
 
   return createResult(200, {
-    message: "User logged in successfully",
+    message: "Welcome back.",
     token,
     sessionId: session.sessionId,
     user: {
