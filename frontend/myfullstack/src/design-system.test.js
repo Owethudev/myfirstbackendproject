@@ -26,6 +26,14 @@ describe("SNPL PORT visual design system", () => {
     }
   });
 
+  it("styles the return-to-top control with the teal and mint palette", () => {
+    expect(designSystem).toContain(".return-top {");
+    expect(designSystem).toContain("background: var(--snpl-teal);");
+    expect(designSystem).toContain("border-color: var(--snpl-line);");
+    expect(designSystem).toContain(".return-top:hover");
+    expect(designSystem).toContain("background: var(--snpl-teal-dark);");
+  });
+
   it("uses the SNPL PORT logo as the browser tab icon", () => {
     expect(documentShell).toContain('rel="icon" type="image/png" href="/snpl-port-logo.png"');
   });
