@@ -15,6 +15,7 @@ import {
   Route,
   Routes,
   useLocation,
+  useNavigate,
 } from "react-router-dom";
 import "./App.css";
 import "./design-system.css";
@@ -35,7 +36,6 @@ import { authService } from "./services/authService.ts";
 import { apiClient } from "./services/apiClient.ts";
 import {
   clearAuthState,
-  getSessionMessage,
   getStoredToken,
   getStoredUser,
   persistAuthState,
@@ -112,7 +112,7 @@ function AppShell({
   const [isSearchOpen, setIsSearchOpen] = useState(false);
 
   useSessionTimeout(Boolean(user && hasSession), () => {
-    signOut("Your session has expired. Please log in again.");
+    signOut();
   });
 
   const selectFeed = (feed: "projects" | "events") => {
@@ -425,7 +425,7 @@ function AppShell({
               <AuthView
                 mode={mode}
                 form={form}
-                message={message || localMessage || getSessionMessage()}
+                message={message || localMessage}
                 loading={loading}
                 isPaused={isPaused}
                 onModeChange={setMode}
@@ -455,7 +455,7 @@ function AppShell({
                 activeFeed={activeFeed}
                 postForm={postForm}
                 eventForm={eventForm}
-                message={message || localMessage || getSessionMessage()}
+                message={message || localMessage}
                 onClose={() => setIsProfileMenuOpen(false)}
                 onPostFormChange={setPostForm}
                 onEventFormChange={setEventForm}
@@ -590,10 +590,17 @@ function AdminRoute({ children }: { children: React.ReactNode }) {
 
 export function AppRoutes() {
   const location = useLocation();
+  const navigate = useNavigate();
   const [isGuest, setIsGuest] = useState(false);
   const { user } = useAuth();
   const isPublicGroupsRoute = location.pathname.startsWith("/groups");
   const hasEnteredApp = Boolean(user || isGuest || isPublicGroupsRoute || location.pathname === "/admin");
+
+  useEffect(() => {
+    const redirectToLogin = () => navigate("/", { replace: true });
+    window.addEventListener("auth:session-expired", redirectToLogin);
+    return () => window.removeEventListener("auth:session-expired", redirectToLogin);
+  }, [navigate]);
 
   return (
     <>

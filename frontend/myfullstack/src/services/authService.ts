@@ -1,5 +1,5 @@
 import { buildApiUrl, getApiErrorMessage, parseJsonResponse } from "../api.ts";
-import { clearAuthState, clearLegacySessionCredentials, getStoredToken, persistAuthState } from "./sessionManager.ts";
+import { clearAuthState, clearLegacySessionCredentials, getStoredToken, handleSessionExpired, persistAuthState } from "./sessionManager.ts";
 
 type AuthResponse = {
   success?: boolean;
@@ -68,8 +68,8 @@ export const authService = {
     });
 
     const data = await parseJsonResponse<{ success?: boolean; message?: string }>(response);
-    if (response.status === 401 && data.message) {
-      clearAuthState(data.message);
+    if (response.status === 401) {
+      handleSessionExpired();
       throw new Error(data.message);
     }
 

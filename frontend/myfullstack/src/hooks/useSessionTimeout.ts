@@ -1,5 +1,4 @@
 import { useEffect, useRef } from "react";
-import { handleSessionExpired } from "../services/sessionManager.ts";
 
 const INACTIVITY_TIMEOUT_MS = 20 * 60 * 1000;
 const ACTIVITY_EVENTS = ["mousemove", "keydown", "scroll", "touchstart", "click"] as const;
@@ -21,7 +20,6 @@ export const useSessionTimeout = (isAuthenticated: boolean, onTimeout?: () => vo
       }
 
       timeoutRef.current = window.setTimeout(() => {
-        handleSessionExpired("Your session has expired. Please log in again.");
         onTimeout?.();
       }, INACTIVITY_TIMEOUT_MS);
     };

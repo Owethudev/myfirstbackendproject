@@ -4,7 +4,7 @@ const USER_STORAGE_KEY = "snpl_user";
 const TOKEN_STORAGE_KEY = "snpl_token";
 const SESSION_ID_STORAGE_KEY = "snpl_session_id";
 const SESSION_MARKER_KEY = "snpl_cookie_session";
-const SESSION_MESSAGE_KEY = "snpl_session_message";
+const SESSION_EXPIRED_EVENT = "auth:session-expired";
 
 const safeStorage = {
   get(key: string): string | null {
@@ -72,24 +72,17 @@ export const persistAuthState = (user: UserProfile | null) => {
   clearLegacySessionCredentials();
 };
 
-export const clearAuthState = (message = "") => {
+export const clearAuthState = () => {
   safeStorage.remove(USER_STORAGE_KEY);
   safeStorage.remove(TOKEN_STORAGE_KEY);
   safeStorage.remove(SESSION_ID_STORAGE_KEY);
   safeStorage.remove(SESSION_MARKER_KEY);
-  safeStorage.remove(SESSION_MESSAGE_KEY);
-
-  if (message) {
-    safeStorage.set(SESSION_MESSAGE_KEY, message);
-  }
-
   window.dispatchEvent(new Event("auth:state-changed"));
 };
 
-export const getSessionMessage = (): string => safeStorage.get(SESSION_MESSAGE_KEY) || "";
-
-export const handleSessionExpired = (message = "Your session has expired. Please log in again.") => {
-  clearAuthState(message);
+export const handleSessionExpired = () => {
+  clearAuthState();
+  window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
 };
 
 export const isAuthenticated = (): boolean => Boolean(getStoredUser() && hasStoredSession());
