@@ -18,6 +18,7 @@ const BREVO_ENV_KEYS = [
   "EMAIL_FROM",
   "EMAIL_API_TIMEOUT_MS",
   "EMAIL_LOGO_URL",
+  "FRONTEND_URL",
 ];
 
 const configureBrevoEnv = (t, overrides = {}) => {
@@ -109,6 +110,23 @@ test("password reset email supports a configured HTTPS endpoint, timeout, and op
   assert.match(request.payload.htmlContent, /&lt;script&gt;alert\(&#39;x&#39;\)&lt;\/script&gt;/);
   assert.match(request.payload.htmlContent, /https:\/\/assets\.example\.test\/snpl-logo\.png/);
   assert.match(request.payload.textContent, /expires in 15 minutes/);
+});
+
+test("transactional emails use the deployed SNPL logo and mint, white, and grey email palette by default", async (t) => {
+  configureBrevoEnv(t, { FRONTEND_URL: "https://snplport.vercel.app" });
+  const { getRequestDetails } = mockBrevoResponse(t);
+  await sendVerificationEmail({
+    to: "member@example.test",
+    username: "member",
+    verificationUrl: "https://snplport.vercel.app/verify/test-token",
+  });
+
+  const html = getRequestDetails().payload.htmlContent;
+  assert.match(html, /src="https:\/\/snplport\.vercel\.app\/snpl-port-logo\.png"/);
+  assert.match(html, /background:#f0faf8/);
+  assert.match(html, /color:#1596a0/);
+  assert.match(html, /border:1px solid #dce9e6/);
+  assert.doesNotMatch(html, /#2d1e2f|#ef476f|#f7f2f7/i);
 });
 
 test("Brevo 2xx responses succeed even when the provider returns no response body", async (t) => {
