@@ -28,6 +28,7 @@ describe("GroupInvitationPage", () => {
       { decision: "ACCEPTED", token: "t".repeat(43) },
     ));
     expect(await screen.findByRole("status")).toHaveTextContent(/now a member/i);
+    expect(screen.getByRole("link", { name: "Browse groups" }).closest(".group-invitation-actions")).not.toBeNull();
   });
 
   it("shows a safe error when an invite link lacks a token", async () => {

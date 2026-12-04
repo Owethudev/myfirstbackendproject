@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { User } from "../models/user.model.js";
+import { Session } from "../models/session.model.js";
 import {
   buildVerificationTokenExpiry,
   loginUser,
@@ -95,7 +96,7 @@ test("registration returns the same accepted response for duplicate and new addr
     assert.equal(duplicateResult.statusCode, 202);
     assert.equal(
       duplicateResult.payload.message,
-      "If this email can be registered, verification instructions will be sent.",
+      "Verification email sent. Please check your inbox.",
     );
     assert.equal(Object.hasOwn(duplicateResult.payload, "user"), false);
   } finally {
@@ -124,6 +125,30 @@ test("login returns the same generic response for unknown accounts and wrong pas
     });
   } finally {
     User.findOne = originalFindOne;
+  }
+});
+
+test("successful login uses a concise welcome message", async () => {
+  const originalFindOne = User.findOne;
+  const originalCreateSession = Session.create;
+  try {
+    User.findOne = async () => ({
+      _id: "507f1f77bcf86cd799439012",
+      username: "maya",
+      email: "maya@example.test",
+      role: "user",
+      verified: true,
+      suspended: false,
+      comparePassword: async () => true,
+    });
+    Session.create = async (payload) => payload;
+    const result = await loginUser({ email: "maya@example.test", password: "correct-password" });
+    assert.equal(result.statusCode, 200);
+    assert.equal(result.payload.message, "Welcome back.");
+    assert.equal(result.payload.user.username, "maya");
+  } finally {
+    User.findOne = originalFindOne;
+    Session.create = originalCreateSession;
   }
 });
 

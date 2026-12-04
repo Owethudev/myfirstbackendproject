@@ -41,9 +41,12 @@ export function GroupInvitationPage() {
         <p>{decision === "ACCEPTED" ? "Confirming adds you to the group immediately. You only need to accept once." : "Confirming will decline this group invitation."}</p>
         {message ? <p className="group-membership-status" role="status">{message}</p> : null}
         {error ? <p className="group-inline-error" role="alert">{error}</p> : null}
-        {!message ? <button className="group-membership-action" type="button" disabled={busy} onClick={() => void respond()}>{busy ? "Saving response…" : decision === "ACCEPTED" ? "Confirm acceptance" : "Confirm rejection"}</button> : null}
+        <div className="group-invitation-actions">
+          {!message ? <button className="group-membership-action" type="button" disabled={busy} onClick={() => void respond()}>{busy ? "Saving response…" : decision === "ACCEPTED" ? "Confirm acceptance" : "Confirm rejection"}</button> : null}
+          <Link className="group-secondary-link" to="/groups">Browse groups</Link>
+        </div>
       </> : <p className="group-inline-error" role="alert">This invitation link is incomplete or invalid. Open the latest invitation email and use its action button.</p>}
-      <Link className="group-secondary-link" to="/groups">Browse groups</Link>
+      {!validLink ? <Link className="group-secondary-link" to="/groups">Browse groups</Link> : null}
     </section>
   </main>;
 }

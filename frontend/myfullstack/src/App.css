@@ -1063,6 +1063,8 @@ body {
 .group-details-stats span { display: inline-flex; align-items: center; gap: 8px; color: #dce5d6; font-size: 0.86rem; }
 .group-details-stats svg { color: #caff43; }
 .group-secondary-link { display: inline-flex; margin-top: 15px; color: #dce5d6; font-size: 0.82rem; font-weight: 650; text-decoration: none; }
+.group-invitation-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 18px; }
+.group-invitation-actions .group-secondary-link { min-height: 35px; align-items: center; margin: 0; padding: 0 14px; border: 1px solid rgba(220, 229, 214, .2); border-radius: 9px; background: rgba(220, 229, 214, .05); }
 
 .group-discovery-content { width: min(100%, 1040px); margin: 0 auto; }
 .group-discovery-heading { margin: 0 0 26px; }
