@@ -17,6 +17,7 @@ import {
   useLocation,
 } from "react-router-dom";
 import "./App.css";
+import "./design-system.css";
 import { AuthView } from "./components/AuthView.tsx";
 import { EventFeed } from "./components/EventFeed.tsx";
 import { Feed } from "./components/Feed.tsx";
