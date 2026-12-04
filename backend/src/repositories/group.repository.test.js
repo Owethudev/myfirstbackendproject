@@ -4,8 +4,10 @@ import mongoose from "mongoose";
 import test from "node:test";
 import { AuditLog } from "../models/auditlog.model.js";
 import { GroupAccount } from "../models/groupAccount.model.js";
+import { GroupInvitation } from "../models/groupInvitation.model.js";
 import { GroupMembership } from "../models/groupMembership.model.js";
 import { Group } from "../models/group.model.js";
+import { Notification } from "../models/notification.model.js";
 import { User } from "../models/user.model.js";
 import { createGroupRepository } from "./group.repository.js";
 
@@ -170,6 +172,70 @@ test("group provisioning is atomic, idempotent, audited, and owner-gated on the 
       await User.deleteOne({ _id: owner._id });
     }
     if (ineligibleUser?._id) await User.deleteOne({ _id: ineligibleUser._id });
+    await mongoose.disconnect();
+  }
+});
+
+test("accepting an invitation immediately joins once and enforces capacity on the isolated replica set", {
+  skip: !testUri,
+}, async () => {
+  assert.equal(getDatabaseName(testUri), "snpl_groups_test", "Refusing to use a non-test database.");
+  try {
+    await mongoose.connect(testUri, { serverSelectionTimeoutMS: 12000 });
+  } catch (error) {
+    throw new Error(`TEST_MONGODB_URI connection failed (${error?.name ?? "Error"}${error?.code ? `/${error.code}` : ""}).`);
+  }
+
+  const suffix = randomUUID().replace(/-/g, "").slice(0, 12);
+  const users = [];
+  let group;
+  try {
+    await Promise.all([Group.init(), GroupInvitation.init(), GroupMembership.init(), Notification.init(), AuditLog.init(), User.init()]);
+    const owner = await User.create({ username: `invite_owner_${suffix}`, email: `invite_owner_${suffix}@example.test`, password: "invite-test-password", verified: true, suspended: false });
+    const invitee = await User.create({ username: `invite_user_${suffix}`, email: `invite_user_${suffix}@example.test`, password: "invite-test-password", verified: true, suspended: false });
+    const overflowInvitee = await User.create({ username: `invite_overflow_${suffix}`, email: `invite_overflow_${suffix}@example.test`, password: "invite-test-password", verified: true, suspended: false });
+    users.push(owner, invitee, overflowInvitee);
+    group = await Group.create({ name: "Invitation test group", description: "", category: "Testing", owner: owner._id, targetAmountCents: 10000, maxMembers: 2, currentMemberCount: 1, visibility: "PUBLIC", status: "ACTIVE" });
+    await GroupMembership.create({ group: group._id, user: owner._id, status: "APPROVED", isCurrent: true });
+    const repository = createGroupRepository();
+    const createInvite = async (user) => repository.createInvitation({
+      groupId: group._id,
+      inviterId: owner._id,
+      inviteeId: user._id,
+      tokenHash: createHash("sha256").update(randomUUID()).digest("hex"),
+      tokenExpiresAt: new Date(Date.now() + 60_000),
+    });
+    const invitation = await createInvite(invitee);
+    assert.equal(invitation.kind, "created");
+    const accepted = await repository.respondToInvitation({ invitationId: invitation.invitation._id, userId: invitee._id, decision: "ACCEPTED" });
+    assert.equal(accepted.kind, "updated");
+    assert.equal(accepted.membershipStatus, "APPROVED");
+    const membership = await GroupMembership.findOne({ group: group._id, user: invitee._id }).lean();
+    assert.equal(membership.status, "APPROVED");
+    assert.equal((await Group.findById(group._id).lean()).currentMemberCount, 2);
+    assert.equal(await Notification.countDocuments({ group: group._id, type: "GROUP_MEMBERSHIP_REQUEST" }), 0);
+
+    const replay = await repository.respondToInvitation({ invitationId: invitation.invitation._id, userId: invitee._id, decision: "ACCEPTED" });
+    assert.equal(replay.kind, "replayed");
+    assert.equal(await GroupMembership.countDocuments({ group: group._id, user: invitee._id }), 1);
+    assert.equal((await Group.findById(group._id).lean()).currentMemberCount, 2);
+    assert.equal(await AuditLog.countDocuments({ action: "group.invitation_accepted", resourceId: group._id }), 1);
+
+    const overflowInvitation = await createInvite(overflowInvitee);
+    assert.equal(overflowInvitation.kind, "created");
+    const full = await repository.respondToInvitation({ invitationId: overflowInvitation.invitation._id, userId: overflowInvitee._id, decision: "ACCEPTED" });
+    assert.equal(full.kind, "full");
+    assert.equal(await GroupMembership.countDocuments({ group: group._id, user: overflowInvitee._id }), 0);
+    assert.equal((await GroupInvitation.findById(overflowInvitation.invitation._id).lean()).status, "PENDING");
+  } finally {
+    if (group?._id) {
+      await AuditLog.deleteMany({ resourceId: group._id });
+      await Notification.deleteMany({ group: group._id });
+      await GroupInvitation.deleteMany({ group: group._id });
+      await GroupMembership.deleteMany({ group: group._id });
+      await Group.deleteOne({ _id: group._id });
+    }
+    if (users.length) await User.deleteMany({ _id: { $in: users.map(({ _id }) => _id) } });
     await mongoose.disconnect();
   }
 });

@@ -17,7 +17,7 @@ describe("GroupInvitationPage", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("requires a deliberate click to accept an email invitation", async () => {
-    vi.mocked(apiClient.post).mockResolvedValue(asPost({ message: "Invitation accepted. The group owner must approve your membership request." }));
+    vi.mocked(apiClient.post).mockResolvedValue(asPost({ message: "Invitation accepted. You’re now a member of the group." }));
     const hash = `#${new URLSearchParams({ token: "t".repeat(43), decision: "ACCEPTED" })}`;
     renderPage(hash);
     expect(await screen.findByRole("heading", { name: /you’re invited/i })).toBeInTheDocument();
@@ -27,7 +27,7 @@ describe("GroupInvitationPage", () => {
       "/api/v1/groups/invitations/invite-1/decision",
       { decision: "ACCEPTED", token: "t".repeat(43) },
     ));
-    expect(await screen.findByRole("status")).toHaveTextContent(/owner must approve/i);
+    expect(await screen.findByRole("status")).toHaveTextContent(/now a member/i);
   });
 
   it("shows a safe error when an invite link lacks a token", async () => {

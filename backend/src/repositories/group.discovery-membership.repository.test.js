@@ -27,7 +27,7 @@ test("group discovery and membership approval are private, audited, idempotent, 
     users = await User.create(userNames.map((username) => ({ username, email: `${username}@example.test`, password: "groups-test-password", verified: true, suspended: false })));
     const [owner, member, left, right] = users;
     groups = await Group.create([
-      { name: `Mountain Walk ${suffix}`, description: "Public fixture", category: "Outdoors", owner: owner._id, targetAmountCents: 90000, currency: "ZAR", maxMembers: 2, currentMemberCount: 1, visibility: "PUBLIC", status: "ACTIVE" },
+      { name: `Mountain Walk ${suffix}`, description: "Public fixture", category: "Outdoors", owner: owner._id, targetAmountCents: 90000, currency: "ZAR", maxMembers: 3, currentMemberCount: 1, visibility: "PUBLIC", status: "ACTIVE" },
       { name: `Capacity Race ${suffix}`, description: "Concurrent fixture", category: "Testing", owner: owner._id, targetAmountCents: 90000, currency: "ZAR", maxMembers: 2, currentMemberCount: 1, visibility: "PUBLIC", status: "ACTIVE" },
     ]);
     const [group, raceGroup] = groups;
@@ -99,7 +99,7 @@ test("group discovery and membership approval are private, audited, idempotent, 
     const failedAttempt = await repository.createPendingContribution({ groupId: group._id, userId: member._id, amountCents: 100, idempotencyKey: `cancelled-payment-${suffix}`, paymentReference: `snpl-${group._id}-${suffix}${"f".repeat(20)}` });
     assert.equal((await repository.failPaystackTestContribution({ contributionId: failedAttempt.contribution._id })).kind, "failed");
     const approvedDetails = await repository.getPublicGroup({ groupId: group._id, userId: member._id });
-    assert.equal(approvedDetails.members.length, 2);
+    assert.equal(approvedDetails.members.length, 3);
     assert.ok(approvedDetails.members.every((entry) => entry.user?.username));
     assert.deepEqual({
       balanceCents: approvedDetails.virtualAccount.balanceCents,
@@ -125,12 +125,12 @@ test("group discovery and membership approval are private, audited, idempotent, 
     assert.equal((await repository.createInvitation({ groupId: group._id, inviterId: member._id, inviteeId: right._id, tokenHash: "c".repeat(64), tokenExpiresAt: new Date(Date.now() + 60_000) })).kind, "duplicate");
     const invitationResponse = await repository.respondToInvitation({ invitationId: invitation.invitation._id, userId: right._id, decision: "ACCEPTED" });
     assert.equal(invitationResponse.status, "ACCEPTED");
-    assert.equal(invitationResponse.membershipStatus, "PENDING");
-    assert.equal(await GroupMembership.countDocuments({ group: group._id, user: right._id, status: "PENDING", isCurrent: true }), 1);
-    assert.equal(await Notification.countDocuments({ recipient: owner._id, type: "GROUP_MEMBERSHIP_REQUEST", group: group._id }), 1);
+    assert.equal(invitationResponse.membershipStatus, "APPROVED");
+    assert.equal(await GroupMembership.countDocuments({ group: group._id, user: right._id, status: "APPROVED", isCurrent: true }), 1);
+    assert.equal(await Notification.countDocuments({ recipient: owner._id, type: "GROUP_MEMBERSHIP_REQUEST", group: group._id }), 0);
     assert.equal((await Notification.findOne({ invitation: invitation.invitation._id }).lean()).readAt instanceof Date, true);
     assert.equal((await repository.decideMembership({ groupId: group._id, requestId: resubmitted.membership._id, ownerId: owner._id, decision: "APPROVED" })).kind, "replayed");
-    assert.equal((await Group.findById(group._id).lean()).currentMemberCount, 2);
+    assert.equal((await Group.findById(group._id).lean()).currentMemberCount, 3);
     assert.equal(await AuditLog.countDocuments({ action: "group.membership_approved", resourceId: group._id }), 1);
     assert.equal((await repository.requestMembership({ groupId: group._id, userId: left._id })).kind, "created");
     const overCapacityRequest = await GroupMembership.findOne({ group: group._id, user: left._id }).lean();

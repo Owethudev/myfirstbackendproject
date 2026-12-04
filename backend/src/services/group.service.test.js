@@ -373,17 +373,30 @@ test("invitation email failures do not undo the in-app invitation", async (t) =>
   assert.equal(logs[1], "FAILED");
 });
 
-test("invitation responses require the invitee session or a valid-format email token and hash tokens before lookup", async () => {
+test("invitation acceptance immediately approves membership and requires the invitee session or a valid-format email token", async () => {
   const calls = [];
-  const repository = { respondToInvitation: async (input) => { calls.push(input); return { kind: "updated", invitationId: input.invitationId, groupId: new mongoose.Types.ObjectId().toString(), status: input.decision, membershipStatus: input.decision === "ACCEPTED" ? "PENDING" : null }; } };
+  const repository = { respondToInvitation: async (input) => { calls.push(input); return { kind: "updated", invitationId: input.invitationId, groupId: new mongoose.Types.ObjectId().toString(), status: input.decision, membershipStatus: input.decision === "ACCEPTED" ? "APPROVED" : null }; } };
   const service = createGroupService({ repository });
   const invitationId = new mongoose.Types.ObjectId().toString();
   assert.equal((await service.respondToInvitation(null, invitationId, { decision: "ACCEPTED" })).statusCode, 401);
   const token = "t".repeat(43);
   const result = await service.respondToInvitation(null, invitationId, { decision: "ACCEPTED", token });
   assert.equal(result.statusCode, 200);
-  assert.equal(result.payload.data.membershipStatus, "PENDING");
+  assert.equal(result.payload.data.membershipStatus, "APPROVED");
+  assert.match(result.payload.message, /now a member/i);
   assert.equal(calls[0].userId, null);
   assert.match(calls[0].tokenHash, /^[a-f0-9]{64}$/);
   assert.equal(calls[0].tokenHash, createHashForTest(token));
+});
+
+test("invitation acceptance returns a capacity conflict without changing membership", async () => {
+  const repository = { respondToInvitation: async () => ({ kind: "full" }) };
+  const service = createGroupService({ repository });
+  const result = await service.respondToInvitation(
+    validPrincipal,
+    new mongoose.Types.ObjectId().toString(),
+    { decision: "ACCEPTED" },
+  );
+  assert.equal(result.statusCode, 409);
+  assert.match(result.payload.message, /member limit/i);
 });

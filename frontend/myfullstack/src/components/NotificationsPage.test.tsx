@@ -25,7 +25,7 @@ describe("NotificationsPage", () => {
     }));
     vi.mocked(apiClient.post).mockImplementation(async () => {
       invitationPending = false;
-      return asPost({ message: "Invitation accepted. The group owner must approve your membership request." });
+      return asPost({ message: "Invitation accepted. You’re now a member of the group." });
     });
     render(<NotificationsPage user={user} />);
 
@@ -36,7 +36,7 @@ describe("NotificationsPage", () => {
       "/api/v1/groups/invitations/invitation-1/decision",
       { decision: "ACCEPTED" },
     ));
-    expect(await screen.findByRole("status")).toHaveTextContent(/owner must approve/i);
+    expect(await screen.findByRole("status")).toHaveTextContent(/now a member/i);
     await waitFor(() => expect(screen.queryByText(/invited you to join weekend hikers/i)).not.toBeInTheDocument());
     expect(apiClient.get).toHaveBeenCalledWith("/api/v1/notifications");
   });
