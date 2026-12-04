@@ -54,4 +54,11 @@ describe("SNPL PORT visual design system", () => {
     expect(designSystem).toContain("@media (max-width: 430px)");
     expect(designSystem).toContain("@media (hover: none)");
   });
+
+  it("uses a flat aqua surface with dark text for project titles and owners", () => {
+    expect(designSystem).toContain(".project-card-cover {");
+    expect(designSystem).toContain("background: var(--snpl-aqua);");
+    expect(designSystem).toContain(".project-card-cover::before { display: none; }");
+    expect(designSystem).toContain(".project-card-cover .card-title { color: var(--snpl-ink); }");
+  });
 });

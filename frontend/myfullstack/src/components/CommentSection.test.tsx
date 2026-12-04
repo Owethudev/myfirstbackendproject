@@ -30,7 +30,9 @@ describe("CommentSection", () => {
     render(<CommentSection postId="post-1" commentCount={1} user={user} onCountChange={onCountChange} />);
 
     expect(apiClient.get).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Comments (1)" }));
+    const commentsButton = screen.getByRole("button", { name: "Comments (1)" });
+    expect(commentsButton.querySelector("svg")).toBeInTheDocument();
+    fireEvent.click(commentsButton);
     expect(await screen.findByText("A useful project.")).toBeInTheDocument();
     expect(screen.getByText("MA")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();

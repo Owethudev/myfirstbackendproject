@@ -1,7 +1,7 @@
 import { motion } from "framer-motion";
 import { Trash2 } from "lucide-react";
 import { CommentSection } from "./CommentSection.tsx";
-import { getCoverStyle, getSafeExternalUrl } from "../utils.ts";
+import { getSafeExternalUrl } from "../utils.ts";
 import type { FeedRequestState, PostItem, UserProfile } from "../types.ts";
 
 type FeedProps = {
@@ -100,7 +100,6 @@ export function Feed({
             >
               <div
                 className="content-card-cover project-card-cover"
-                style={getCoverStyle(post.name)}
               >
                 <div>
                   <p className="card-author">

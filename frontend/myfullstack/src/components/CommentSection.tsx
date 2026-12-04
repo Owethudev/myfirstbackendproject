@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { MessageCircle } from "lucide-react";
 import { apiClient } from "../services/apiClient.ts";
 import type { CommentItem, UserProfile } from "../types.ts";
 
@@ -136,8 +137,15 @@ export function CommentSection({
 
   return (
     <section className="comment-section" aria-label="Post comments">
-      <button type="button" className="comment-toggle" onClick={toggle} aria-expanded={isOpen}>
-        {isOpen ? "Hide comments" : "Comments"} ({commentCount})
+      <button
+        type="button"
+        className="comment-toggle"
+        onClick={toggle}
+        aria-label={`${isOpen ? "Hide comments" : "Comments"} (${commentCount})`}
+        aria-expanded={isOpen}
+      >
+        <MessageCircle size={18} aria-hidden="true" />
+        <span>{commentCount}</span>
       </button>
       {isOpen ? (
         <div className="comment-panel">
