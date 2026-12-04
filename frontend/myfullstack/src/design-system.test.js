@@ -9,6 +9,7 @@ describe("SNPL PORT visual design system", () => {
     expect(designSystem).toContain("--snpl-aqua: #e3f6f4");
     expect(designSystem).toContain("--snpl-mint: #f0faf8");
     expect(designSystem).toContain("--snpl-teal: #1596a0");
+    expect(designSystem).toContain("--snpl-tertiary: #e9eeee");
     expect(designSystem).toContain("--snpl-card: #ffffff");
   });
 
@@ -55,9 +56,9 @@ describe("SNPL PORT visual design system", () => {
     expect(designSystem).toContain("@media (hover: none)");
   });
 
-  it("uses a flat aqua surface with dark text for project titles and owners", () => {
+  it("uses a grey-to-white surface with dark text for project titles and owners", () => {
     expect(designSystem).toContain(".project-card-cover {");
-    expect(designSystem).toContain("background: var(--snpl-aqua);");
+    expect(designSystem).toContain("background: linear-gradient(135deg, var(--snpl-tertiary) 0%, var(--snpl-card) 100%);");
     expect(designSystem).toContain(".project-card-cover::before { display: none; }");
     expect(designSystem).toContain(".project-card-cover .card-title { color: var(--snpl-ink); }");
   });

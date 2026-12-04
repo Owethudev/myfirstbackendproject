@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { ArrowLeft, ArrowRight, Search, Users } from "lucide-react";
+import { ArrowLeft, ArrowRight, Plus, Search, Users } from "lucide-react";
 import { Link } from "react-router-dom";
 import { apiClient } from "../services/apiClient.ts";
+import { useAuth } from "../hooks/useAuth.ts";
 
 type PublicGroup = {
   id: string;
@@ -23,6 +24,7 @@ type DiscoveryResponse = {
 };
 
 export function GroupDiscoveryPage() {
+  const { user } = useAuth();
   const [searchInput, setSearchInput] = useState("");
   const [categoryInput, setCategoryInput] = useState("");
   const [search, setSearch] = useState("");
@@ -76,6 +78,11 @@ export function GroupDiscoveryPage() {
           <p className="group-form-eyebrow">Find your people</p>
           <h1 id="group-discovery-title">Discover groups</h1>
           <p>Explore public groups and request to join one that fits your plans.</p>
+          {user ? (
+            <Link className="group-create-link" to="/groups/new">
+              <Plus size={17} aria-hidden="true" /> Create group
+            </Link>
+          ) : null}
         </div>
 
         <form className="group-filter-form" onSubmit={applyFilters} role="search">
