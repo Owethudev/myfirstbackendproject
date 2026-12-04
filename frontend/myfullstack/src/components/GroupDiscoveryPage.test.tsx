@@ -19,7 +19,10 @@ const pageResponse = (page = 1, pages = 1, data = [group]) => asResponse({
 const renderPage = () => render(<MemoryRouter><GroupDiscoveryPage /></MemoryRouter>);
 
 describe("GroupDiscoveryPage", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.localStorage.clear();
+  });
 
   it("loads public groups from the backend and displays permitted card details", async () => {
     vi.mocked(apiClient.get).mockResolvedValue(pageResponse());
@@ -30,8 +33,23 @@ describe("GroupDiscoveryPage", () => {
     expect(screen.getByText(/organised by/i)).toHaveTextContent("owethu");
     expect(screen.getByText("2/8 members")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /view group/i })).toHaveAttribute("href", "/groups/group-1");
+    expect(screen.queryByRole("link", { name: /create group/i })).not.toBeInTheDocument();
     expect(apiClient.get).toHaveBeenCalledWith("/api/v1/groups?page=1&limit=12");
     expect(screen.queryByText(/account/i)).not.toBeInTheDocument();
+  });
+
+  it("places the create group action on the groups page for signed-in users", async () => {
+    window.localStorage.setItem("snpl_user", JSON.stringify({
+      id: "user-1",
+      username: "maya",
+      email: "maya@example.test",
+      role: "user",
+    }));
+    vi.mocked(apiClient.get).mockResolvedValue(pageResponse(1, 0, []));
+
+    renderPage();
+
+    expect(await screen.findByRole("link", { name: /create group/i })).toHaveAttribute("href", "/groups/new");
   });
 
   it("submits name and category filters as encoded backend query values", async () => {

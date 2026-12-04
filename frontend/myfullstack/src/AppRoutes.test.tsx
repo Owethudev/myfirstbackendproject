@@ -43,20 +43,30 @@ describe("persistent community navigation", () => {
   beforeEach(() => window.localStorage.clear());
   afterEach(() => vi.unstubAllGlobals());
 
-  it("stays visible while a signed-in user moves from groups to group creation", async () => {
+  it("keeps icon navigation visible and does not put group creation in the navbar", async () => {
     signInLocallyAs("user");
     renderAppAt();
 
     const nav = screen.getByRole("navigation", { name: "Primary navigation" });
     expect(nav).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Feed" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Events" })).toBeInTheDocument();
+    for (const name of ["Feed", "Events", "Groups"]) {
+      const navButton = screen.getByRole("button", { name });
+      expect(navButton.querySelector("svg")).toBeInTheDocument();
+    }
     expect(screen.getByRole("button", { name: "Groups" })).toHaveAttribute("aria-current", "page");
-    fireEvent.click(screen.getByRole("button", { name: "Create group" }));
-
-    expect(await screen.findByText("Create group page")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Create group" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Events" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Events" })).toHaveAttribute("aria-current", "page"));
     expect(screen.getByRole("navigation", { name: "Primary navigation" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Create group" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("marks Groups as active on the create group route", () => {
+    signInLocallyAs("user");
+    renderAppAt("/groups/new");
+
+    expect(screen.getByText("Create group page")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Groups" })).toHaveAttribute("aria-current", "page");
+    expect(screen.queryByRole("button", { name: "Create group" })).not.toBeInTheDocument();
   });
 
   it("stays visible in the admin dashboard and preserves the admin navigation item", async () => {
@@ -67,7 +77,7 @@ describe("persistent community navigation", () => {
     expect(await screen.findByText("Admin dashboard page")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("navigation", { name: "Primary navigation" })).toBeInTheDocument());
     expect(screen.getByRole("button", { name: "Dash" })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("button", { name: "Create group" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Create group" })).not.toBeInTheDocument();
   });
 
   it("keeps public navigation available without showing protected destinations", () => {

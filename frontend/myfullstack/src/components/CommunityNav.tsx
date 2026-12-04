@@ -1,4 +1,5 @@
 import { useLocation, useNavigate } from "react-router-dom";
+import { House, PartyPopper, Users } from "lucide-react";
 import type { UserProfile } from "../types.ts";
 import { NotificationCenter } from "./NotificationCenter.tsx";
 
@@ -9,7 +10,7 @@ type CommunityNavProps = {
 export function CommunityNav({ user }: CommunityNavProps) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const isGroupsPage = pathname.startsWith("/groups") && pathname !== "/groups/new";
+  const isGroupsPage = pathname.startsWith("/groups");
 
   return (
     <nav className="community-nav" aria-label="Primary navigation">
@@ -17,36 +18,32 @@ export function CommunityNav({ user }: CommunityNavProps) {
         type="button"
         onClick={() => navigate("/")}
         className={pathname === "/" ? "is-active" : ""}
+        aria-label="Feed"
+        title="Feed"
         aria-current={pathname === "/" ? "page" : undefined}
       >
-        Feed
+        <House size={19} aria-hidden="true" />
       </button>
       <button
         type="button"
         onClick={() => navigate("/events")}
         className={pathname === "/events" ? "is-active" : ""}
+        aria-label="Events"
+        title="Events"
         aria-current={pathname === "/events" ? "page" : undefined}
       >
-        Events
+        <PartyPopper size={19} aria-hidden="true" />
       </button>
       <button
         type="button"
         onClick={() => navigate("/groups")}
         className={isGroupsPage ? "is-active" : ""}
+        aria-label="Groups"
+        title="Groups"
         aria-current={isGroupsPage ? "page" : undefined}
       >
-        Groups
+        <Users size={19} aria-hidden="true" />
       </button>
-      {user ? (
-        <button
-          type="button"
-          onClick={() => navigate("/groups/new")}
-          className={pathname === "/groups/new" ? "is-active" : ""}
-          aria-current={pathname === "/groups/new" ? "page" : undefined}
-        >
-          Create group
-        </button>
-      ) : null}
       {user?.role === "admin" ? (
         <button
           type="button"
