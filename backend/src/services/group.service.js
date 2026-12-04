@@ -15,6 +15,7 @@ import {
   updateInvitationEmailStatus as updateInvitationEmailStatusRepository,
   respondToInvitation as respondToInvitationRepository,
   discoverGroups as discoverGroupsRepository,
+  listMyGroups as listMyGroupsRepository,
   getPublicGroup as getPublicGroupRepository,
   requestMembership as requestMembershipRepository,
   listMembershipRequests as listMembershipRequestsRepository,
@@ -177,6 +178,7 @@ export const createGroupService = ({ repository = {
   updateInvitationEmailStatus: updateInvitationEmailStatusRepository,
   respondToInvitation: respondToInvitationRepository,
   discoverGroups: discoverGroupsRepository,
+  listMyGroups: listMyGroupsRepository,
   getPublicGroup: getPublicGroupRepository,
   requestMembership: requestMembershipRepository,
   listMembershipRequests: listMembershipRequestsRepository,
@@ -246,6 +248,27 @@ export const createGroupService = ({ repository = {
       return createError(400, "Invalid group discovery filters.");
     }
     const result = await repository.discoverGroups({ page, limit, search: search || undefined, category: category || undefined, status });
+    return createResult(200, {
+      success: true,
+      data: result.groups.map(serializePublicGroup),
+      pagination: { page: result.page, limit: result.limit, total: result.total, pages: result.pages },
+    });
+  };
+
+  const mine = async (principal, query = {}) => {
+    if (!principal || !["user", "admin"].includes(principal.role) || !mongoose.isObjectIdOrHexString(principal.id)) {
+      return createError(401, "Session expired.");
+    }
+    const page = parsePage(query.page, 1);
+    const limit = parsePage(query.limit, 20, 100);
+    const search = query.search === undefined ? undefined : typeof query.search === "string" ? query.search.trim() : null;
+    const category = query.category === undefined ? undefined : typeof query.category === "string" ? query.category.trim() : null;
+    if (page === null || limit === null || search === null || category === null ||
+      (search !== undefined && search.length > 80) || (category !== undefined && (category.length < 2 || category.length > 64)) ||
+      (page - 1) * limit > MAX_GROUP_DISCOVERY_OFFSET) {
+      return createError(400, "Invalid group filters.");
+    }
+    const result = await repository.listMyGroups({ userId: principal.id, page, limit, search: search || undefined, category: category || undefined });
     return createResult(200, {
       success: true,
       data: result.groups.map(serializePublicGroup),
@@ -680,7 +703,7 @@ export const createGroupService = ({ repository = {
     }
   };
 
-  return { create, discover, getDetails, contribute, verifyContribution, searchInviteCandidates, inviteUser, respondToInvitation, requestToJoin, getMembershipRequests, decideRequest, startDeletionRequest, decideDeletionRequest, getDeletionRequest, resendDeletionRequest, retryDeletionRefunds, processGroupDeletionRefunds };
+  return { create, discover, mine, getDetails, contribute, verifyContribution, searchInviteCandidates, inviteUser, respondToInvitation, requestToJoin, getMembershipRequests, decideRequest, startDeletionRequest, decideDeletionRequest, getDeletionRequest, resendDeletionRequest, retryDeletionRefunds, processGroupDeletionRefunds };
 };
 
 export const groupService = createGroupService();

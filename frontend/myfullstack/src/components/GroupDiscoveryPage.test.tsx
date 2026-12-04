@@ -16,7 +16,7 @@ const pageResponse = (page = 1, pages = 1, data = [group]) => asResponse({
   data,
   pagination: { page, limit: 12, total: data.length, pages },
 });
-const renderPage = () => render(<MemoryRouter><GroupDiscoveryPage /></MemoryRouter>);
+const renderPage = (initialEntry = "/groups") => render(<MemoryRouter initialEntries={[initialEntry]}><GroupDiscoveryPage /></MemoryRouter>);
 
 describe("GroupDiscoveryPage", () => {
   beforeEach(() => {
@@ -50,6 +50,28 @@ describe("GroupDiscoveryPage", () => {
     renderPage();
 
     expect(await screen.findByRole("link", { name: /create group/i })).toHaveAttribute("href", "/groups/new");
+    expect(screen.getByRole("button", { name: "My groups" })).toBeInTheDocument();
+  });
+
+  it("loads only the signed-in user's approved groups in the My groups view", async () => {
+    window.localStorage.setItem("snpl_user", JSON.stringify({ id: "user-1", username: "maya", email: "maya@example.test", role: "user" }));
+    vi.mocked(apiClient.get).mockResolvedValue(pageResponse());
+    renderPage();
+    await screen.findByRole("heading", { name: "Weekend hikers" });
+    fireEvent.click(screen.getByRole("button", { name: "My groups" }));
+    await waitFor(() => expect(apiClient.get).toHaveBeenLastCalledWith("/api/v1/groups/mine?page=1&limit=12"));
+    expect(await screen.findByRole("heading", { name: "My groups" })).toBeInTheDocument();
+    expect(screen.getByText("1 group you’re in")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /view group/i })).toHaveAttribute("href", "/groups/group-1");
+  });
+
+  it("explains an empty My groups list and offers discovery", async () => {
+    window.localStorage.setItem("snpl_user", JSON.stringify({ id: "user-1", username: "maya", email: "maya@example.test", role: "user" }));
+    vi.mocked(apiClient.get).mockResolvedValue(pageResponse(1, 0, []));
+    renderPage("/groups?view=mine");
+    expect(await screen.findByRole("heading", { name: "You’re not in any groups yet" })).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("button", { name: "Discover groups" }).at(-1)!);
+    await waitFor(() => expect(apiClient.get).toHaveBeenLastCalledWith("/api/v1/groups?page=1&limit=12"));
   });
 
   it("submits name and category filters as encoded backend query values", async () => {

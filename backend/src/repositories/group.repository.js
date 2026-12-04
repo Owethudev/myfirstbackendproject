@@ -40,6 +40,28 @@ const createGroupRepository = ({
     return { groups, total, page, limit, pages: Math.ceil(total / limit) };
   };
 
+  const listMyGroups = async ({ userId, page = 1, limit = 20, search, category }) => {
+    const memberships = await models.GroupMembership.find({ user: userId, status: "APPROVED", isCurrent: true }).distinct("group");
+    const query = {
+      _id: { $in: memberships },
+      visibility: "PUBLIC",
+      status: { $in: ["ACTIVE", "CLOSING"] },
+    };
+    if (category) query.category = category;
+    if (search) query.name = { $regex: search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" };
+    const [total, groups] = await Promise.all([
+      models.Group.countDocuments(query),
+      models.Group.find(query)
+        .select("groupReference name description category owner targetAmountCents currency currentMemberCount maxMembers status createdAt")
+        .populate({ path: "owner", select: "username" })
+        .sort({ createdAt: -1, _id: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+    ]);
+    return { groups, total, page, limit, pages: Math.ceil(total / limit) };
+  };
+
   const getPublicGroup = async ({ groupId, userId }) => {
     const group = await models.Group.findOne({
       _id: groupId,
@@ -906,12 +928,13 @@ const createGroupRepository = ({
     return result;
   };
 
-  return { createGroupWithProvisioning, discoverGroups, getPublicGroup, createPendingContribution, saveContributionCheckout, getContributionForVerification, completePaystackTestContribution, failPaystackTestContribution, searchInviteCandidates, createInvitation, updateInvitationEmailStatus, respondToInvitation, requestMembership, listMembershipRequests, decideMembership, startGroupDeletionRequest, decideGroupDeletionRequest, resendGroupDeletionRequest, getGroupDeletionRequest, listGroupDeletionRefundWork, listGroupDeletionRequestsForProcessing, retryGroupDeletionRefunds, updateGroupDeletionRefundStatus, listGroupDeletionReceipts, markGroupDeletionReceiptSent, completeGroupDeletion };
+  return { createGroupWithProvisioning, discoverGroups, listMyGroups, getPublicGroup, createPendingContribution, saveContributionCheckout, getContributionForVerification, completePaystackTestContribution, failPaystackTestContribution, searchInviteCandidates, createInvitation, updateInvitationEmailStatus, respondToInvitation, requestMembership, listMembershipRequests, decideMembership, startGroupDeletionRequest, decideGroupDeletionRequest, resendGroupDeletionRequest, getGroupDeletionRequest, listGroupDeletionRefundWork, listGroupDeletionRequestsForProcessing, retryGroupDeletionRefunds, updateGroupDeletionRefundStatus, listGroupDeletionReceipts, markGroupDeletionReceiptSent, completeGroupDeletion };
 };
 
 const groupRepository = createGroupRepository();
 export const createGroupWithProvisioning = (...args) => groupRepository.createGroupWithProvisioning(...args);
 export const discoverGroups = (...args) => groupRepository.discoverGroups(...args);
+export const listMyGroups = (...args) => groupRepository.listMyGroups(...args);
 export const getPublicGroup = (...args) => groupRepository.getPublicGroup(...args);
 export const createPendingContribution = (...args) => groupRepository.createPendingContribution(...args);
 export const saveContributionCheckout = (...args) => groupRepository.saveContributionCheckout(...args);

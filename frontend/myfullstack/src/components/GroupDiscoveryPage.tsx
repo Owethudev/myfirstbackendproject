@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, Plus, Search, Users } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { apiClient } from "../services/apiClient.ts";
 import { useAuth } from "../hooks/useAuth.ts";
 
@@ -25,6 +25,8 @@ type DiscoveryResponse = {
 
 export function GroupDiscoveryPage() {
   const { user } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const view = user && searchParams.get("view") === "mine" ? "mine" : "discover";
   const [searchInput, setSearchInput] = useState("");
   const [categoryInput, setCategoryInput] = useState("");
   const [search, setSearch] = useState("");
@@ -32,7 +34,7 @@ export function GroupDiscoveryPage() {
   const [page, setPage] = useState(1);
   const [loaded, setLoaded] = useState<{ key: string; result?: DiscoveryResponse; error?: string } | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
-  const requestKey = JSON.stringify({ page, search, category, refreshKey });
+  const requestKey = JSON.stringify({ page, search, category, refreshKey, view });
   const loading = loaded?.key !== requestKey;
   const result = loaded?.key === requestKey ? loaded.result ?? null : null;
   const error = loaded?.key === requestKey ? loaded.error ?? "" : "";
@@ -42,7 +44,8 @@ export function GroupDiscoveryPage() {
     const params = new URLSearchParams({ page: String(page), limit: "12" });
     if (search) params.set("search", search);
     if (category) params.set("category", category);
-    void apiClient.get(`/api/v1/groups?${params.toString()}`)
+    const endpoint = view === "mine" ? "/api/v1/groups/mine" : "/api/v1/groups";
+    void apiClient.get(`${endpoint}?${params.toString()}`)
       .then((response) => {
         if (isMounted) setLoaded({ key: requestKey, result: response as DiscoveryResponse });
       })
@@ -50,7 +53,12 @@ export function GroupDiscoveryPage() {
         if (isMounted) setLoaded({ key: requestKey, error: requestError instanceof Error ? requestError.message : "Unable to load groups." });
       });
     return () => { isMounted = false; };
-  }, [page, search, category, refreshKey, requestKey]);
+  }, [page, search, category, refreshKey, requestKey, view]);
+
+  const selectView = (nextView: "discover" | "mine") => {
+    setPage(1);
+    setSearchParams(nextView === "mine" ? { view: "mine" } : {}, { replace: false });
+  };
 
   const applyFilters = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -76,12 +84,16 @@ export function GroupDiscoveryPage() {
       <section className="group-discovery-content" aria-labelledby="group-discovery-title">
         <div className="group-discovery-heading">
           <p className="group-form-eyebrow">Find your people</p>
-          <h1 id="group-discovery-title">Discover groups</h1>
-          <p>Explore public groups and request to join one that fits your plans.</p>
+          <h1 id="group-discovery-title">{view === "mine" ? "My groups" : "Discover groups"}</h1>
+          <p>{view === "mine" ? "See the groups where you are an approved member." : "Explore public groups and request to join one that fits your plans."}</p>
           {user ? (
-            <Link className="group-create-link" to="/groups/new">
-              <Plus size={17} aria-hidden="true" /> Create group
-            </Link>
+            <div className="group-discovery-actions">
+              <nav className="group-view-tabs" aria-label="Group views">
+                <button type="button" aria-pressed={view === "discover"} onClick={() => selectView("discover")}>Discover groups</button>
+                <button type="button" aria-pressed={view === "mine"} onClick={() => selectView("mine")}>My groups</button>
+              </nav>
+              <Link className="group-create-link" to="/groups/new"><Plus size={17} aria-hidden="true" /> Create group</Link>
+            </div>
           ) : null}
         </div>
 
@@ -96,13 +108,13 @@ export function GroupDiscoveryPage() {
         </form>
 
         {error ? <div className="group-discovery-error" role="alert"><span>{error}</span><button type="button" onClick={() => setRefreshKey((value) => value + 1)}>Try again</button></div> : null}
-        {loading ? <div className="group-discovery-loading" role="status" aria-live="polite">Loading groups…</div> : null}
+        {loading ? <div className="group-discovery-loading" role="status" aria-live="polite">{view === "mine" ? "Loading your groups…" : "Loading groups…"}</div> : null}
         {!loading && !error && result?.data.length === 0 ? (
-          <div className="group-empty-state"><Users size={26} /><h2>No groups found</h2><p>Try a different name or category.</p><button type="button" onClick={clearFilters}>Clear filters</button></div>
+          <div className="group-empty-state"><Users size={26} /><h2>{view === "mine" ? "You’re not in any groups yet" : "No groups found"}</h2><p>{view === "mine" ? "Explore groups and request to join one, or create a group of your own." : "Try a different name or category."}</p>{view === "mine" ? <button type="button" onClick={() => selectView("discover")}>Discover groups</button> : <button type="button" onClick={clearFilters}>Clear filters</button>}</div>
         ) : null}
 
         {!loading && !error && result?.data.length ? <>
-          <p className="group-result-count">{result.pagination.total} {result.pagination.total === 1 ? "group" : "groups"} available</p>
+          <p className="group-result-count">{result.pagination.total} {result.pagination.total === 1 ? "group" : "groups"} {view === "mine" ? "you’re in" : "available"}</p>
           <div className="group-discovery-grid">
             {result.data.map((group) => (
               <article className="group-discovery-card" key={group.id}>

@@ -9,6 +9,7 @@ export const createGroupRouter = (service) => {
 
   // Public group details and discovery are also available to guests.
   router.get("/", controller.discover);
+  router.get("/mine", authorize("user", "admin"), controller.mine);
   router.post("/invitations/:invitationId/decision", controller.respondToInvitation);
   router.patch("/deletion-requests/:requestId/decision", authorize("user", "admin"), controller.decideDeletionRequest);
   router.get("/:groupId", controller.details);

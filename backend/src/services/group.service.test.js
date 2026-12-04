@@ -114,6 +114,30 @@ test("create rejects unauthenticated and unsupported principals before repositor
   assert.equal(calls.length, 0);
 });
 
+test("my groups requires a session and returns only serialized memberships from the repository", async () => {
+  const calls = [];
+  const group = createdGroup();
+  const service = createGroupService({ repository: {
+    listMyGroups: async (input) => { calls.push(input); return { groups: [group], total: 1, page: 1, limit: 12, pages: 1 }; },
+  } });
+  assert.equal((await service.mine(null)).statusCode, 401);
+  assert.equal((await service.mine({ ...validPrincipal, id: "bad-id" })).statusCode, 401);
+  assert.equal(calls.length, 0);
+  const result = await service.mine(validPrincipal, { page: "1", limit: "12", search: "Claude" });
+  assert.equal(result.statusCode, 200);
+  assert.deepEqual(calls, [{ userId: ownerId, page: 1, limit: 12, search: "Claude", category: undefined }]);
+  assert.equal(result.payload.data[0].id, String(group._id));
+  assert.equal("ownerId" in result.payload.data[0], false);
+});
+
+test("my groups rejects invalid filters before repository access", async () => {
+  let calls = 0;
+  const service = createGroupService({ repository: { listMyGroups: async () => { calls += 1; return { groups: [], total: 0, page: 1, limit: 20, pages: 0 }; } } });
+  assert.equal((await service.mine(validPrincipal, { limit: "0" })).statusCode, 400);
+  assert.equal((await service.mine(validPrincipal, { category: "x" })).statusCode, 400);
+  assert.equal(calls, 0);
+});
+
 test("create validates fields, currency, amount precision, and member capacity", async () => {
   const { service, calls } = createHarness();
   const invalidPayloads = [

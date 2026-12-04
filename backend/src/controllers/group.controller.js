@@ -46,6 +46,13 @@ export const createGroupController = (service = defaultGroupService) => ({
       return handleControllerError(res, error, "Unable to discover groups.");
     }
   },
+  mine: async (req, res) => {
+    try { return sendResult(res, await service.mine(req.user, req.query)); }
+    catch (error) {
+      logGroupReadFailure("my groups lookup", error);
+      return handleControllerError(res, error, "Unable to load your groups.");
+    }
+  },
   details: async (req, res) => {
     try { return sendResult(res, await service.getDetails(req.user, req.params.groupId)); }
     catch (error) {
