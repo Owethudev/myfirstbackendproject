@@ -1,6 +1,5 @@
 import { motion } from "framer-motion";
 import { Trash2 } from "lucide-react";
-import { getCoverStyle } from "../utils.ts";
 import type { EventItem, FeedRequestState, UserProfile } from "../types.ts";
 
 type EventFeedProps = {
@@ -95,7 +94,6 @@ export function EventFeed({
             >
               <div
                 className="content-card-cover event-card-cover"
-                style={getCoverStyle(event.name)}
               >
                 <div>
                   <p className="card-author">

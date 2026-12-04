@@ -56,10 +56,10 @@ describe("SNPL PORT visual design system", () => {
     expect(designSystem).toContain("@media (hover: none)");
   });
 
-  it("uses a grey-to-white surface with dark text for project titles and owners", () => {
-    expect(designSystem).toContain(".project-card-cover {");
+  it("uses a grey-to-white surface with dark text for project and event covers", () => {
+    expect(designSystem).toContain(".project-card-cover,\n.event-card-cover {");
     expect(designSystem).toContain("background: linear-gradient(135deg, var(--snpl-tertiary) 0%, var(--snpl-card) 100%);");
-    expect(designSystem).toContain(".project-card-cover::before { display: none; }");
-    expect(designSystem).toContain(".project-card-cover .card-title { color: var(--snpl-ink); }");
+    expect(designSystem).toContain(".project-card-cover::before,\n.event-card-cover::before { display: none; }");
+    expect(designSystem).toContain(".project-card-cover .card-title,\n.event-card-cover .card-title { color: var(--snpl-ink); }");
   });
 });
