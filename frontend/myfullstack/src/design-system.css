@@ -12,6 +12,8 @@
   --snpl-line: #dce9e6;
   --snpl-card: #ffffff;
   --snpl-shadow: 0 14px 42px rgba(38, 83, 80, 0.09);
+  --snpl-radius-surface: 18px;
+  --snpl-radius-control: 12px;
   color: var(--snpl-ink);
   background: var(--snpl-mint);
 }
@@ -400,6 +402,165 @@ select:focus-visible {
 .comment-form-footer button,
 .comment-edit-form button { background: var(--snpl-teal); }
 .comment-avatar { color: var(--snpl-teal-dark); background: #e4f4f1; }
+
+/* Refine existing feed and conversation presentation. */
+.content-feed { gap: 18px; }
+.feed-heading {
+  min-height: 96px;
+  padding: 21px 24px;
+  border-radius: var(--snpl-radius-surface);
+  box-shadow: none;
+}
+.feed-heading .eyebrow { font-size: 0.68rem; letter-spacing: 0.12em; }
+.feed-heading h2 { font-size: clamp(1.35rem, 2.6vw, 1.8rem); letter-spacing: -0.045em; }
+.view-switch { padding: 3px; }
+.view-switch button { min-height: 36px; padding-inline: 14px; }
+
+.content-feed > .space-y-4 { display: grid; gap: 16px; }
+.content-feed > .space-y-4 > * + * { margin-top: 0; }
+.content-feed > .grid { gap: 16px; }
+.content-card {
+  border-color: color-mix(in srgb, var(--snpl-line) 88%, transparent);
+  border-radius: var(--snpl-radius-surface);
+  box-shadow: 0 2px 12px rgba(38, 83, 80, 0.055);
+  transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+}
+.content-card:hover {
+  border-color: color-mix(in srgb, var(--snpl-teal) 34%, var(--snpl-line));
+  box-shadow: 0 7px 20px rgba(38, 83, 80, 0.09);
+  transform: translateY(-1px);
+}
+.content-card-cover { min-height: 176px; padding: 20px 22px; }
+.event-card-cover { min-height: 154px; }
+.card-author { font-size: 0.68rem; letter-spacing: 0.12em; }
+.card-title { margin-top: 7px; font-weight: 650; line-height: 1.12; }
+.content-card-body { gap: 11px; padding: 18px 20px 14px; }
+.content-card-body > .flex.items-center.justify-between { align-items: flex-start; }
+.content-card-name { font-size: 0.98rem; line-height: 1.35; }
+.content-card-meta,
+.event-details { font-size: 0.76rem; line-height: 1.6; }
+.content-card-description { font-size: 0.9rem; line-height: 1.65; overflow-wrap: anywhere; }
+.content-card-link { min-height: 38px; align-items: center; font-size: 0.82rem; }
+.content-card-footer { min-height: 42px; padding-top: 8px; }
+.delete-content-button { width: 40px; height: 40px; }
+.load-more-button { min-height: 44px; }
+
+.group-discovery-card,
+.group-form-card,
+.profile-account-card,
+.profile-form-card,
+.group-invite-panel,
+.group-mock-payment-modal,
+.notification-popover {
+  border-radius: var(--snpl-radius-surface);
+  box-shadow: 0 2px 12px rgba(38, 83, 80, 0.055);
+}
+.group-discovery-grid { gap: 16px; }
+.group-discovery-card { padding: 18px; }
+.group-card-action,
+.group-membership-action,
+.group-filter-button { min-height: 42px; }
+.group-card-description { line-height: 1.6; }
+.group-details-stats { row-gap: 12px; }
+.group-account-summary,
+.group-contribution-panel,
+.group-invite-panel { padding: 16px; }
+.group-member-list li,
+.group-request-list li { min-height: 44px; }
+
+.comment-section { padding: 0 20px 16px; overflow-wrap: anywhere; }
+.comment-toggle,
+.comment-load-more {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  padding-block: 8px;
+  font-size: 0.82rem;
+}
+.comment-panel {
+  gap: 14px;
+  padding: 14px 14px 4px;
+  border-top: 1px solid var(--snpl-line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--snpl-mint) 76%, var(--snpl-card));
+}
+.comment-form textarea,
+.comment-edit-form textarea {
+  min-height: 72px;
+  border-color: var(--snpl-line);
+  border-radius: var(--snpl-radius-control);
+  background: var(--snpl-card);
+  line-height: 1.55;
+}
+.comment-form-footer { min-height: 42px; }
+.comment-form-footer button,
+.comment-edit-form button { min-height: 40px; padding-inline: 14px; border-radius: 10px; }
+.comment-list { gap: 0; }
+.comment-item { gap: 11px; padding: 13px 0; }
+.comment-item + .comment-item { border-top: 1px solid var(--snpl-line); }
+.comment-avatar {
+  width: 36px;
+  height: 36px;
+  flex-basis: 36px;
+  border: 1px solid color-mix(in srgb, var(--snpl-teal) 24%, var(--snpl-line));
+  font-size: 0.72rem;
+}
+.comment-meta { gap: 8px; font-size: 0.82rem; line-height: 1.4; }
+.comment-meta strong { color: var(--snpl-ink); font-weight: 700; overflow-wrap: anywhere; }
+.comment-meta time { color: var(--snpl-muted); font-size: 0.72rem; }
+.comment-text,
+.comment-state,
+.comment-sign-in { font-size: 0.9rem; line-height: 1.6; }
+.comment-actions { gap: 8px; margin-top: 8px; }
+.comment-actions button,
+.comment-error button,
+.comment-edit-form button + button {
+  min-width: 42px;
+  min-height: 42px;
+  padding-inline: 8px;
+  border-radius: 8px;
+}
+.comment-error { align-items: center; overflow-wrap: anywhere; }
+.comment-load-more { padding-inline: 2px; }
+
+@media (max-width: 700px) {
+  .content-feed { gap: 14px; }
+  .feed-heading { min-height: 82px; padding: 15px 16px; }
+  .feed-heading h2 { font-size: clamp(1.05rem, 5vw, 1.45rem); }
+  .view-switch button { min-height: 40px; padding-inline: 11px; }
+  .header-search-toggle { min-height: 42px; }
+  .community-nav button { min-height: 42px; }
+  .content-feed > .space-y-4 { gap: 13px; }
+  .content-feed > .grid { gap: 13px; }
+  .content-card-cover { min-height: 160px; padding: 17px; }
+  .event-card-cover { min-height: 145px; }
+  .content-card-body { gap: 10px; padding: 16px 16px 12px; }
+  .comment-section { padding-inline: 15px; }
+  .comment-panel { padding: 12px 11px 3px; }
+  .group-discovery-card { padding: 16px; }
+}
+
+@media (max-width: 430px) {
+  .content-feed > .space-y-4,
+  .content-feed > .grid { gap: 11px; }
+  .content-card { border-radius: 16px; }
+  .content-card-cover { min-height: 146px; padding: 15px; }
+  .event-card-cover { min-height: 136px; }
+  .card-title { font-size: clamp(1.2rem, 7vw, 1.65rem); }
+  .content-card-body { padding: 14px 14px 11px; }
+  .content-card-description { font-size: 0.86rem; }
+  .comment-section { padding-inline: 13px; }
+  .comment-item { gap: 9px; }
+  .comment-avatar { width: 34px; height: 34px; flex-basis: 34px; }
+  .comment-panel { padding-inline: 9px; }
+  .comment-form textarea,
+  .comment-edit-form textarea { min-height: 76px; font-size: 16px; }
+  .comment-meta time { font-size: 0.68rem; }
+}
+
+@media (hover: none) {
+  .content-card:hover { transform: none; box-shadow: 0 2px 12px rgba(38, 83, 80, 0.055); }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; }

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const designSystem = readFileSync("src/design-system.css", "utf8");
+const designSystem = readFileSync("src/design-system.css", "utf8").replace(/\r\n/g, "\n");
 const documentShell = readFileSync("index.html", "utf8");
 
 describe("SNPL PORT visual design system", () => {
@@ -27,5 +27,31 @@ describe("SNPL PORT visual design system", () => {
 
   it("uses the SNPL PORT logo as the browser tab icon", () => {
     expect(documentShell).toContain('rel="icon" type="image/png" href="/snpl-port-logo.png"');
+  });
+
+  it("keeps feed and comment content readable with touch-friendly controls", () => {
+    for (const refinement of [
+      ".comment-item + .comment-item",
+      ".comment-meta time",
+      ".content-card-description { font-size: 0.9rem; line-height: 1.65",
+      "min-height: 42px",
+      "@media (max-width: 700px)",
+      "@media (max-width: 430px)",
+      ".comment-form textarea,\n  .comment-edit-form textarea { min-height: 76px; font-size: 16px",
+      ".content-card:hover",
+      ".comment-meta strong",
+      ".group-card-action,\n.group-membership-action,\n.group-filter-button { min-height: 42px;",
+    ]) {
+      expect(designSystem).toContain(refinement);
+    }
+  });
+
+  it("keeps the current brand palette and defines mobile and tablet refinement breakpoints", () => {
+    expect(designSystem).toContain("--snpl-aqua: #e3f6f4");
+    expect(designSystem).toContain("--snpl-mint: #f0faf8");
+    expect(designSystem).toContain("--snpl-teal: #1596a0");
+    expect(designSystem).toContain("@media (max-width: 700px)");
+    expect(designSystem).toContain("@media (max-width: 430px)");
+    expect(designSystem).toContain("@media (hover: none)");
   });
 });
