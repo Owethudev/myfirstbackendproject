@@ -5,7 +5,8 @@ const userTourKey = (user: UserProfile) => `snpl_tour_completed_user_${user.id |
 
 export const hasCompletedAppTour = (user: UserProfile | null) => {
   try {
-    return localStorage.getItem(user ? userTourKey(user) : GUEST_TOUR_KEY) === "1";
+    const storage = user ? localStorage : sessionStorage;
+    return storage.getItem(user ? userTourKey(user) : GUEST_TOUR_KEY) === "1";
   } catch {
     return false;
   }
@@ -13,7 +14,8 @@ export const hasCompletedAppTour = (user: UserProfile | null) => {
 
 export const markAppTourCompleted = (user: UserProfile | null) => {
   try {
-    localStorage.setItem(user ? userTourKey(user) : GUEST_TOUR_KEY, "1");
+    const storage = user ? localStorage : sessionStorage;
+    storage.setItem(user ? userTourKey(user) : GUEST_TOUR_KEY, "1");
   } catch {
     // The tour still works if browser storage is unavailable.
   }

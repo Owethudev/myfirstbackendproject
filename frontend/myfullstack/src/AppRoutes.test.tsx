@@ -41,7 +41,10 @@ const renderAppAt = (path = "/groups") => render(
 );
 
 describe("persistent community navigation", () => {
-  beforeEach(() => window.localStorage.clear());
+  beforeEach(() => {
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+  });
   afterEach(() => vi.unstubAllGlobals());
 
   it("keeps icon navigation visible and does not put group creation in the navbar", async () => {
@@ -141,16 +144,23 @@ describe("persistent community navigation", () => {
     expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: "smooth" });
   });
 
-  it("offers the intro tour to a first-time guest and remembers Skip intro", async () => {
+  it("offers the intro tour to each new guest tab session", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 200 })));
-    renderAppAt("/");
+    const { unmount } = renderAppAt("/");
     fireEvent.click(screen.getByRole("button", { name: /browse as a guest/i }));
 
     expect(await screen.findByRole("dialog", { name: "Start with the feed" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Skip intro" }));
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(window.localStorage.getItem("snpl_tour_completed_guest")).toBe("1");
+    expect(window.sessionStorage.getItem("snpl_tour_completed_guest")).toBe("1");
+    expect(window.localStorage.getItem("snpl_tour_completed_guest")).toBeNull();
+
+    unmount();
+    window.sessionStorage.clear(); // Represents closing the tab and browsing again later.
+    renderAppAt("/");
+    fireEvent.click(screen.getByRole("button", { name: /browse as a guest/i }));
+    expect(await screen.findByRole("dialog", { name: "Start with the feed" })).toBeInTheDocument();
   });
 
   it("shows the tour once for a newly signed-in user and skips it for a returning user", async () => {
