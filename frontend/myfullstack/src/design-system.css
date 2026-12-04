@@ -316,6 +316,34 @@ select:focus-visible {
   color: #405653;
   background: #fff;
 }
+.group-done-action-wrap {
+  display: flex;
+  width: min(100%, 720px);
+  justify-content: flex-end;
+  margin: 16px auto 0;
+}
+.group-done-button {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 22px;
+  border: 1px solid var(--snpl-teal);
+  border-radius: var(--snpl-radius-control);
+  color: #fff;
+  background: var(--snpl-teal);
+  font-size: 0.84rem;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease;
+}
+.group-done-button:hover {
+  border-color: var(--snpl-teal-dark);
+  color: #fff;
+  background: var(--snpl-teal-dark);
+  transform: translateY(-1px);
+}
+.group-done-button:focus-visible { outline: 2px solid var(--snpl-teal-dark); outline-offset: 3px; }
 .group-empty-state svg { color: var(--snpl-teal); }
 .group-account-summary,
 .group-contribution-panel { border-color: #c6e5e0; color: #405653; background: #eff9f7; }

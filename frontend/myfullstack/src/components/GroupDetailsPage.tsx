@@ -261,6 +261,11 @@ export function GroupDetailsPage() {
           </div>
         </> : null}
       </section>
+      {!loading && group ? (
+        <div className="group-done-action-wrap">
+          <Link className="group-done-button" to="/groups">Done</Link>
+        </div>
+      ) : null}
       {contributionOpen ? <div className="group-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !contributionBusy) setContributionOpen(false); }}>
         <section className="group-mock-payment-modal" role="dialog" aria-modal="true" aria-labelledby="mock-payment-title">
           <button type="button" className="group-modal-close" aria-label="Close payment" disabled={contributionBusy} onClick={() => setContributionOpen(false)}>×</button>
