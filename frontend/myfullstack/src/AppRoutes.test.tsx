@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppRoutes } from "./App.tsx";
+import { handleSessionExpired } from "./services/sessionManager.ts";
 
 vi.mock("./components/OrbitalScene.tsx", () => ({
   OrbitalScene: () => <div data-testid="orbital-scene" />,
@@ -93,6 +94,16 @@ describe("persistent community navigation", () => {
 
     expect(screen.getAllByRole("button", { name: "Login" })).toHaveLength(2);
     expect(screen.queryByRole("navigation", { name: "Primary navigation" })).not.toBeInTheDocument();
+  });
+
+  it("returns an expired session to login without showing an expiry message", async () => {
+    signInLocallyAs("user");
+    renderAppAt("/admin");
+
+    act(() => handleSessionExpired());
+
+    expect(await screen.findAllByRole("button", { name: "Login" })).toHaveLength(2);
+    expect(screen.queryByText(/session has expired/i)).not.toBeInTheDocument();
   });
 
   it("opens the community feed in grid view by default", async () => {
