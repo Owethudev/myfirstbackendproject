@@ -4,7 +4,16 @@ import { ArrowRight, X } from "lucide-react";
 import type { UserProfile } from "../types.ts";
 import { markAppTourCompleted } from "../services/appTour.ts";
 
-const TOUR_STEPS = [
+type TourStep = {
+  target: string;
+  eyebrow: string;
+  title: string;
+  description: string;
+  sections?: { heading: string; text: string }[];
+  callout?: string;
+};
+
+const TOUR_STEPS: TourStep[] = [
   {
     target: "[data-tour='feed']",
     eyebrow: "01 / YOUR COMMUNITY",
@@ -20,8 +29,27 @@ const TOUR_STEPS = [
   {
     target: "[data-tour='community-nav']",
     eyebrow: "03 / EXPLORE",
-    title: "Events and groups",
-    description: "Use the celebration icon for community events. Groups lets you discover projects to join or create your own group.",
+    title: "Build a group and share the cost",
+    description: "SNPL Groups are for developers who want to team up to buy useful tech tools at a lower cost per person. For example, developers can organize around an AI subscription and work together toward its target. The celebration icon opens events; the Groups icon opens group discovery.",
+    sections: [
+      {
+        heading: "How collaboration works",
+        text: "Discover a group or create one with a target and member limit. Ask to join; the owner reviews your request. Approved members can contribute toward the shared target and see the group’s progress.",
+      },
+      {
+        heading: "Practice the real payment flow safely",
+        text: "Contributions use Paystack’s hosted TEST checkout. The app initializes a test transaction, verifies its result with Paystack, then updates the group’s virtual balance and progress after successful verification. This lets you practice the real integration sequence using sandbox transactions.",
+      },
+      {
+        heading: "Test amounts are not real funds",
+        text: "Paystack TEST mode does not debit a real account or move real money. The group account is a virtual record in SNPL’s database, not a bank account or wallet. Balances and target progress shown during testing are sandbox figures only.",
+      },
+      {
+        heading: "What happens after reaching the target",
+        text: "Groups are designed to coordinate group purchases, such as developer tools and AI subscriptions. This app does not yet buy a subscription, pay a supplier, or connect real accounts. The current payment flow ends with a verified test transaction and a sandbox balance update.",
+      },
+    ],
+    callout: "Use Paystack test details only. Live payment keys are rejected by the server.",
   },
   {
     target: "[data-tour='header-tools']",
@@ -74,7 +102,7 @@ export function AppTour({ user, onFinish }: AppTourProps) {
   };
 
   return createPortal(
-    <div className="app-tour-layer" role="dialog" aria-modal="true" aria-labelledby="app-tour-title" aria-describedby="app-tour-description">
+    <div className="app-tour-layer" role="dialog" aria-modal="true" aria-labelledby="app-tour-title" aria-describedby={step.sections ? "app-tour-description app-tour-group-explainer" : "app-tour-description"}>
       {!targetBounds ? <div className="app-tour-scrim app-tour-scrim-full" /> : <>
         <div className="app-tour-scrim" data-testid="app-tour-scrim-top" style={{ top: 0, left: 0, right: 0, height: targetBounds.top }} />
         <div className="app-tour-scrim" data-testid="app-tour-scrim-left" style={{ top: targetBounds.top, left: 0, width: targetBounds.left, height: targetBounds.bottom - targetBounds.top }} />
@@ -88,6 +116,13 @@ export function AppTour({ user, onFinish }: AppTourProps) {
         </div>
         <h2 id="app-tour-title">{step.title}</h2>
         <p id="app-tour-description">{step.description}</p>
+        {step.sections ? <div className="app-tour-group-explainer" id="app-tour-group-explainer">
+          {step.sections.map((section) => <section key={section.heading}>
+            <h3>{section.heading}</h3>
+            <p>{section.text}</p>
+          </section>)}
+          {step.callout ? <p className="app-tour-group-callout">{step.callout}</p> : null}
+        </div> : null}
         <div className="app-tour-footer">
           <span aria-live="polite">{stepIndex + 1} of {TOUR_STEPS.length}</span>
           <div>

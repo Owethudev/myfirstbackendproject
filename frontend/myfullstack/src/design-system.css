@@ -534,6 +534,8 @@ select:focus-visible {
   left: max(18px, calc((100vw - 680px) / 2));
   z-index: 102;
   max-width: 680px;
+  max-height: calc(100dvh - 124px - env(safe-area-inset-bottom));
+  overflow-y: auto;
   margin-inline: auto;
   padding: 22px 24px 18px;
   border: 1px solid var(--snpl-line);
@@ -550,6 +552,11 @@ select:focus-visible {
 .app-tour-close { display: grid; width: 38px; height: 38px; place-items: center; border: 1px solid var(--snpl-line); border-radius: 50%; color: var(--snpl-ink); background: #f5faf9; cursor: pointer; }
 .app-tour-card h2 { margin: 4px 0 8px; color: var(--snpl-ink); font-size: 1.4rem; font-weight: 750; letter-spacing: -0.03em; }
 .app-tour-card > p { max-width: 58ch; color: #526563; font-size: 0.9rem; line-height: 1.6; }
+.app-tour-group-explainer { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; margin-top: 16px; }
+.app-tour-group-explainer section { padding: 12px 14px; border: 1px solid var(--snpl-line); border-radius: 12px; background: #f7fbfa; }
+.app-tour-group-explainer h3 { margin: 0 0 5px; color: var(--snpl-ink); font-size: 0.82rem; font-weight: 750; }
+.app-tour-group-explainer section p { margin: 0; color: #526563; font-size: 0.78rem; line-height: 1.5; }
+.app-tour-group-callout { grid-column: 1 / -1; margin: 0; padding: 10px 12px; border-left: 3px solid var(--snpl-teal); border-radius: 4px 10px 10px 4px; color: var(--snpl-teal-dark); background: #eaf7f4; font-size: 0.78rem; font-weight: 650; }
 .app-tour-footer { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--snpl-line); }
 .app-tour-footer > span { color: var(--snpl-muted); font-size: 0.8rem; }
 .app-tour-skip,
@@ -656,8 +663,9 @@ select:focus-visible {
 .comment-load-more { padding-inline: 2px; }
 
 @media (max-width: 700px) {
-  .app-tour-card { right: 14px; bottom: max(94px, env(safe-area-inset-bottom) + 82px); left: 14px; padding: 19px 18px 15px; }
+  .app-tour-card { right: 14px; bottom: max(94px, env(safe-area-inset-bottom) + 82px); left: 14px; max-height: calc(100dvh - 112px - env(safe-area-inset-bottom)); padding: 19px 18px 15px; }
   .app-tour-card h2 { font-size: 1.25rem; }
+  .app-tour-group-explainer { grid-template-columns: 1fr; gap: 9px; }
   .content-feed { gap: 14px; }
   .feed-heading { min-height: 82px; padding: 15px 16px; }
   .feed-heading h2 { font-size: clamp(1.05rem, 5vw, 1.45rem); }

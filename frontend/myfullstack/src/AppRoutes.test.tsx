@@ -163,7 +163,7 @@ describe("persistent community navigation", () => {
     expect(await screen.findByRole("dialog", { name: "Start with the feed" })).toBeInTheDocument();
   });
 
-  it("shows the tour once for a newly signed-in user and skips it for a returning user", async () => {
+  it("shows the tour on a new account's first sign-in and not after signing in again", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 200 })));
     signInLocallyAs("user");
     const { unmount } = renderAppAt("/");
@@ -172,7 +172,14 @@ describe("persistent community navigation", () => {
     expect(window.localStorage.getItem("snpl_tour_completed_user_507f1f77bcf86cd799439012")).toBe("1");
     unmount();
 
-    renderAppAt("/");
+    window.localStorage.removeItem("snpl_user");
+    window.localStorage.removeItem("snpl_cookie_session");
+    const { unmount: unmountLoggedOut } = renderAppAt("/");
+    expect(screen.getAllByRole("button", { name: "Login" })).toHaveLength(2);
+    unmountLoggedOut();
+    signInLocallyAs("user");
+    const { unmount: unmountReturningSession } = renderAppAt("/");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    unmountReturningSession();
   });
 });

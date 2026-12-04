@@ -56,5 +56,13 @@ describe("AppTour desktop spotlight regression", () => {
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(await screen.findByRole("heading", { name: "Choose grid or list" })).toBeInTheDocument();
     expect(layout).toHaveClass("app-tour-highlight");
+
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByRole("heading", { name: "Build a group and share the cost" })).toBeInTheDocument();
+    expect(screen.getByText(/team up to buy useful tech tools at a lower cost per person/i)).toBeInTheDocument();
+    expect(screen.getByText(/hosted TEST checkout/i)).toBeInTheDocument();
+    expect(screen.getByText(/does not debit a real account or move real money/i)).toBeInTheDocument();
+    expect(screen.getByText(/does not yet buy a subscription, pay a supplier, or connect real accounts/i)).toBeInTheDocument();
+    expect(screen.getByText(/Use Paystack test details only/i)).toBeInTheDocument();
   });
 });
