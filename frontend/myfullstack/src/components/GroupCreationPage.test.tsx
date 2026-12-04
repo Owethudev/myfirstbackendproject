@@ -22,6 +22,7 @@ const renderCreate = () => render(
     <Routes>
       <Route path="/groups/new" element={<GroupCreationPage />} />
       <Route path="/groups/:groupId" element={<><GroupDetailsPage /><Location /></>} />
+      <Route path="/groups" element={<><p>Groups page</p><Location /></>} />
     </Routes>
   </MemoryRouter>,
 );
@@ -56,6 +57,10 @@ describe("GroupCreationPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create group" }));
 
     await waitFor(() => expect(screen.getByTestId("current-location")).toHaveTextContent("/groups/group-123"));
+    expect(await screen.findByRole("heading", { name: "Weekend hikers" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("link", { name: "Done" }));
+    expect(await screen.findByText("Groups page")).toBeInTheDocument();
+    expect(screen.getByTestId("current-location")).toHaveTextContent("/groups");
     expect(apiClient.post).toHaveBeenCalledOnce();
     const [path, payload, options] = vi.mocked(apiClient.post).mock.calls[0];
     expect(path).toBe("/api/v1/groups");
