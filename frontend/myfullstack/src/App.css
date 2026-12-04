@@ -1066,6 +1066,11 @@ body {
 
 .group-discovery-content { width: min(100%, 1040px); margin: 0 auto; }
 .group-discovery-heading { margin: 0 0 26px; }
+.group-discovery-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 18px; }
+.group-view-tabs { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid rgba(220, 229, 214, .14); border-radius: 999px; background: rgba(220, 229, 214, .06); }
+.group-view-tabs button { border: 0; border-radius: 999px; padding: 9px 14px; background: transparent; color: #dce5d6; font: inherit; cursor: pointer; }
+.group-view-tabs button[aria-pressed="true"] { background: #d8f4dc; color: #14201b; }
+.group-view-tabs button:focus-visible { outline: 2px solid #d8f4dc; outline-offset: 2px; }
 .group-discovery-heading h1 { margin: 0; color: #f0f4ec; font-size: clamp(2rem, 6vw, 3rem); letter-spacing: -0.05em; }
 .group-discovery-heading > p:last-child { margin: 9px 0 0; color: var(--group-muted); font-size: 0.9rem; }
 .group-filter-form { display: grid; gap: 9px; margin-bottom: 24px; color: #dce5d6; font-size: 0.76rem; font-weight: 700; }

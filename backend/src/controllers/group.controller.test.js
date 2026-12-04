@@ -48,6 +48,16 @@ test("group controller returns a generic error when provisioning throws", async 
   assert.deepEqual(res.payload, { success: false, message: "Unable to create group." });
 });
 
+test("my groups controller passes session identity and query filters to the service", async () => {
+  const calls = [];
+  const query = { page: "2", search: "weekend" };
+  const controller = createGroupController({ mine: async (...args) => { calls.push(args); return { statusCode: 200, payload: { data: [] } }; } });
+  const res = makeResponse();
+  await controller.mine({ user: principal, query }, res);
+  assert.deepEqual(calls, [[principal, query]]);
+  assert.equal(res.statusCode, 200);
+});
+
 test("group controller passes only the session principal, route ID, payload, and idempotency key to Paystack test service", async () => {
   const calls = [];
   const controller = createGroupController({

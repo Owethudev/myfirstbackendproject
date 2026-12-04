@@ -52,6 +52,22 @@ test("group route protects creation and passes the verified session identity", a
   }
 });
 
+test("my groups route requires authentication and passes the verified principal", async () => {
+  const principal = { id: "507f1f77bcf86cd799439012", role: "user" };
+  const calls = [];
+  const service = { mine: async (...args) => { calls.push(args); return { statusCode: 200, payload: { data: [] } }; } };
+  const signedIn = await startServer(service, principal);
+  const guest = await startServer(service, null);
+  try {
+    const response = await signedIn.request("/api/v1/groups/mine?page=2&search=walk");
+    assert.equal(response.status, 200);
+    assert.equal(calls[0][0], principal);
+    assert.deepEqual({ ...calls[0][1] }, { page: "2", search: "walk" });
+    assert.equal((await guest.request("/api/v1/groups/mine")).status, 401);
+    assert.equal(calls.length, 1);
+  } finally { await signedIn.close(); await guest.close(); }
+});
+
 test("Paystack test contribution route requires an eligible role and passes session identity", async () => {
   const principal = { id: "507f1f77bcf86cd799439012", role: "user" };
   const calls = [];

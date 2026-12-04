@@ -64,6 +64,7 @@ test("group discovery and membership approval are private, audited, idempotent, 
     const pendingDetails = await repository.getPublicGroup({ groupId: group._id, userId: member._id });
     assert.equal(pendingDetails.ownMembership.status, "PENDING");
     assert.equal(pendingDetails.virtualAccount, null);
+    assert.equal((await repository.listMyGroups({ userId: member._id })).total, 0);
     const ownerDetails = await repository.getPublicGroup({ groupId: group._id, userId: owner._id });
     assert.equal(ownerDetails.permissions.isOwner, true);
     assert.equal(ownerDetails.permissions.canViewMembers, true);
@@ -79,6 +80,9 @@ test("group discovery and membership approval are private, audited, idempotent, 
     assert.equal((await repository.getPublicGroup({ groupId: group._id, userId: member._id })).ownMembership.status, "PENDING");
     const approved = await repository.decideMembership({ groupId: group._id, requestId: resubmitted.membership._id, ownerId: owner._id, decision: "APPROVED" });
     assert.equal(approved.membership.status, "APPROVED");
+    const memberGroups = await repository.listMyGroups({ userId: member._id });
+    assert.equal(memberGroups.total, 1);
+    assert.equal(String(memberGroups.groups[0]._id), String(group._id));
     const paymentReference = `snpl-${group._id}-${suffix}${"a".repeat(20)}`;
     const contribution = await repository.createPendingContribution({ groupId: group._id, userId: member._id, amountCents: 1250, idempotencyKey: `test-payment-${suffix}`, paymentReference });
     assert.equal(contribution.kind, "created");
