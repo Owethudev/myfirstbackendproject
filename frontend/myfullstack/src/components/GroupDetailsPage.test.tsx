@@ -2,9 +2,11 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiClient } from "../services/apiClient.ts";
+import { redirectToPaystackCheckout } from "../services/paystackCheckout.ts";
 import { GroupDetailsPage } from "./GroupDetailsPage.tsx";
 
 vi.mock("../services/apiClient.ts", () => ({ apiClient: { get: vi.fn(), post: vi.fn(), patch: vi.fn() } }));
+vi.mock("../services/paystackCheckout.ts", () => ({ redirectToPaystackCheckout: vi.fn() }));
 
 const asGet = (value: unknown) => value as Awaited<ReturnType<typeof apiClient.get>>;
 const asPost = (value: unknown) => value as Awaited<ReturnType<typeof apiClient.post>>;
@@ -91,36 +93,68 @@ describe("GroupDetailsPage membership actions", () => {
     expect(screen.queryByRole("button", { name: "Request to join" })).not.toBeInTheDocument();
   });
 
-  it("lets an approved member use the clearly labelled mock checkout to update target progress", async () => {
+  it("starts a real Paystack TEST hosted checkout and labels it as sandbox practice", async () => {
     window.localStorage.setItem("snpl_user", JSON.stringify({ id: "member-1", username: "member" }));
-    let balance = 0;
     vi.mocked(apiClient.get).mockImplementation(async () => asGet({ data: {
       ...baseGroup,
       membership: { status: "APPROVED", createdAt: "2026-11-01" },
       permissions: { isOwner: false, isMember: true, canViewMembers: true },
-      virtualAccount: { balance, currency: "ZAR", status: "ACTIVE" },
+      virtualAccount: { balance: 0, currency: "ZAR", status: "ACTIVE" },
     } }));
-    vi.mocked(apiClient.post).mockImplementation(async (_path, body) => {
-      balance += Number((body as { amount: number }).amount);
-      return asPost({ success: true, data: { balance } });
-    });
+    vi.mocked(apiClient.post).mockResolvedValue(asPost({ success: true, data: { status: "PENDING", mode: "PAYSTACK_TEST", authorizationUrl: "https://checkout.paystack.com/test-checkout" } }));
     renderDetails();
 
     fireEvent.click(await screen.findByRole("button", { name: "Contribute to group" }));
     expect(screen.getByText(/no real money is collected/i)).toBeInTheDocument();
     fireEvent.change(screen.getByRole("spinbutton", { name: /contribution amount/i }), { target: { value: "12.50" } });
-    fireEvent.click(screen.getByRole("button", { name: "Continue to mock checkout" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue to Paystack TEST checkout" }));
     expect(screen.getByRole("dialog", { name: /contribute to weekend hikers/i })).toBeInTheDocument();
-    expect(screen.getByText(/no card details are collected, no paystack api is called/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Simulate successful payment" }));
+    expect(screen.getAllByText(/hosted TEST checkout/i).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: "Open Paystack TEST checkout" }));
 
     await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith(
       "/api/v1/groups/group-1/contributions",
       { amount: 12.5 },
       { headers: { "Idempotency-Key": expect.any(String) } },
     ));
-    expect(await screen.findByText(/mock contribution of/i)).toHaveTextContent(/12,50/);
-    expect(screen.getByLabelText("Virtual group account")).toHaveTextContent(/12,50/);
+    expect(redirectToPaystackCheckout).toHaveBeenCalledWith("https://checkout.paystack.com/test-checkout");
+    expect(screen.getByText(/no real money is collected/i)).toBeInTheDocument();
+  });
+
+  it("verifies the Paystack test reference on return before showing a completed contribution", async () => {
+    window.localStorage.setItem("snpl_user", JSON.stringify({ id: "member-1", username: "member" }));
+    vi.mocked(apiClient.get).mockResolvedValue(asGet({ data: {
+      ...baseGroup,
+      membership: { status: "APPROVED", createdAt: "2026-11-01" },
+      permissions: { isOwner: false, isMember: true, canViewMembers: true },
+      virtualAccount: { balance: 0, currency: "ZAR", status: "ACTIVE" },
+    } }));
+    vi.mocked(apiClient.post).mockResolvedValue(asPost({ success: true, data: { status: "COMPLETED", mode: "PAYSTACK_TEST", amount: 12.5, currency: "ZAR", balance: 12.5 } }));
+    render(<MemoryRouter initialEntries={["/groups/group-1?paystack=test-return&reference=snpl-test-reference-123"]}>
+      <Routes><Route path="/groups/:groupId" element={<GroupDetailsPage />} /></Routes>
+    </MemoryRouter>);
+
+    expect(await screen.findByText(/paystack TEST payment verified/i)).toHaveTextContent(/12,50/);
+    expect(apiClient.post).toHaveBeenCalledWith("/api/v1/groups/group-1/contributions/verify", { reference: "snpl-test-reference-123" });
+  });
+
+  it("keeps pending Paystack test payments available for another status check", async () => {
+    window.localStorage.setItem("snpl_user", JSON.stringify({ id: "member-1", username: "member" }));
+    vi.mocked(apiClient.get).mockResolvedValue(asGet({ data: {
+      ...baseGroup,
+      membership: { status: "APPROVED", createdAt: "2026-11-01" },
+      permissions: { isOwner: false, isMember: true, canViewMembers: true },
+      virtualAccount: { balance: 0, currency: "ZAR", status: "ACTIVE" },
+    } }));
+    vi.mocked(apiClient.post).mockResolvedValue(asPost({ success: true, data: { status: "PENDING", mode: "PAYSTACK_TEST" } }));
+    render(<MemoryRouter initialEntries={["/groups/group-1?paystack=test-return&reference=snpl-test-reference-123"]}>
+      <Routes><Route path="/groups/:groupId" element={<GroupDetailsPage />} /></Routes>
+    </MemoryRouter>);
+
+    expect(await screen.findByText(/still processing/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Check Paystack TEST payment again" }));
+    await waitFor(() => expect(apiClient.post).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText(/payment was not completed/i)).not.toBeInTheDocument();
   });
 
   it("offers sign-in instead of a membership action to guests", async () => {

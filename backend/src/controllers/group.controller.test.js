@@ -48,19 +48,29 @@ test("group controller returns a generic error when provisioning throws", async 
   assert.deepEqual(res.payload, { success: false, message: "Unable to create group." });
 });
 
-test("group controller passes only the session principal, route ID, payload, and idempotency key to contribution service", async () => {
+test("group controller passes only the session principal, route ID, payload, and idempotency key to Paystack test service", async () => {
   const calls = [];
   const controller = createGroupController({
-    contribute: async (...args) => { calls.push(args); return { statusCode: 201, payload: { success: true, mode: "MOCK" } }; },
+    contribute: async (...args) => { calls.push(args); return { statusCode: 202, payload: { success: true, mode: "PAYSTACK_TEST" } }; },
   });
-  const req = { user: principal, params: { groupId: "group-1" }, body: { amount: 25 }, get: (name) => name === "Idempotency-Key" ? "mock-contribution-01" : undefined };
+  const req = { user: principal, params: { groupId: "group-1" }, body: { amount: 25 }, get: (name) => name === "Idempotency-Key" ? "test-contribution-01" : undefined };
   const res = makeResponse();
 
   await controller.contribute(req, res);
 
-  assert.deepEqual(calls, [[principal, "group-1", req.body, "mock-contribution-01"]]);
-  assert.equal(res.statusCode, 201);
-  assert.deepEqual(res.payload, { success: true, mode: "MOCK" });
+  assert.deepEqual(calls, [[principal, "group-1", req.body, "test-contribution-01"]]);
+  assert.equal(res.statusCode, 202);
+  assert.deepEqual(res.payload, { success: true, mode: "PAYSTACK_TEST" });
+});
+
+test("group controller derives Paystack test verification identity from the session", async () => {
+  const calls = [];
+  const controller = createGroupController({ verifyContribution: async (...args) => { calls.push(args); return { statusCode: 200, payload: { success: true } }; } });
+  const req = { user: principal, params: { groupId: "group-1" }, body: { reference: "safe-reference" } };
+  const res = makeResponse();
+  await controller.verifyContribution(req, res);
+  assert.deepEqual(calls, [[principal, "group-1", req.body]]);
+  assert.equal(res.statusCode, 200);
 });
 
 test("group read failures log diagnostics while returning generic client errors", async (t) => {

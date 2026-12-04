@@ -50,3 +50,15 @@ export const commentWriteLimiter = createLimiter({
   max: 20,
   message: "Too many comment changes. Please try again later.",
 });
+
+export const paystackTestInitializeLimiter = createLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: "Too many Paystack test checkout attempts. Please try again later.",
+});
+
+export const paystackTestVerifyLimiter = createLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  message: "Too many Paystack test verification attempts. Please try again later.",
+});

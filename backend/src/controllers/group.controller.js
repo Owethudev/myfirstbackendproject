@@ -29,7 +29,14 @@ export const createGroupController = (service = defaultGroupService) => ({
       const result = await service.contribute(req.user, req.params.groupId, req.body, req.get("Idempotency-Key"));
       return sendResult(res, result);
     } catch (error) {
-      return handleControllerError(res, error, "Unable to process mock contribution.");
+      return handleControllerError(res, error, "Unable to start Paystack test payment.");
+    }
+  },
+  verifyContribution: async (req, res) => {
+    try {
+      return sendResult(res, await service.verifyContribution(req.user, req.params.groupId, req.body));
+    } catch (error) {
+      return handleControllerError(res, error, "Unable to verify Paystack test payment.");
     }
   },
   discover: async (req, res) => {

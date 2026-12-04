@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Users } from "lucide-react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { apiClient } from "../services/apiClient.ts";
+import { redirectToPaystackCheckout } from "../services/paystackCheckout.ts";
 import { getStoredUser } from "../services/sessionManager.ts";
 import { GroupInvitePanel } from "./GroupInvitePanel.tsx";
 
@@ -26,12 +27,13 @@ type JoinRequest = { id: string; status: "PENDING"; createdAt: string; user: { u
 
 const makeIdempotencyKey = () => typeof globalThis.crypto?.randomUUID === "function"
   ? globalThis.crypto.randomUUID()
-  : `mock-contribution-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  : `paystack-test-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 const money = (amount: number, currency: string) => new Intl.NumberFormat("en-ZA", { style: "currency", currency }).format(amount);
 
 export function GroupDetailsPage() {
   const { groupId } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const viewer = getStoredUser();
   const [refreshKey, setRefreshKey] = useState(0);
   const [groupResult, setGroupResult] = useState<{ key: string; group?: GroupDetails; error?: string } | null>(null);
@@ -41,12 +43,54 @@ export function GroupDetailsPage() {
   const [actionError, setActionError] = useState("");
   const [actionMessage, setActionMessage] = useState("");
   const [contributionOpen, setContributionOpen] = useState(false);
-  const [contributionStep, setContributionStep] = useState<"amount" | "checkout">("amount");
+  const [contributionStep, setContributionStep] = useState<"amount" | "checkout" | "redirecting">("amount");
   const [contributionAmount, setContributionAmount] = useState("");
   const [contributionError, setContributionError] = useState("");
   const [contributionNotice, setContributionNotice] = useState("");
   const [contributionBusy, setContributionBusy] = useState(false);
   const [contributionKey, setContributionKey] = useState("");
+  const [verificationAttempt, setVerificationAttempt] = useState(0);
+
+  useEffect(() => {
+    if (searchParams.get("paystack") !== "test-return" || !groupId) return;
+    let isMounted = true;
+    const reference = searchParams.get("reference") || searchParams.get("trxref");
+    const clearCallback = () => {
+      const next = new URLSearchParams(searchParams);
+      next.delete("paystack");
+      next.delete("reference");
+      next.delete("trxref");
+      setSearchParams(next, { replace: true });
+    };
+    if (!reference) {
+      void Promise.resolve().then(() => {
+        if (!isMounted) return;
+        setContributionError("Paystack returned without a transaction reference. The group balance was not changed.");
+        clearCallback();
+      });
+      return () => { isMounted = false; };
+    }
+    void apiClient.post(`/api/v1/groups/${encodeURIComponent(groupId)}/contributions/verify`, { reference })
+      .then((response) => {
+        if (!isMounted) return;
+        setContributionError("");
+        const payment = (response as { data: { status: string; amount: number; currency: string } }).data;
+        if (payment.status === "COMPLETED") {
+          setContributionNotice(`Paystack TEST payment verified: ${money(payment.amount, payment.currency)} added to the group balance. No real money was collected.`);
+          setRefreshKey((value) => value + 1);
+          clearCallback();
+        } else if (payment.status === "PENDING") {
+          setContributionNotice("Paystack TEST payment is still processing. No group balance has changed yet.");
+        } else {
+          setContributionNotice("Paystack TEST payment was not completed. The group balance was not changed.");
+          clearCallback();
+        }
+      })
+      .catch((requestError: unknown) => {
+        if (isMounted) setContributionError(requestError instanceof Error ? requestError.message : "Unable to verify the Paystack test payment.");
+      })
+    return () => { isMounted = false; };
+  }, [groupId, searchParams, setSearchParams, verificationAttempt]);
 
   const key = `${groupId ?? "missing"}:${refreshKey}`;
   const loading = Boolean(groupId && groupResult?.key !== key);
@@ -103,7 +147,7 @@ export function GroupDetailsPage() {
     }
   };
 
-  const beginMockCheckout = () => {
+  const beginPaystackCheckout = () => {
     const amount = Number(contributionAmount);
     const balance = group?.virtualAccount?.balance ?? 0;
     const remaining = (group?.targetAmount ?? 0) - balance;
@@ -120,22 +164,23 @@ export function GroupDetailsPage() {
     setContributionStep("checkout");
   };
 
-  const completeMockContribution = async () => {
+  const startPaystackTestCheckout = async () => {
     if (!groupId || !contributionKey || contributionBusy) return;
     setContributionBusy(true);
     setContributionError("");
     try {
-      await apiClient.post(`/api/v1/groups/${encodeURIComponent(groupId)}/contributions`, { amount: Number(contributionAmount) }, {
+      const response = await apiClient.post(`/api/v1/groups/${encodeURIComponent(groupId)}/contributions`, { amount: Number(contributionAmount) }, {
         headers: { "Idempotency-Key": contributionKey },
-      });
-      setContributionNotice(`Mock contribution of ${money(Number(contributionAmount), group?.currency ?? "ZAR")} added to the group balance.`);
-      setContributionOpen(false);
-      setContributionStep("amount");
-      setContributionAmount("");
-      setContributionKey("");
-      setRefreshKey((value) => value + 1);
+      }) as { data: { authorizationUrl: string; mode: string; status: string } };
+      if (response.data.mode !== "PAYSTACK_TEST" || response.data.status !== "PENDING" || !response.data.authorizationUrl.startsWith("https://checkout.paystack.com/")) {
+        throw new Error("The server did not return a valid Paystack test checkout.");
+      }
+      setContributionStep("redirecting");
+      redirectToPaystackCheckout(response.data.authorizationUrl);
     } catch (requestError) {
-      setContributionError(requestError instanceof Error ? requestError.message : "Unable to complete mock contribution.");
+      setContributionKey("");
+      setContributionStep("amount");
+      setContributionError(requestError instanceof Error ? requestError.message : "Unable to start Paystack TEST checkout.");
     } finally {
       setContributionBusy(false);
     }
@@ -162,7 +207,7 @@ export function GroupDetailsPage() {
 
           {group.virtualAccount ? <div className="group-account-summary" aria-label="Virtual group account">
             <span>Virtual account <strong>{group.virtualAccount.status.toLowerCase()}</strong></span>
-            <span>Mock balance <strong>{money(group.virtualAccount.balance, group.virtualAccount.currency)}</strong></span>
+            <span>Virtual group balance <strong>{money(group.virtualAccount.balance, group.virtualAccount.currency)}</strong></span>
             <span>Target <strong>{money(group.targetAmount, group.currency)}</strong></span>
           </div> : null}
           {group.permissions.isMember && group.virtualAccount ? <div className="group-contribution-panel">
@@ -170,7 +215,9 @@ export function GroupDetailsPage() {
             <progress aria-label="Group target progress" max={group.targetAmount} value={Math.min(group.targetAmount, group.virtualAccount.balance)} />
             {contributionNotice ? <p className="group-membership-status" role="status">{contributionNotice}</p> : null}
             {group.virtualAccount.balance < group.targetAmount ? <button className="group-membership-action" type="button" onClick={() => { setContributionOpen(true); setContributionStep("amount"); setContributionError(""); setContributionNotice(""); }}>Contribute to group</button> : <p className="group-membership-status">The group target has been reached.</p>}
-            <p className="group-mock-disclaimer">Mock payment only. No real money is collected.</p>
+            <p className="group-mock-disclaimer">Paystack TEST mode only. A real Paystack test checkout opens, but test transactions never debit a real account. Live keys are rejected by the server.</p>
+            {contributionError && !contributionOpen ? <p className="group-inline-error" role="alert">{contributionError}</p> : null}
+            {searchParams.get("paystack") === "test-return" && (contributionError || contributionNotice) && !contributionOpen ? <button className="group-secondary-link" type="button" onClick={() => setVerificationAttempt((value) => value + 1)}>Check Paystack TEST payment again</button> : null}
           </div> : null}
           {group.permissions.isMember && group.status === "ACTIVE" ? <GroupInvitePanel groupId={group.id} /> : null}
 
@@ -216,21 +263,21 @@ export function GroupDetailsPage() {
       </section>
       {contributionOpen ? <div className="group-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !contributionBusy) setContributionOpen(false); }}>
         <section className="group-mock-payment-modal" role="dialog" aria-modal="true" aria-labelledby="mock-payment-title">
-          <button type="button" className="group-modal-close" aria-label="Close mock payment" disabled={contributionBusy} onClick={() => setContributionOpen(false)}>×</button>
-          <p className="group-form-eyebrow">MOCK PAYSTACK CHECKOUT</p>
+          <button type="button" className="group-modal-close" aria-label="Close payment" disabled={contributionBusy} onClick={() => setContributionOpen(false)}>×</button>
+          <p className="group-form-eyebrow">PAYSTACK TEST CHECKOUT</p>
           <h2 id="mock-payment-title">Contribute to {group?.name}</h2>
-          <p className="group-mock-disclaimer">This is a simulated payment for testing. No card details are collected, no Paystack API is called, and no real money moves.</p>
+          <p className="group-mock-disclaimer">Sandbox practice with Paystack’s hosted TEST checkout. No real money is collected. Use Paystack test payment details only; this server rejects live Paystack keys.</p>
           {contributionStep === "amount" ? <>
             <label className="group-field" htmlFor="mock-contribution-amount">Contribution amount (ZAR)
               <div className="group-currency-input"><span aria-hidden="true">R</span><input id="mock-contribution-amount" type="number" min="0.01" max={Math.max(0, group!.targetAmount - (group!.virtualAccount?.balance ?? 0))} step="0.01" inputMode="decimal" value={contributionAmount} onChange={(event) => { setContributionAmount(event.target.value); setContributionKey(""); setContributionError(""); }} /></div>
             </label>
             <p className="group-membership-status">Remaining to target: {money(Math.max(0, group!.targetAmount - (group!.virtualAccount?.balance ?? 0)), group!.currency)}</p>
-            <button className="group-membership-action" type="button" onClick={beginMockCheckout}>Continue to mock checkout</button>
-          </> : <>
-            <div className="group-mock-receipt"><span>Simulated contribution</span><strong>{money(Number(contributionAmount), group!.currency)}</strong><span>Payment method: Mock Paystack</span></div>
-            <button className="group-membership-action" type="button" disabled={contributionBusy} onClick={() => void completeMockContribution()}>{contributionBusy ? "Processing mock payment…" : "Simulate successful payment"}</button>
+            <button className="group-membership-action" type="button" onClick={beginPaystackCheckout}>Continue to Paystack TEST checkout</button>
+          </> : contributionStep === "checkout" ? <>
+            <div className="group-mock-receipt"><span>Paystack TEST transaction</span><strong>{money(Number(contributionAmount), group!.currency)}</strong><span>This opens Paystack’s hosted test checkout. No real charge will be made.</span></div>
+            <button className="group-membership-action" type="button" disabled={contributionBusy} onClick={() => void startPaystackTestCheckout()}>{contributionBusy ? "Opening Paystack TEST checkout…" : "Open Paystack TEST checkout"}</button>
             <button className="group-secondary-link" type="button" disabled={contributionBusy} onClick={() => setContributionStep("amount")}>Back</button>
-          </>}
+          </> : <p className="group-membership-status" role="status">Connecting to Paystack TEST checkout…</p>}
           {contributionError ? <p className="group-inline-error" role="alert">{contributionError}</p> : null}
         </section>
       </div> : null}
