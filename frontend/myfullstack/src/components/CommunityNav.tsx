@@ -13,7 +13,7 @@ export function CommunityNav({ user }: CommunityNavProps) {
   const isGroupsPage = pathname.startsWith("/groups");
 
   return (
-    <nav className="community-nav" aria-label="Primary navigation">
+    <nav className="community-nav" aria-label="Primary navigation" data-tour="community-nav">
       <button
         type="button"
         onClick={() => navigate("/")}

@@ -140,4 +140,29 @@ describe("persistent community navigation", () => {
 
     expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: "smooth" });
   });
+
+  it("offers the intro tour to a first-time guest and remembers Skip intro", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 200 })));
+    renderAppAt("/");
+    fireEvent.click(screen.getByRole("button", { name: /browse as a guest/i }));
+
+    expect(await screen.findByRole("dialog", { name: "Start with the feed" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Skip intro" }));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(window.localStorage.getItem("snpl_tour_completed_guest")).toBe("1");
+  });
+
+  it("shows the tour once for a newly signed-in user and skips it for a returning user", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 200 })));
+    signInLocallyAs("user");
+    const { unmount } = renderAppAt("/");
+    expect(await screen.findByRole("dialog", { name: "Start with the feed" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Skip intro" }));
+    expect(window.localStorage.getItem("snpl_tour_completed_user_507f1f77bcf86cd799439012")).toBe("1");
+    unmount();
+
+    renderAppAt("/");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
 });

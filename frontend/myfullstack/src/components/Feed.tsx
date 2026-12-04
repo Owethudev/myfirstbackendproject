@@ -35,6 +35,7 @@ export function Feed({
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.35, delay: 0.06 }}
       className="content-feed project-feed"
+      data-tour="feed"
     >
       <div className="feed-heading">
         <div className="min-w-0 flex-1">
@@ -46,7 +47,7 @@ export function Feed({
           </h2>
         </div>
 
-        <div className="view-switch">
+        <div className="view-switch" data-tour="post-layout">
           <button
             type="button"
             onClick={() => onViewModeChange("current")}
