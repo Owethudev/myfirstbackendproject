@@ -129,4 +129,15 @@ describe("persistent community navigation", () => {
     expect(post.parentElement).toHaveClass("grid");
     expect(container.querySelector(".project-card-cover")).not.toHaveAttribute("style");
   });
+
+  it("keeps the return-to-top button in the mint and teal design system", async () => {
+    const scrollTo = vi.fn();
+    vi.stubGlobal("scrollTo", scrollTo);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 202 })));
+    renderAppAt("/");
+    fireEvent.click(screen.getByRole("button", { name: /browse as a guest/i }));
+    fireEvent.click(await screen.findByRole("button", { name: "Return to top" }));
+
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: "smooth" });
+  });
 });

@@ -479,6 +479,16 @@ select:focus-visible {
 .content-card-footer { min-height: 42px; padding-top: 8px; }
 .delete-content-button { width: 40px; height: 40px; }
 .load-more-button { min-height: 44px; }
+.return-top {
+  border-color: var(--snpl-line);
+  color: #fff;
+  background: var(--snpl-teal);
+  box-shadow: 0 8px 24px rgba(21, 150, 160, 0.22);
+}
+.return-top:hover {
+  border-color: var(--snpl-teal-dark);
+  background: var(--snpl-teal-dark);
+}
 
 .group-discovery-card,
 .group-form-card,
