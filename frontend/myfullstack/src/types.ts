@@ -51,6 +51,7 @@ export type EventItem = {
   location: string;
   theme: string;
   time: string;
+  eventAt?: string;
   author?: string;
   createdAt?: string;
 };

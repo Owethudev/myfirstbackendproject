@@ -1,4 +1,5 @@
 import { EventPost } from "../models/eventpost.model.js";
+import { getLegacyEventTimeCutoff, LEGACY_EVENT_TIME_PATTERN } from "../utils/eventTime.js";
 
 const createEventPost = async (payload) => EventPost.create(payload);
 
@@ -15,6 +16,20 @@ const findEventPostById = async (id) => EventPost.findById(id);
 
 const deleteEventPostById = async (id) => EventPost.findByIdAndDelete(id);
 
-export { createEventPost, findEventPosts, findEventPostById, deleteEventPostById };
+const deleteExpiredEventPosts = async (now = new Date()) => EventPost.deleteMany({
+  $or: [
+    { eventAt: { $lte: now } },
+    {
+      eventAt: { $exists: false },
+      time: {
+        $type: "string",
+        $regex: LEGACY_EVENT_TIME_PATTERN,
+        $lte: getLegacyEventTimeCutoff(now),
+      },
+    },
+  ],
+});
 
-export default { createEventPost, findEventPosts, findEventPostById, deleteEventPostById };
+export { createEventPost, findEventPosts, findEventPostById, deleteEventPostById, deleteExpiredEventPosts };
+
+export default { createEventPost, findEventPosts, findEventPostById, deleteEventPostById, deleteExpiredEventPosts };

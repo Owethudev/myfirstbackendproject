@@ -3,6 +3,8 @@ import path from "path";
 import { fileURLToPath } from "url";
 import connectDB from "./config/database.js";
 import { initializeCache } from "./services/cache.service.js";
+import { cleanupExpiredEventPosts } from "./services/eventpost.service.js";
+import { createEventPostCleanupJob } from "./jobs/eventPostCleanup.js";
 import app from "./app.js";
 
 // Get the current file path so we can resolve the backend .env file reliably.
@@ -19,8 +21,10 @@ dotenv.config({
 });
 
 let server;
+const eventPostCleanupJob = createEventPostCleanupJob({ cleanup: cleanupExpiredEventPosts });
 
 const shutdown = (signal) => {
+    eventPostCleanupJob.stop();
     if (!server) {
         return;
     }
@@ -69,6 +73,7 @@ const startServer = async () => {
     try {
         await connectDB(); // This connects the server to the database.
         await initializeCache();
+        await eventPostCleanupJob.start();
 
         const preferredPort = Number(process.env.PORT || 8000);
         server = await listenWithPortFallback(preferredPort);
