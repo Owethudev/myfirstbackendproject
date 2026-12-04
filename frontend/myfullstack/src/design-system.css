@@ -518,14 +518,14 @@ select:focus-visible {
   background: var(--snpl-teal-dark);
 }
 .app-tour-layer { position: fixed; inset: 0; z-index: 100; pointer-events: none; }
-.app-tour-scrim { position: absolute; inset: 0; background: rgba(16, 36, 36, 0.58); pointer-events: auto; }
+.app-tour-scrim { position: fixed; z-index: 100; background: rgba(16, 36, 36, 0.58); pointer-events: auto; }
+.app-tour-scrim-full { inset: 0; }
 .app-tour-highlight {
   position: relative !important;
-  z-index: 101 !important;
   outline: 3px solid #ffffff !important;
   outline-offset: 4px !important;
   border-radius: 14px;
-  box-shadow: 0 0 0 9999px rgba(16, 36, 36, 0.58) !important;
+  box-shadow: 0 0 0 2px var(--snpl-teal) !important;
 }
 .app-tour-card {
   position: absolute;
