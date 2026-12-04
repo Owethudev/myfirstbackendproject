@@ -104,16 +104,11 @@ select:focus-visible {
 .auth-story::after,
 .auth-artwork::before { border-color: rgba(21, 150, 160, 0.12); }
 .eyebrow { color: var(--snpl-muted); }
-.community-count,
-.artwork-caption,
-.artwork-coordinate { color: #728783; }
 .auth-hero-title .eyebrow,
 .auth-hero-title h2 span,
-.community-pill svg,
-.auth-explore-link svg { color: var(--snpl-teal); }
+.community-pill svg { color: var(--snpl-teal); }
 .auth-hero-title h2 { color: var(--snpl-ink); font-weight: 650; }
 .auth-intro { color: #586d6a; }
-.auth-explore-link { color: var(--snpl-ink); }
 .auth-community { border-top-color: var(--snpl-line); }
 .community-pill {
   border-color: var(--snpl-line);
