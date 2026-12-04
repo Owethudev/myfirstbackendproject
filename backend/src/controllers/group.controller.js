@@ -77,4 +77,24 @@ export const createGroupController = (service = defaultGroupService) => ({
     try { return sendResult(res, await service.decideRequest(req.user, req.params.groupId, req.params.requestId, req.body)); }
     catch (error) { return handleControllerError(res, error, "Unable to update membership request."); }
   },
+  startDeletionRequest: async (req, res) => {
+    try { return sendResult(res, await service.startDeletionRequest(req.user, req.params.groupId)); }
+    catch (error) { return handleControllerError(res, error, "Unable to request group deletion."); }
+  },
+  decideDeletionRequest: async (req, res) => {
+    try { return sendResult(res, await service.decideDeletionRequest(req.user, req.params.requestId, req.body)); }
+    catch (error) { return handleControllerError(res, error, "Unable to respond to group deletion request."); }
+  },
+  getDeletionRequest: async (req, res) => {
+    try { return sendResult(res, await service.getDeletionRequest(req.user, req.params.groupId)); }
+    catch (error) { return handleControllerError(res, error, "Unable to load group deletion request."); }
+  },
+  resendDeletionRequest: async (req, res) => {
+    try { return sendResult(res, await service.resendDeletionRequest(req.user, req.params.groupId, req.params.requestId, req.body)); }
+    catch (error) { return handleControllerError(res, error, "Unable to resend group deletion request."); }
+  },
+  retryDeletionRefunds: async (req, res) => {
+    try { return sendResult(res, await service.retryDeletionRefunds(req.user, req.params.groupId, req.params.requestId)); }
+    catch (error) { return handleControllerError(res, error, "Unable to retry group refunds."); }
+  },
 });

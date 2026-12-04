@@ -242,5 +242,29 @@ const sendGroupInvitationEmail = ({ to, username, inviterName, groupName, accept
   });
 };
 
-export { sendGroupInvitationEmail, sendPasswordResetEmail, sendVerificationEmail };
+const sendGroupRefundReceiptEmail = ({ to, username, groupName, amount, currency = "ZAR", refundReference, simulated = false }) => {
+  const safeUsername = typeof username === "string" && username.trim() ? username.trim() : "there";
+  const safeGroup = typeof groupName === "string" && groupName.trim() ? groupName.trim() : "your SNPL group";
+  const safeAmount = new Intl.NumberFormat("en-ZA", { style: "currency", currency }).format(amount);
+  const receiptLine = simulated
+    ? `This is a simulated reimbursement for ${safeAmount}. No Paystack refund was issued because this contribution was not a Paystack transaction.`
+    : `A Paystack TEST refund of ${safeAmount} was processed for this group's closure.`;
+  return sendBrevoEmail({
+    to,
+    subject: `SNPL PORT reimbursement receipt: ${safeAmount}`,
+    text: `Hi ${safeUsername},\n\nThis is your reimbursement receipt for ${safeGroup}.\n\n${receiptLine}\nRefund reference: ${refundReference}\n\nThis receipt relates to a Paystack TEST transaction.`,
+    html: renderEmailHtml({
+      heading: "Group reimbursement receipt",
+      paragraphs: [
+        `Hi ${escapeHtml(safeUsername)},`,
+        `This is your reimbursement receipt for <strong>${escapeHtml(safeGroup)}</strong>.`,
+        escapeHtml(receiptLine),
+        `Refund reference: <strong>${escapeHtml(refundReference)}</strong>`,
+        "This receipt relates to a Paystack TEST transaction.",
+      ],
+    }),
+  });
+};
+
+export { sendGroupInvitationEmail, sendGroupRefundReceiptEmail, sendPasswordResetEmail, sendVerificationEmail };
 export default sendVerificationEmail;

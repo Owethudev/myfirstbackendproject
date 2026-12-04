@@ -73,6 +73,32 @@ test("group controller derives Paystack test verification identity from the sess
   assert.equal(res.statusCode, 200);
 });
 
+test("group controller passes authenticated owner/member identity for group deletion actions", async () => {
+  const calls = [];
+  const controller = createGroupController({
+    startDeletionRequest: async (...args) => { calls.push(["start", ...args]); return { statusCode: 202, payload: { success: true } }; },
+    decideDeletionRequest: async (...args) => { calls.push(["decide", ...args]); return { statusCode: 200, payload: { success: true } }; },
+    resendDeletionRequest: async (...args) => { calls.push(["resend", ...args]); return { statusCode: 200, payload: { success: true } }; },
+  });
+  const startResponse = makeResponse();
+  const decideResponse = makeResponse();
+  const resendResponse = makeResponse();
+  const requestId = "507f1f77bcf86cd799439013";
+  const groupId = "507f1f77bcf86cd799439014";
+  const payload = { decision: "ACCEPTED" };
+  await controller.startDeletionRequest({ user: principal, params: { groupId } }, startResponse);
+  await controller.decideDeletionRequest({ user: principal, params: { requestId }, body: payload }, decideResponse);
+  await controller.resendDeletionRequest({ user: principal, params: { groupId, requestId }, body: { memberId: "507f1f77bcf86cd799439015" } }, resendResponse);
+  assert.deepEqual(calls, [
+    ["start", principal, groupId],
+    ["decide", principal, requestId, payload],
+    ["resend", principal, groupId, requestId, { memberId: "507f1f77bcf86cd799439015" }],
+  ]);
+  assert.equal(startResponse.statusCode, 202);
+  assert.equal(decideResponse.statusCode, 200);
+  assert.equal(resendResponse.statusCode, 200);
+});
+
 test("group read failures log diagnostics while returning generic client errors", async (t) => {
   const logs = [];
   const originalError = console.error;

@@ -5,11 +5,12 @@ import type { UserProfile } from "../types.ts";
 
 type NotificationItem = {
   id: string;
-  type: "GROUP_INVITATION" | "GROUP_MEMBERSHIP_REQUEST";
+  type: "GROUP_INVITATION" | "GROUP_MEMBERSHIP_REQUEST" | "GROUP_DELETION_CONSENT" | "GROUP_DELETION_UPDATE" | "GROUP_REIMBURSEMENT_COMPLETE";
   title: string;
   message: string;
   group: { id: string; name: string } | null;
   invitationId: string | null;
+  deletionRequestId: string | null;
   read: boolean;
   createdAt: string;
 };
@@ -83,6 +84,22 @@ export function NotificationsPage({ user }: { user: UserProfile }) {
     }
   };
 
+  const respondToDeletion = async (notification: NotificationItem, decision: "ACCEPTED" | "DECLINED") => {
+    if (!notification.deletionRequestId || busyId) return;
+    setBusyId(notification.id);
+    setActionMessage("");
+    setError("");
+    try {
+      const result = await apiClient.patch(`/api/v1/groups/deletion-requests/${encodeURIComponent(notification.deletionRequestId)}/decision`, { decision }) as { message?: string };
+      setActionMessage(result.message || "Your group deletion response has been recorded.");
+      await refresh();
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Unable to respond to the deletion request.");
+    } finally {
+      setBusyId("");
+    }
+  };
+
   return <main className="notifications-page">
     <div className="notifications-page-inner">
       <header className="notifications-page-heading">
@@ -103,6 +120,10 @@ export function NotificationsPage({ user }: { user: UserProfile }) {
               {notification.type === "GROUP_INVITATION" && notification.invitationId ? <>
                 <button type="button" disabled={Boolean(busyId)} onClick={() => void respond(notification, "ACCEPTED")}>{busyId === notification.id ? "Saving…" : "Accept"}</button>
                 <button type="button" disabled={Boolean(busyId)} onClick={() => void respond(notification, "REJECTED")}>Reject</button>
+              </> : null}
+              {notification.type === "GROUP_DELETION_CONSENT" && notification.deletionRequestId ? <>
+                <button type="button" disabled={Boolean(busyId)} onClick={() => void respondToDeletion(notification, "ACCEPTED")}>{busyId === notification.id ? "Saving…" : "Accept and reimburse me"}</button>
+                <button type="button" disabled={Boolean(busyId)} onClick={() => void respondToDeletion(notification, "DECLINED")}>Decline deletion</button>
               </> : null}
               {!notification.read ? <button type="button" aria-label="Mark notification read" onClick={() => void markRead(notification)}><Check size={14} /> Read</button> : null}
             </div>

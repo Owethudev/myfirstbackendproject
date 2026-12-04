@@ -400,3 +400,76 @@ test("invitation acceptance returns a capacity conflict without changing members
   assert.equal(result.statusCode, 409);
   assert.match(result.payload.message, /member limit/i);
 });
+
+test("owner may delete an empty group immediately, while non-owners cannot start deletion", async () => {
+  const calls = [];
+  const repository = {
+    getPublicGroup: async ({ userId }) => ({ permissions: { isOwner: userId === ownerId }, virtualAccount: { balance: 0 } }),
+    startGroupDeletionRequest: async (input) => { calls.push(input); return { kind: "deleted" }; },
+  };
+  const service = createGroupService({ repository, paystackGateway: { isConfigured: () => false } });
+  const groupId = new mongoose.Types.ObjectId().toString();
+  const denied = await service.startDeletionRequest({ ...validPrincipal, id: new mongoose.Types.ObjectId().toString() }, groupId);
+  assert.equal(denied.statusCode, 403);
+  const result = await service.startDeletionRequest(validPrincipal, groupId);
+  assert.equal(result.statusCode, 200);
+  assert.equal(result.payload.data.status, "COMPLETED");
+  assert.deepEqual(calls, [{ groupId, ownerId }]);
+});
+
+test("positive-balance group deletion requires Paystack TEST configuration before requesting member votes", async () => {
+  let starts = 0;
+  const service = createGroupService({
+    repository: {
+      getPublicGroup: async () => ({ permissions: { isOwner: true }, virtualAccount: { balance: 12.5 } }),
+      startGroupDeletionRequest: async () => { starts += 1; return { kind: "created", request: {} }; },
+    },
+    paystackGateway: { isConfigured: () => false },
+  });
+  const result = await service.startDeletionRequest(validPrincipal, new mongoose.Types.ObjectId().toString());
+  assert.equal(result.statusCode, 503);
+  assert.equal(starts, 0);
+});
+
+test("refund worker creates an idempotent Paystack TEST refund, waits for processing, emails receipts, then finalizes deletion", async () => {
+  const calls = [];
+  const requestId = new mongoose.Types.ObjectId();
+  const work = [{
+    _id: requestId,
+    contributionRefunds: [{
+      contribution: new mongoose.Types.ObjectId(), user: new mongoose.Types.ObjectId(), amountCents: 1250,
+      mode: "PAYSTACK_TEST", paymentReference: "snpl-payment-reference-1", refundReference: "snpl-rf-contribution-1-1", status: "NOT_STARTED",
+    }],
+  }];
+  const repository = {
+    listGroupDeletionRefundWork: async () => work,
+    updateGroupDeletionRefundStatus: async (input) => { calls.push(["refund", input]); },
+    listGroupDeletionReceipts: async () => statusCalls > 0 ? [{ userId: "member-1", email: "member@example.test", username: "member", groupName: "AI Tools", amountCents: 1250, simulated: false, refundReference: "snpl-rf-contribution-1-1" }] : [],
+    markGroupDeletionReceiptSent: async (input) => { calls.push(["receipt-sent", input]); },
+    completeGroupDeletion: async (input) => { calls.push(["complete", input]); return { kind: "completed" }; },
+  };
+  let statusCalls = 0;
+  const gateway = {
+    createRefund: async (input) => { calls.push(["create-refund", input]); return { status: "pending" }; },
+    getRefundByReference: async () => { statusCalls += 1; return { status: "processed" }; },
+  };
+  const sentReceipts = [];
+  const service = createGroupService({ repository, paystackGateway: gateway, sendRefundReceiptEmail: async (input) => { sentReceipts.push(input); } });
+
+  await service.processGroupDeletionRefunds();
+  assert.deepEqual(calls.find(([kind]) => kind === "create-refund")[1], {
+    transactionReference: "snpl-payment-reference-1", amountCents: 1250, currency: "ZAR", reference: "snpl-rf-contribution-1-1",
+  });
+  assert.deepEqual(calls.find(([kind]) => kind === "refund")[1], { requestId, contributionId: work[0].contributionRefunds[0].contribution, status: "PENDING" });
+  assert.equal(sentReceipts.length, 0);
+  assert.equal(statusCalls, 0);
+
+  work[0].contributionRefunds[0].status = "PENDING";
+  await service.processGroupDeletionRefunds();
+  assert.equal(statusCalls, 1);
+  assert.equal(sentReceipts.length, 1);
+  assert.equal(sentReceipts[0].to, "member@example.test");
+  assert.equal(sentReceipts[0].amount, 12.5);
+  assert.ok(calls.some(([kind, input]) => kind === "refund" && input.status === "PROCESSED"));
+  assert.ok(calls.some(([kind]) => kind === "complete"));
+});

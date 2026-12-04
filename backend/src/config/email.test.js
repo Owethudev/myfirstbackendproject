@@ -8,6 +8,7 @@ import {
   getEmailDeliveryLogContext,
   sendBrevoEmail,
   sendGroupInvitationEmail,
+  sendGroupRefundReceiptEmail,
   sendPasswordResetEmail,
   sendVerificationEmail,
 } from "./email.js";
@@ -224,4 +225,15 @@ test("group invitation email provides accept and reject links with escaped brand
   assert.match(payload.htmlContent, /&lt;member&gt;/);
   assert.match(payload.htmlContent, /Weekend &lt;walkers&gt;/);
   assert.doesNotMatch(payload.htmlContent, /<member>|<walkers>/);
+});
+
+test("group reimbursement receipt email states the Paystack TEST refund amount and reference", async (t) => {
+  configureBrevoEnv(t);
+  const { getRequestDetails } = mockBrevoResponse(t);
+  await sendGroupRefundReceiptEmail({ to: "member@example.test", username: "member", groupName: "AI Tools", amount: 125.5, currency: "ZAR", refundReference: "snpl-rf-test-001" });
+  const payload = getRequestDetails().payload;
+  assert.equal(payload.to[0].email, "member@example.test");
+  assert.match(payload.subject, /R\s?125[,.]50/);
+  assert.match(payload.textContent, /Paystack TEST refund of R\s?125[,.]50 was processed/);
+  assert.match(payload.textContent, /snpl-rf-test-001/);
 });

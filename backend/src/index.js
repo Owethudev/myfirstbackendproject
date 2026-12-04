@@ -5,6 +5,8 @@ import connectDB from "./config/database.js";
 import { initializeCache } from "./services/cache.service.js";
 import { cleanupExpiredEventPosts } from "./services/eventpost.service.js";
 import { createEventPostCleanupJob } from "./jobs/eventPostCleanup.js";
+import { createGroupDeletionRefundJob } from "./jobs/groupDeletionRefundJob.js";
+import { processGroupDeletionRefunds } from "./services/group.service.js";
 import app from "./app.js";
 
 // Get the current file path so we can resolve the backend .env file reliably.
@@ -22,9 +24,11 @@ dotenv.config({
 
 let server;
 const eventPostCleanupJob = createEventPostCleanupJob({ cleanup: cleanupExpiredEventPosts });
+const groupDeletionRefundJob = createGroupDeletionRefundJob({ processRefunds: processGroupDeletionRefunds });
 
 const shutdown = (signal) => {
     eventPostCleanupJob.stop();
+    groupDeletionRefundJob.stop();
     if (!server) {
         return;
     }
@@ -74,6 +78,7 @@ const startServer = async () => {
         await connectDB(); // This connects the server to the database.
         await initializeCache();
         await eventPostCleanupJob.start();
+        await groupDeletionRefundJob.start();
 
         const preferredPort = Number(process.env.PORT || 8000);
         server = await listenWithPortFallback(preferredPort);

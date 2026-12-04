@@ -56,3 +56,26 @@ test("Paystack gateway bounds requests and rejects invalid transaction reference
   await assert.rejects(gateway.verifyTransaction("snpl-test-reference"), { code: "PAYSTACK_TIMEOUT" });
   assert.equal(calls, 1);
 });
+
+test("Paystack refund API uses only test credentials, exact cents, and an idempotent refund reference", async () => {
+  const requests = [];
+  const gateway = createPaystackTestGateway({
+    env: validEnv,
+    fetchImpl: async (url, options) => {
+      requests.push({ url, options });
+      if (options.method === "POST") return { ok: true, json: async () => ({ status: true, data: { id: 52, status: "pending", reference: "snpl-rf-contrib-1" } }) };
+      return { ok: true, json: async () => ({ status: true, data: [{ id: 52, status: "processed", reference: "snpl-rf-contrib-1" }] }) };
+    },
+  });
+  const created = await gateway.createRefund({ transactionReference: "snpl-payment-reference-1", amountCents: 1250, currency: "ZAR", reference: "snpl-rf-contrib-1" });
+  assert.equal(created.status, "pending");
+  assert.equal(requests[0].url, "https://api.paystack.co/refund");
+  assert.equal(requests[0].options.headers.Authorization, "Bearer sk_test_example123");
+  assert.deepEqual(JSON.parse(requests[0].options.body), {
+    transaction: "snpl-payment-reference-1", amount: 1250, currency: "ZAR", reference: "snpl-rf-contrib-1",
+    customer_note: "SNPL group deletion reimbursement", merchant_note: "SNPL group deletion reimbursement",
+  });
+  const fetched = await gateway.getRefundByReference("snpl-rf-contrib-1");
+  assert.equal(requests[1].url, "https://api.paystack.co/refund?reference=snpl-rf-contrib-1");
+  assert.equal(fetched.status, "processed");
+});

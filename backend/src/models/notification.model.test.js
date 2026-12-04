@@ -16,11 +16,12 @@ test("notifications store a recipient, group context, and read timestamp without
   await notification.validate();
   assert.equal(notification.readAt, null);
   for (const field of ["email", "phone", "token", "payload"]) assert.equal(Notification.schema.path(field), undefined);
-  assert.deepEqual(NOTIFICATION_TYPES, ["GROUP_INVITATION", "GROUP_MEMBERSHIP_REQUEST"]);
+  assert.deepEqual(NOTIFICATION_TYPES, ["GROUP_INVITATION", "GROUP_MEMBERSHIP_REQUEST", "GROUP_DELETION_CONSENT", "GROUP_DELETION_UPDATE", "GROUP_REIMBURSEMENT_COMPLETE"]);
 });
 
 test("notifications index recipients and prevent duplicate invite notices", () => {
   const indexes = Notification.schema.indexes();
   assert.ok(indexes.some(([keys]) => keys.recipient === 1 && keys.createdAt === -1));
   assert.ok(indexes.some(([keys, options]) => keys.recipient === 1 && keys.invitation === 1 && options.unique));
+  assert.ok(indexes.some(([keys, options]) => keys.recipient === 1 && keys.groupDeletionRequest === 1 && options.unique));
 });

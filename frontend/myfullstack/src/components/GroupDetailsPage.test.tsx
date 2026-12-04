@@ -75,6 +75,49 @@ describe("GroupDetailsPage membership actions", () => {
     expect(screen.queryByRole("button", { name: "Decline" })).not.toBeInTheDocument();
   });
 
+  it("lets the owner request deletion and resend consent to the member who declined", async () => {
+    window.localStorage.setItem("snpl_user", JSON.stringify({ id: "owner-1", username: "owethu" }));
+    let closing = false;
+    let resent = false;
+    const request = () => ({
+      id: "deletion-1", status: "CONSENT_DECLINED", totalAmount: 125,
+      currency: "ZAR", members: [
+        { userId: "owner-1", username: "owethu", contributionAmount: 0, status: "ACCEPTED" },
+        { userId: "member-1", username: "member", contributionAmount: 125, status: resent ? "PENDING" : "DECLINED", canResend: !resent },
+      ],
+    });
+    vi.mocked(apiClient.get).mockImplementation(async (path) => {
+      if (path.endsWith("membership-requests")) return asGet({ data: [] });
+      if (path.endsWith("deletion-requests")) return asGet({ data: request() });
+      return asGet({ data: {
+        ...baseGroup,
+        status: closing ? "CLOSING" : "ACTIVE",
+        permissions: { isOwner: true, isMember: true, canViewMembers: true },
+        virtualAccount: { balance: 125, currency: "ZAR", status: "ACTIVE" },
+        members: [member("owethu"), member("member")],
+      } });
+    });
+    vi.mocked(apiClient.post).mockImplementation(async (path) => {
+      if (path.endsWith("/deletion-requests")) {
+        closing = true;
+        return asPost({ data: request(), message: "Deletion request sent to group members." });
+      }
+      resent = true;
+      return asPost({ message: "Deletion request sent again to the member." });
+    });
+    renderDetails();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Request group deletion" }));
+    expect(await screen.findByRole("heading", { name: "Deletion and reimbursements" })).toBeInTheDocument();
+    expect(screen.getByText(/deletion is paused/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Send again" }));
+    await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith(
+      "/api/v1/groups/group-1/deletion-requests/deletion-1/resend",
+      { memberId: "member-1" },
+    ));
+    expect(await screen.findByText(/sent again to the member/i)).toBeInTheDocument();
+  });
+
   it("shows only backend-authorized member information and account summary", async () => {
     window.localStorage.setItem("snpl_user", JSON.stringify({ id: "member-1", username: "member" }));
     vi.mocked(apiClient.get).mockResolvedValue(asGet({ data: {

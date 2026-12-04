@@ -133,6 +133,29 @@ test("group invitation routes search members, send invitations, and accept email
   }
 });
 
+test("group deletion routes pass the verified owner/member and explicit member decision", async () => {
+  const principal = { id: "507f1f77bcf86cd799439012", role: "user" };
+  const calls = [];
+  const server = await startServer({
+    startDeletionRequest: async (...args) => { calls.push(["start", ...args]); return { statusCode: 202, payload: { success: true } }; },
+    getDeletionRequest: async (...args) => { calls.push(["get", ...args]); return { statusCode: 200, payload: { success: true } }; },
+    decideDeletionRequest: async (...args) => { calls.push(["decide", ...args]); return { statusCode: 200, payload: { success: true } }; },
+    resendDeletionRequest: async (...args) => { calls.push(["resend", ...args]); return { statusCode: 200, payload: { success: true } }; },
+  }, principal);
+  try {
+    assert.equal((await server.request("/api/v1/groups/group-1/deletion-requests", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })).status, 202);
+    assert.equal((await server.request("/api/v1/groups/group-1/deletion-requests")).status, 200);
+    assert.equal((await server.request("/api/v1/groups/deletion-requests/request-1/decision", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ decision: "ACCEPTED" }) })).status, 200);
+    assert.equal((await server.request("/api/v1/groups/group-1/deletion-requests/request-1/resend", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ memberId: "member-1" }) })).status, 200);
+    assert.deepEqual(calls, [
+      ["start", principal, "group-1"],
+      ["get", principal, "group-1"],
+      ["decide", principal, "request-1", { decision: "ACCEPTED" }],
+      ["resend", principal, "group-1", "request-1", { memberId: "member-1" }],
+    ]);
+  } finally { await server.close(); }
+});
+
 test("group route rejects missing and unsupported roles before service access", async () => {
   let calls = 0;
   const service = { create: async () => { calls += 1; return { statusCode: 201, payload: {} }; } };

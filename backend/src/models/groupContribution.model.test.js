@@ -22,6 +22,7 @@ test("contribution schema prevents duplicate retries, stores safe test reference
   }
   assert.equal(GroupContribution.schema.path("paymentReference").options.select, false);
   assert.ok(indexes.some(([keys, options]) => keys.paymentReference === 1 && options.unique));
-  assert.deepEqual(GROUP_CONTRIBUTION_STATUSES, ["PENDING", "COMPLETED", "FAILED"]);
+  assert.deepEqual(GROUP_CONTRIBUTION_STATUSES, ["PENDING", "COMPLETED", "FAILED", "REFUND_PENDING", "REFUNDED", "REFUND_FAILED"]);
+  assert.equal(GroupContribution.schema.path("refundReference").options.select, false);
   assert.deepEqual(GROUP_CONTRIBUTION_MODES, ["MOCK", "PAYSTACK_TEST"]);
 });

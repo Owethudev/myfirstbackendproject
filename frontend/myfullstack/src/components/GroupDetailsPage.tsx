@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Users } from "lucide-react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { apiClient } from "../services/apiClient.ts";
 import { redirectToPaystackCheckout } from "../services/paystackCheckout.ts";
 import { getStoredUser } from "../services/sessionManager.ts";
@@ -24,6 +24,10 @@ type GroupDetails = {
   members?: Array<{ username: string | null; joinedAt: string }>;
 };
 type JoinRequest = { id: string; status: "PENDING"; createdAt: string; user: { username: string } | null };
+type DeletionRequest = {
+  id: string; status: string; totalAmount: number; currency: string;
+  members: Array<{ userId: string; username: string; contributionAmount: number; status: string; canResend?: boolean }>;
+};
 
 const makeIdempotencyKey = () => typeof globalThis.crypto?.randomUUID === "function"
   ? globalThis.crypto.randomUUID()
@@ -33,11 +37,13 @@ const money = (amount: number, currency: string) => new Intl.NumberFormat("en-ZA
 
 export function GroupDetailsPage() {
   const { groupId } = useParams();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const viewer = getStoredUser();
   const [refreshKey, setRefreshKey] = useState(0);
   const [groupResult, setGroupResult] = useState<{ key: string; group?: GroupDetails; error?: string } | null>(null);
   const [requestsResult, setRequestsResult] = useState<{ key: string; requests?: JoinRequest[]; error?: string } | null>(null);
+  const [deletionResult, setDeletionResult] = useState<{ key: string; request?: DeletionRequest; error?: string } | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const actionLock = useRef(false);
   const [actionError, setActionError] = useState("");
@@ -99,6 +105,9 @@ export function GroupDetailsPage() {
   const requests = requestsResult?.key === key ? requestsResult.requests ?? [] : [];
   const requestsLoading = Boolean(group?.permissions.isOwner && requestsResult?.key !== key);
   const requestsError = requestsResult?.key === key ? requestsResult.error ?? "" : "";
+  const deletionRequest = deletionResult?.key === key ? deletionResult.request ?? null : null;
+  const deletionError = deletionResult?.key === key ? deletionResult.error ?? "" : "";
+  const deletionLoading = Boolean(group?.permissions.isOwner && group.status === "CLOSING" && deletionResult?.key !== key);
 
   useEffect(() => {
     let isMounted = true;
@@ -114,6 +123,14 @@ export function GroupDetailsPage() {
             if (isMounted) setRequestsResult({ key: requestKey, requests: (requestResponse as { data: JoinRequest[] }).data });
           } catch (requestError) {
             if (isMounted) setRequestsResult({ key: requestKey, error: requestError instanceof Error ? requestError.message : "Unable to load join requests." });
+          }
+          if (details.status === "CLOSING") {
+            try {
+              const deletionResponse = await apiClient.get(`/api/v1/groups/${encodeURIComponent(groupId)}/deletion-requests`);
+              if (isMounted) setDeletionResult({ key: requestKey, request: (deletionResponse as { data: DeletionRequest }).data });
+            } catch (requestError) {
+              if (isMounted) setDeletionResult({ key: requestKey, error: requestError instanceof Error ? requestError.message : "Unable to load deletion status." });
+            }
           }
         }
       })
@@ -141,6 +158,33 @@ export function GroupDetailsPage() {
       setRefreshKey((value) => value + 1);
     } catch (requestError) {
       setActionError(requestError instanceof Error ? requestError.message : "Unable to update group membership.");
+    } finally {
+      actionLock.current = false;
+      setActionBusy(false);
+    }
+  };
+
+  const performDeletionAction = async (action: "start" | { requestId: string; memberId?: string; retry?: boolean }) => {
+    if (!groupId || actionLock.current) return;
+    actionLock.current = true;
+    setActionBusy(true);
+    setActionError("");
+    setActionMessage("");
+    try {
+      if (action === "start") {
+        const response = await apiClient.post(`/api/v1/groups/${encodeURIComponent(groupId)}/deletion-requests`, {}) as { data?: { status?: string }; message?: string };
+        if (response.data?.status === "COMPLETED") { navigate("/groups", { replace: true }); return; }
+        setActionMessage(response.message || "Deletion request sent to group members.");
+      } else if (action.retry) {
+        const response = await apiClient.post(`/api/v1/groups/${encodeURIComponent(groupId)}/deletion-requests/${encodeURIComponent(action.requestId)}/retry-refunds`, {}) as { message?: string };
+        setActionMessage(response.message || "Refunds are being retried.");
+      } else {
+        const response = await apiClient.post(`/api/v1/groups/${encodeURIComponent(groupId)}/deletion-requests/${encodeURIComponent(action.requestId)}/resend`, { memberId: action.memberId }) as { message?: string };
+        setActionMessage(response.message || "Deletion request sent again.");
+      }
+      setRefreshKey((value) => value + 1);
+    } catch (requestError) {
+      setActionError(requestError instanceof Error ? requestError.message : "Unable to update group deletion.");
     } finally {
       actionLock.current = false;
       setActionBusy(false);
@@ -214,12 +258,34 @@ export function GroupDetailsPage() {
             <div className="group-contribution-progress-label"><span>Target progress</span><strong>{Math.min(100, Math.round((group.virtualAccount.balance / group.targetAmount) * 100))}%</strong></div>
             <progress aria-label="Group target progress" max={group.targetAmount} value={Math.min(group.targetAmount, group.virtualAccount.balance)} />
             {contributionNotice ? <p className="group-membership-status" role="status">{contributionNotice}</p> : null}
-            {group.virtualAccount.balance < group.targetAmount ? <button className="group-membership-action" type="button" onClick={() => { setContributionOpen(true); setContributionStep("amount"); setContributionError(""); setContributionNotice(""); }}>Contribute to group</button> : <p className="group-membership-status">The group target has been reached.</p>}
+            {group.status === "CLOSING" ? <p className="group-membership-status">Group deletion is in progress. Contributions are paused.</p> : group.virtualAccount.balance < group.targetAmount ? <button className="group-membership-action" type="button" onClick={() => { setContributionOpen(true); setContributionStep("amount"); setContributionError(""); setContributionNotice(""); }}>Contribute to group</button> : <p className="group-membership-status">The group target has been reached.</p>}
             <p className="group-mock-disclaimer">Paystack TEST mode only. A real Paystack test checkout opens, but test transactions never debit a real account. Live keys are rejected by the server.</p>
             {contributionError && !contributionOpen ? <p className="group-inline-error" role="alert">{contributionError}</p> : null}
             {searchParams.get("paystack") === "test-return" && (contributionError || contributionNotice) && !contributionOpen ? <button className="group-secondary-link" type="button" onClick={() => setVerificationAttempt((value) => value + 1)}>Check Paystack TEST payment again</button> : null}
           </div> : null}
           {group.permissions.isMember && group.status === "ACTIVE" ? <GroupInvitePanel groupId={group.id} /> : null}
+
+          {group.permissions.isOwner && group.status === "ACTIVE" ? <section className="group-deletion-panel" aria-labelledby="group-delete-title">
+            <h2 id="group-delete-title">Delete group</h2>
+            <p>If no contributions have been made, the group is deleted immediately. Otherwise, every other approved member must accept, and Paystack TEST refunds must finish before the group is removed. Refund receipts are emailed.</p>
+            <button className="group-membership-action group-delete-action" type="button" disabled={actionBusy} onClick={() => void performDeletionAction("start")}>{actionBusy ? "Starting deletion…" : "Request group deletion"}</button>
+          </section> : null}
+
+          {group.permissions.isOwner && group.status === "CLOSING" ? <section className="group-deletion-panel" aria-labelledby="group-deletion-status-title">
+            <h2 id="group-deletion-status-title">Deletion and reimbursements</h2>
+            {deletionLoading ? <p className="group-membership-status" role="status">Loading deletion status…</p> : null}
+            {deletionError ? <p className="group-inline-error" role="alert">{deletionError}</p> : null}
+            {deletionRequest ? <>
+              <p className="group-membership-status" role="status">{deletionRequest.status === "CONSENT_DECLINED" ? "Deletion is paused because a member declined." : deletionRequest.status === "CONSENT_PENDING" ? "Waiting for member responses." : deletionRequest.status === "REFUND_FAILED" ? "A Paystack TEST refund failed. The group remains while you retry." : "Members accepted. Waiting for all Paystack TEST refunds and emailed receipts."}</p>
+              <ul className="group-request-list">
+                {deletionRequest.members.map((member) => <li key={member.userId}>
+                  <span>@{member.username} · {money(member.contributionAmount, deletionRequest.currency)} · {member.status.toLowerCase()}</span>
+                  {member.canResend ? <button type="button" disabled={actionBusy} onClick={() => void performDeletionAction({ requestId: deletionRequest.id, memberId: member.userId })}>Send again</button> : null}
+                </li>)}
+              </ul>
+              {deletionRequest.status === "REFUND_FAILED" ? <button className="group-membership-action" type="button" disabled={actionBusy} onClick={() => void performDeletionAction({ requestId: deletionRequest.id, retry: true })}>Retry failed refunds</button> : null}
+            </> : null}
+          </section> : null}
 
           <div className="group-membership-panel">
             <h2>Membership</h2>
