@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, useLocation } from "react-router-dom";
+import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiClient } from "../services/apiClient.ts";
 import { NotificationCenter } from "./NotificationCenter.tsx";
@@ -11,7 +11,8 @@ const user = { id: "member-1", username: "member", email: "member@example.test" 
 
 function CurrentPath() {
   const { pathname } = useLocation();
-  return <output data-testid="current-path">{pathname}</output>;
+  const navigate = useNavigate();
+  return <><output data-testid="current-path">{pathname}</output><button type="button" onClick={() => navigate("/groups")}>Back to groups</button></>;
 }
 
 describe("NotificationCenter navigation button", () => {
@@ -31,7 +32,10 @@ describe("NotificationCenter navigation button", () => {
     fireEvent.click(button);
 
     await waitFor(() => expect(screen.getByTestId("current-path")).toHaveTextContent("/notifications"));
+    expect(screen.getByRole("button", { name: "Notifications" })).toBeInTheDocument();
     fireEvent(window, new Event("snpl:notifications-updated"));
+    expect(screen.getByRole("button", { name: "Notifications" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Back to groups" }));
     expect(await screen.findByRole("button", { name: "Notifications, 2 unread" })).toBeInTheDocument();
   });
 });

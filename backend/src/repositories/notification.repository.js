@@ -21,4 +21,9 @@ export const markRead = async ({ notificationId, recipientId }) =>
     { new: true },
   ).lean();
 
-export default { listForRecipient, markRead };
+export const markAllRead = async ({ recipientId }) => Notification.updateMany(
+  { recipient: recipientId, readAt: null },
+  { $set: { readAt: new Date() } },
+);
+
+export default { listForRecipient, markRead, markAllRead };
