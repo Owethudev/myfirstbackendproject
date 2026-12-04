@@ -38,7 +38,7 @@ export function GroupInvitationPage() {
       <p className="group-form-eyebrow">SNPL PORT GROUP INVITATION</p>
       <h1 id="group-invitation-title">{decision === "REJECTED" ? "Decline this invitation?" : "You’re invited to a group"}</h1>
       {validLink ? <>
-        <p>{decision === "ACCEPTED" ? "Confirming will send a membership request to the group owner. You become a member only after the owner approves it." : "Confirming will decline this group invitation."}</p>
+        <p>{decision === "ACCEPTED" ? "Confirming adds you to the group immediately. You only need to accept once." : "Confirming will decline this group invitation."}</p>
         {message ? <p className="group-membership-status" role="status">{message}</p> : null}
         {error ? <p className="group-inline-error" role="alert">{error}</p> : null}
         {!message ? <button className="group-membership-action" type="button" disabled={busy} onClick={() => void respond()}>{busy ? "Saving response…" : decision === "ACCEPTED" ? "Confirm acceptance" : "Confirm rejection"}</button> : null}

@@ -19,7 +19,7 @@ test("notification list requires an authenticated user and returns safe group in
           title: "Group invitation",
           message: "You were invited.",
           group: { _id: new mongoose.Types.ObjectId(), name: "Walk club", owner: "private" },
-          invitation: invitationId,
+          invitation: { _id: invitationId, status: "PENDING" },
           readAt: null,
           createdAt: new Date("2026-12-03T10:00:00Z"),
           email: "private@example.test",
@@ -36,6 +36,23 @@ test("notification list requires an authenticated user and returns safe group in
   assert.equal(result.payload.data[0].group.name, "Walk club");
   assert.equal(result.payload.data[0].invitationId, String(invitationId));
   assert.equal(Object.hasOwn(result.payload.data[0], "email"), false);
+});
+
+test("notification list hides invitation actions after an invitation was accepted or declined", async () => {
+  const acceptedId = new mongoose.Types.ObjectId();
+  const rejectedId = new mongoose.Types.ObjectId();
+  const service = createNotificationService({ repository: {
+    listForRecipient: async () => ({
+      unreadCount: 0,
+      items: [
+        { _id: new mongoose.Types.ObjectId(), type: "GROUP_INVITATION", title: "Accepted", message: "Joined", invitation: { _id: acceptedId, status: "ACCEPTED" }, readAt: new Date(), createdAt: new Date() },
+        { _id: new mongoose.Types.ObjectId(), type: "GROUP_INVITATION", title: "Declined", message: "Declined", invitation: { _id: rejectedId, status: "REJECTED" }, readAt: new Date(), createdAt: new Date() },
+      ],
+    }),
+  } });
+
+  const result = await service.list({ id: userId, role: "user" });
+  assert.deepEqual(result.payload.data.map(({ invitationId }) => invitationId), [null, null]);
 });
 
 test("mark read validates the session and notification ID and scopes writes to the recipient", async () => {

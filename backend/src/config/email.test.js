@@ -218,7 +218,7 @@ test("group invitation email provides accept and reject links with escaped brand
   assert.match(payload.subject, /Weekend <walkers>/);
   assert.match(payload.textContent, /Accept invitation:/);
   assert.match(payload.textContent, /Reject invitation:/);
-  assert.match(payload.textContent, /group owner will review your membership request/i);
+  assert.match(payload.textContent, /adds you to the group immediately/i);
   assert.match(payload.htmlContent, /Accept invitation/);
   assert.match(payload.htmlContent, /Reject invitation/);
   assert.match(payload.htmlContent, /&lt;member&gt;/);

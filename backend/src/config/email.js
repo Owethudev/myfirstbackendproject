@@ -226,13 +226,13 @@ const sendGroupInvitationEmail = ({ to, username, inviterName, groupName, accept
   return sendBrevoEmail({
     to,
     subject: `You are invited to join ${safeGroup}`,
-    text: `Hi ${safeUsername},\n\n${safeInviter} invited you to join ${safeGroup} on SNPL PORT.\n\nAccept invitation: ${acceptUrl}\nReject invitation: ${rejectUrl}\n\nIf you accept, the group owner will review your membership request. You can ignore this email if you do not want to join.`,
+    text: `Hi ${safeUsername},\n\n${safeInviter} invited you to join ${safeGroup} on SNPL PORT.\n\nAccept invitation: ${acceptUrl}\nReject invitation: ${rejectUrl}\n\nAccepting adds you to the group immediately. You can ignore this email if you do not want to join.`,
     html: renderEmailHtml({
       heading: "You have a group invitation",
       paragraphs: [
         `Hi ${escapeHtml(safeUsername)},`,
-        `<strong>${escapeHtml(safeInviter)}</strong> invited you to join <strong>${escapeHtml(safeGroup)}</strong> on SNPL PORT.`,
-        "If you accept, the group owner will review your membership request before you become a member.",
+        `<strong>${escapeHtml(safeInviter)}</strong> invited you to join <strong>${escapeHtml(safeGroup)}</strong> on SNPL PORT. Accepting adds you to the group immediately.`,
+        "You can ignore this email if you do not want to join.",
       ],
       actionLabel: "Accept invitation",
       actionUrl: acceptUrl,

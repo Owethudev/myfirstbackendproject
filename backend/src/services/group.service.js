@@ -463,6 +463,7 @@ export const createGroupService = ({ repository = {
     if (result?.kind === "invalid-token") return createError(403, "Invitation link is invalid.");
     if (result?.kind === "unauthorized") return createError(401, "Sign in or use the invitation email link to respond.");
     if (result?.kind === "expired") return createError(410, "This invitation has expired.");
+    if (result?.kind === "full") return createError(409, "This group has reached its member limit. The invitation remains available if a place opens later.");
     if (result?.kind === "invalid-transition") return createError(409, "This invitation has already been answered.");
     if (!result || !["updated", "replayed"].includes(result.kind)) throw new Error("Group invitation response returned an invalid result.");
     return createResult(200, {
@@ -471,9 +472,9 @@ export const createGroupService = ({ repository = {
         id: result.invitationId,
         groupId: result.groupId,
         status: result.status ?? payload.decision,
-        membershipStatus: result.membershipStatus ?? (payload.decision === "ACCEPTED" ? "PENDING" : null),
+        membershipStatus: result.membershipStatus ?? (payload.decision === "ACCEPTED" ? "APPROVED" : null),
       },
-      message: payload.decision === "ACCEPTED" ? "Invitation accepted. The group owner must approve your membership request." : "Invitation declined.",
+      message: payload.decision === "ACCEPTED" ? "Invitation accepted. You’re now a member of the group." : "Invitation declined.",
     });
   };
 

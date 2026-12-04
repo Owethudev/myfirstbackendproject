@@ -282,7 +282,7 @@ const createGroupRepository = ({
           actor: inviterId,
           type: "GROUP_INVITATION",
           title: "Group invitation",
-          message: `${inviter.username} invited you to join ${group.name}. Accepting sends a request to the group owner for approval.`,
+          message: `${inviter.username} invited you to join ${group.name}. Accept to join the group.`,
           group: groupId,
           invitation: invitation._id,
         }], { session });
@@ -339,40 +339,34 @@ const createGroupRepository = ({
         if (invitation.status === decision) { result = { kind: "replayed", invitationId: String(invitation._id), groupId: String(invitation.group) }; return; }
         if (invitation.status !== "PENDING") { result = { kind: "invalid-transition" }; return; }
 
-        const group = await models.Group.findOne({ _id: invitation.group, status: "ACTIVE" }).select("owner name").session(session).lean();
+        const group = await models.Group.findOne({ _id: invitation.group, status: "ACTIVE" }).select("owner name maxMembers").session(session).lean();
         if (!group) { result = { kind: "not-found" }; return; }
         let membershipStatus = null;
         if (decision === "ACCEPTED") {
-          const currentMembership = await models.GroupMembership.findOne({ group: invitation.group, user: invitation.invitee, isCurrent: true }).session(session).lean();
-          if (currentMembership) {
-            membershipStatus = currentMembership.status;
+          const currentMembership = await models.GroupMembership.findOne({ group: invitation.group, user: invitation.invitee, isCurrent: true }).session(session);
+          if (currentMembership?.status === "APPROVED") {
+            membershipStatus = "APPROVED";
           } else {
-            const [membership] = await models.GroupMembership.create([{
-              group: invitation.group,
-              user: invitation.invitee,
-              status: "PENDING",
-              isCurrent: true,
-            }], { session });
-            membershipStatus = membership.status;
-            await models.Notification.create([{
-              recipient: group.owner,
-              actor: invitation.invitee,
-              type: "GROUP_MEMBERSHIP_REQUEST",
-              title: "Membership request",
-              message: `A member accepted an invitation to join ${group.name}. Review the pending request.`,
-              group: invitation.group,
-              invitation: null,
-            }], { session });
-            await writeAuditEvent({
-              userId: userId || invitation.invitee,
-              role: userId ? "user" : "guest",
-              method: "POST",
-              path: `/api/v1/groups/${invitation.group}/membership-requests`,
-              statusCode: 201,
-              action: "group.membership_requested_via_invitation",
-              resourceType: "group",
-              resourceId: invitation.group,
-            }, session);
+            const capacity = await models.Group.updateOne(
+              { _id: invitation.group, status: "ACTIVE", currentMemberCount: { $lt: group.maxMembers } },
+              { $inc: { currentMemberCount: 1 } },
+              { session },
+            );
+            if (capacity.modifiedCount !== 1) { result = { kind: "full" }; return; }
+            if (currentMembership) {
+              currentMembership.status = "APPROVED";
+              currentMembership.isCurrent = true;
+              await currentMembership.save({ session });
+              membershipStatus = "APPROVED";
+            } else {
+              const [membership] = await models.GroupMembership.create([{
+                group: invitation.group,
+                user: invitation.invitee,
+                status: "APPROVED",
+                isCurrent: true,
+              }], { session });
+              membershipStatus = membership.status;
+            }
           }
         }
         invitation.status = decision;

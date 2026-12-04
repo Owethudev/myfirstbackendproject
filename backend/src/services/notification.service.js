@@ -18,7 +18,7 @@ export const createNotificationService = ({ repository = { listForRecipient, mar
         title: item.title,
         message: item.message,
         group: item.group ? { id: String(item.group._id), name: item.group.name } : null,
-        invitationId: item.invitation ? String(item.invitation) : null,
+        invitationId: item.invitation?.status === "PENDING" ? String(item.invitation._id) : null,
         read: Boolean(item.readAt),
         createdAt: item.createdAt,
       })),
