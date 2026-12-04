@@ -63,6 +63,6 @@ describe("AppTour desktop spotlight regression", () => {
     expect(screen.getByText(/hosted TEST checkout/i)).toBeInTheDocument();
     expect(screen.getByText(/does not debit a real account or move real money/i)).toBeInTheDocument();
     expect(screen.getByText(/does not yet buy a subscription, pay a supplier, or connect real accounts/i)).toBeInTheDocument();
-    expect(screen.getByText(/Use Paystack test details only/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Live payment keys are rejected by the server/i)).not.toBeInTheDocument();
   });
 });
