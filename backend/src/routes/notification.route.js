@@ -6,6 +6,7 @@ export const createNotificationRouter = (service) => {
   const router = Router();
   const controller = createNotificationController(service);
   router.get("/", authorize("user", "admin"), controller.list);
+  router.patch("/read", authorize("user", "admin"), controller.markAllRead);
   router.patch("/:notificationId/read", authorize("user", "admin"), controller.markRead);
   return router;
 };

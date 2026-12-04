@@ -68,13 +68,12 @@ describe("NotificationsPage", () => {
     expect(screen.getByText("0 unread")).toBeInTheDocument();
   });
 
-  it("marks an item read and updates the unread count", async () => {
+  it("marks all notifications read when the page opens and clears the unread count", async () => {
     vi.mocked(apiClient.get).mockResolvedValue(asGet({ data: [invitation], unreadCount: 1 }));
     vi.mocked(apiClient.patch).mockResolvedValue({} as Awaited<ReturnType<typeof apiClient.patch>>);
     render(<NotificationsPage user={user} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Mark notification read" }));
-    await waitFor(() => expect(apiClient.patch).toHaveBeenCalledWith("/api/v1/notifications/notification-1/read", {}));
+    await waitFor(() => expect(apiClient.patch).toHaveBeenCalledWith("/api/v1/notifications/read", {}));
     expect(await screen.findByText("0 unread")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Mark notification read" })).not.toBeInTheDocument();
   });

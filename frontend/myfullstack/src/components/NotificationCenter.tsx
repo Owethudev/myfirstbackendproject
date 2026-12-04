@@ -15,7 +15,7 @@ export function NotificationCenter({ user }: { user: UserProfile }) {
     let active = true;
     const loadUnreadCount = () => {
       apiClient.get("/api/v1/notifications").then((response) => {
-        if (active) setUnreadCount((response as NotificationSummary).unreadCount ?? 0);
+        if (active) setUnreadCount(pathname === "/notifications" ? 0 : (response as NotificationSummary).unreadCount ?? 0);
       }).catch(() => undefined);
     };
     loadUnreadCount();
@@ -24,7 +24,7 @@ export function NotificationCenter({ user }: { user: UserProfile }) {
       active = false;
       window.removeEventListener("snpl:notifications-updated", loadUnreadCount);
     };
-  }, [user.id]);
+  }, [user.id, pathname]);
 
   return <div className="notification-center">
     <button
@@ -33,7 +33,7 @@ export function NotificationCenter({ user }: { user: UserProfile }) {
       aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ""}`}
       aria-current={pathname === "/notifications" ? "page" : undefined}
       title="Notifications"
-      onClick={() => navigate("/notifications")}
+      onClick={() => { setUnreadCount(0); navigate("/notifications"); }}
     >
       <Bell size={19} aria-hidden="true" />
       {unreadCount > 0 ? <span className="notification-unread-badge" aria-hidden="true">{unreadCount > 99 ? "99+" : unreadCount}</span> : null}

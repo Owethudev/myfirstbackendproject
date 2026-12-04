@@ -19,6 +19,7 @@ test("notification endpoints require a session and pass only the server principa
   const service = {
     list: async (...args) => { calls.push(["list", ...args]); return { statusCode: 200, payload: { success: true, data: [] } }; },
     markRead: async (...args) => { calls.push(["read", ...args]); return { statusCode: 200, payload: { success: true } }; },
+    markAllRead: async (...args) => { calls.push(["read-all", ...args]); return { statusCode: 200, payload: { success: true } }; },
   };
   const guestServer = await listen(service, null);
   const userServer = await listen(service, principal);
@@ -26,8 +27,10 @@ test("notification endpoints require a session and pass only the server principa
   try {
     assert.equal((await guestServer.request("/api/v1/notifications")).status, 401);
     assert.equal((await userServer.request("/api/v1/notifications")).status, 200);
+    assert.equal((await guestServer.request("/api/v1/notifications/read", { method: "PATCH" })).status, 401);
+    assert.equal((await userServer.request("/api/v1/notifications/read", { method: "PATCH" })).status, 200);
     assert.equal((await userServer.request("/api/v1/notifications/notification-1/read", { method: "PATCH" })).status, 200);
-    assert.deepEqual(calls, [["list", principal], ["read", principal, "notification-1"]]);
+    assert.deepEqual(calls, [["list", principal], ["read-all", principal], ["read", principal, "notification-1"]]);
   } finally {
     await Promise.all([guestServer.server, userServer.server].map((server) => new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()))));
   }

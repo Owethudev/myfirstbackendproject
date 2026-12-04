@@ -34,8 +34,9 @@ describe("SNPL PORT visual design system", () => {
     expect(designSystem).toContain("background: var(--snpl-teal-dark);");
   });
 
-  it("keeps the notification count inside the navigation pill clipping boundary", () => {
-    expect(designSystem).toContain(".community-nav .notification-unread-badge { top: -2px; right: -2px; }");
+  it("lets the unread count hover above the navigation pill", () => {
+    expect(designSystem).toContain(".community-nav--single-row { flex-wrap: nowrap; white-space: nowrap; scrollbar-width: none; overflow: visible; }");
+    expect(designSystem).toContain(".community-nav .notification-unread-badge { top: -5px; right: -6px; z-index: 1; }");
   });
 
   it("uses the SNPL PORT logo as the browser tab icon", () => {

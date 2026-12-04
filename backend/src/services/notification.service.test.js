@@ -66,3 +66,15 @@ test("mark read validates the session and notification ID and scopes writes to t
   assert.equal((await service.markRead({ id: userId, role: "user" }, notificationId)).statusCode, 200);
   assert.deepEqual(calls, [{ notificationId, recipientId: userId }]);
 });
+
+test("mark all read validates the session and scopes the update to the authenticated recipient", async () => {
+  const calls = [];
+  const service = createNotificationService({ repository: {
+    markAllRead: async (input) => { calls.push(input); return { modifiedCount: 3 }; },
+  } });
+  assert.equal((await service.markAllRead(null)).statusCode, 401);
+  const result = await service.markAllRead({ id: userId, role: "user" });
+  assert.equal(result.statusCode, 200);
+  assert.equal(result.payload.data.markedCount, 3);
+  assert.deepEqual(calls, [{ recipientId: userId }]);
+});

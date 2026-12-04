@@ -28,8 +28,14 @@ export function NotificationsPage({ user }: { user: UserProfile }) {
   const refresh = async () => {
     try {
       const result = await apiClient.get("/api/v1/notifications") as NotificationResponse;
-      setItems(result.data);
-      setUnreadCount(result.unreadCount);
+      if (result.unreadCount > 0) {
+        await apiClient.patch("/api/v1/notifications/read", {});
+        setItems(result.data.map((item) => ({ ...item, read: true })));
+        setUnreadCount(0);
+      } else {
+        setItems(result.data);
+        setUnreadCount(0);
+      }
       window.dispatchEvent(new Event("snpl:notifications-updated"));
       setError("");
     } catch (requestError) {
@@ -41,18 +47,31 @@ export function NotificationsPage({ user }: { user: UserProfile }) {
 
   useEffect(() => {
     let active = true;
-    apiClient.get("/api/v1/notifications").then((response) => {
-      if (!active) return;
-      const result = response as NotificationResponse;
-      setItems(result.data);
-      setUnreadCount(result.unreadCount);
-      window.dispatchEvent(new Event("snpl:notifications-updated"));
-      setError("");
-    }).catch((requestError: unknown) => {
-      if (active) setError(requestError instanceof Error ? requestError.message : "Unable to load notifications.");
-    }).finally(() => {
-      if (active) setLoading(false);
-    });
+    const loadAndMarkSeen = async () => {
+      try {
+        const response = await apiClient.get("/api/v1/notifications");
+        if (!active) return;
+        const result = response as NotificationResponse;
+        setItems(result.data);
+        setUnreadCount(result.unreadCount);
+        if (result.unreadCount > 0) {
+          await apiClient.patch("/api/v1/notifications/read", {});
+          if (!active) return;
+          setItems(result.data.map((item) => ({ ...item, read: true })));
+          setUnreadCount(0);
+        }
+        window.dispatchEvent(new Event("snpl:notifications-updated"));
+        setError("");
+      } catch (requestError) {
+        if (active) {
+          setError(requestError instanceof Error ? requestError.message : "Unable to load notifications.");
+          window.dispatchEvent(new Event("snpl:notifications-updated"));
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void loadAndMarkSeen();
     return () => { active = false; };
   }, [user.id]);
 
