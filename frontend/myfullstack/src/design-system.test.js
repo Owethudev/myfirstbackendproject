@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const designSystem = readFileSync("src/design-system.css", "utf8").replace(/\r\n/g, "\n");
+const appStyles = readFileSync("src/App.css", "utf8").replace(/\r\n/g, "\n");
 const documentShell = readFileSync("index.html", "utf8");
 
 describe("SNPL PORT visual design system", () => {
@@ -41,6 +42,12 @@ describe("SNPL PORT visual design system", () => {
 
   it("uses the SNPL PORT logo as the browser tab icon", () => {
     expect(documentShell).toContain('rel="icon" type="image/png" href="/snpl-port-logo.png"');
+  });
+
+  it("aligns the group view pill with the create group pill", () => {
+    expect(appStyles).toContain(".group-view-tabs { display: inline-flex; height: 44px; align-items: center;");
+    expect(designSystem).toContain(".group-create-link {\n  display: inline-flex;\n  min-height: 44px;");
+    expect(designSystem).toContain("margin-top: 0;");
   });
 
   it("keeps feed and comment content readable with touch-friendly controls", () => {
