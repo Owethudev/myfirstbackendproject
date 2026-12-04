@@ -41,6 +41,25 @@ describe("NotificationsPage", () => {
     expect(apiClient.get).toHaveBeenCalledWith("/api/v1/notifications");
   });
 
+  it("lets a member accept or decline an in-app group deletion request", async () => {
+    const deletion = {
+      ...invitation,
+      type: "GROUP_DELETION_CONSENT" as const,
+      title: "Group deletion request",
+      message: "The owner requested deletion of Weekend hikers.",
+      invitationId: null,
+      deletionRequestId: "deletion-1",
+    };
+    vi.mocked(apiClient.get).mockResolvedValue(asGet({ data: [deletion], unreadCount: 1 }));
+    vi.mocked(apiClient.patch).mockResolvedValue({ message: "Accepted. Waiting for the remaining members." } as Awaited<ReturnType<typeof apiClient.patch>>);
+    render(<NotificationsPage user={user} />);
+
+    expect(await screen.findByText(/requested deletion/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Accept and reimburse me" }));
+    await waitFor(() => expect(apiClient.patch).toHaveBeenCalledWith("/api/v1/groups/deletion-requests/deletion-1/decision", { decision: "ACCEPTED" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(/waiting for the remaining members/i);
+  });
+
   it("shows an empty state when the user has no notifications", async () => {
     vi.mocked(apiClient.get).mockResolvedValue(asGet({ data: [], unreadCount: 0 }));
     render(<NotificationsPage user={user} />);

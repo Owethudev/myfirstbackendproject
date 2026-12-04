@@ -4,6 +4,8 @@ import mongoose from "mongoose";
 import test from "node:test";
 import { AuditLog } from "../models/auditlog.model.js";
 import { GroupAccount } from "../models/groupAccount.model.js";
+import { GroupContribution } from "../models/groupContribution.model.js";
+import { GroupDeletionRequest } from "../models/groupDeletionRequest.model.js";
 import { GroupInvitation } from "../models/groupInvitation.model.js";
 import { GroupMembership } from "../models/groupMembership.model.js";
 import { Group } from "../models/group.model.js";
@@ -234,6 +236,92 @@ test("accepting an invitation immediately joins once and enforces capacity on th
       await GroupInvitation.deleteMany({ group: group._id });
       await GroupMembership.deleteMany({ group: group._id });
       await Group.deleteOne({ _id: group._id });
+    }
+    if (users.length) await User.deleteMany({ _id: { $in: users.map(({ _id }) => _id) } });
+    await mongoose.disconnect();
+  }
+});
+
+test("group deletion requires member consent, supports resend after decline, and completes after reimbursement on the isolated replica set", {
+  skip: !testUri,
+}, async () => {
+  assert.equal(getDatabaseName(testUri), "snpl_groups_test", "Refusing to use a non-test database.");
+  try {
+    await mongoose.connect(testUri, { serverSelectionTimeoutMS: 12000 });
+  } catch (error) {
+    throw new Error(`TEST_MONGODB_URI connection failed (${error?.name ?? "Error"}${error?.code ? `/${error.code}` : ""}).`);
+  }
+
+  const suffix = randomUUID().replace(/-/g, "").slice(0, 12);
+  const users = [];
+  const groups = [];
+  try {
+    await Promise.all([Group.init(), GroupAccount.init(), GroupContribution.init(), GroupDeletionRequest.init(), GroupMembership.init(), GroupInvitation.init(), Notification.init(), AuditLog.init(), User.init()]);
+    const owner = await User.create({ username: `delete_owner_${suffix}`, email: `delete_owner_${suffix}@example.test`, password: "delete-test-password", verified: true, suspended: false });
+    const member = await User.create({ username: `delete_member_${suffix}`, email: `delete_member_${suffix}@example.test`, password: "delete-test-password", verified: true, suspended: false });
+    users.push(owner, member);
+    const group = await Group.create({ name: `Delete test ${suffix}`, description: "", category: "Testing", owner: owner._id, targetAmountCents: 50000, maxMembers: 2, currentMemberCount: 2, visibility: "PUBLIC", status: "ACTIVE" });
+    groups.push(group);
+    await GroupAccount.create({ group: group._id, accountName: `Delete test ${suffix} account`, balanceCents: 1250, currency: "ZAR", status: "ACTIVE" });
+    await GroupMembership.create([
+      { group: group._id, user: owner._id, status: "APPROVED", isCurrent: true },
+      { group: group._id, user: member._id, status: "APPROVED", isCurrent: true },
+    ]);
+    const contribution = await GroupContribution.create({ group: group._id, user: member._id, amountCents: 1250, currency: "ZAR", status: "COMPLETED", mode: "MOCK", idempotencyKey: `delete-test-${suffix}` });
+    const repository = createGroupRepository();
+
+    const started = await repository.startGroupDeletionRequest({ groupId: group._id, ownerId: owner._id });
+    assert.equal(started.kind, "created");
+    assert.equal(started.request.status, "CONSENT_PENDING");
+    assert.equal(started.request.memberVotes.find((vote) => String(vote.user) === String(owner._id)).status, "ACCEPTED");
+    assert.equal((await Group.findById(group._id).lean()).status, "CLOSING");
+    assert.equal(await Notification.countDocuments({ recipient: member._id, type: "GROUP_DELETION_CONSENT" }), 1);
+
+    const declined = await repository.decideGroupDeletionRequest({ requestId: started.request._id, userId: member._id, decision: "DECLINED" });
+    assert.equal(declined.request.status, "CONSENT_DECLINED");
+    assert.ok(await Group.findById(group._id));
+    assert.equal(await Notification.countDocuments({ recipient: owner._id, type: "GROUP_DELETION_UPDATE" }), 1);
+
+    const resent = await repository.resendGroupDeletionRequest({ groupId: group._id, requestId: started.request._id, ownerId: owner._id, memberId: member._id });
+    assert.equal(resent.kind, "resent");
+    assert.equal(resent.request.status, "CONSENT_PENDING");
+    assert.equal(await Notification.countDocuments({ recipient: member._id, type: "GROUP_DELETION_CONSENT" }), 1);
+    assert.equal((await Notification.findOne({ recipient: member._id, type: "GROUP_DELETION_CONSENT" }).lean()).readAt, null);
+
+    const accepted = await repository.decideGroupDeletionRequest({ requestId: started.request._id, userId: member._id, decision: "ACCEPTED" });
+    assert.equal(accepted.request.status, "REFUNDING");
+    assert.equal((await GroupContribution.findById(contribution._id).lean()).status, "REFUNDED");
+    assert.equal((await GroupAccount.findOne({ group: group._id }).lean()).balanceCents, 0);
+    const receipts = await repository.listGroupDeletionReceipts({ requestId: started.request._id });
+    assert.equal(receipts.length, 1);
+    assert.equal(receipts[0].email, member.email);
+    assert.equal(receipts[0].amountCents, 1250);
+    await repository.markGroupDeletionReceiptSent({ requestId: started.request._id, userId: member._id });
+    const completed = await repository.completeGroupDeletion({ requestId: started.request._id });
+    assert.equal(completed.kind, "completed");
+    assert.equal(await Group.exists({ _id: group._id }), null);
+    assert.equal(await GroupAccount.countDocuments({ group: group._id }), 0);
+    assert.equal(await GroupMembership.countDocuments({ group: group._id }), 0);
+    assert.equal(await Notification.countDocuments({ groupDeletionRequest: started.request._id, type: "GROUP_REIMBURSEMENT_COMPLETE" }), 2);
+    assert.equal((await repository.completeGroupDeletion({ requestId: started.request._id })).kind, "replayed");
+
+    const zeroGroup = await Group.create({ name: `Zero balance ${suffix}`, description: "", category: "Testing", owner: owner._id, targetAmountCents: 50000, maxMembers: 2, currentMemberCount: 1, visibility: "PUBLIC", status: "ACTIVE" });
+    groups.push(zeroGroup);
+    await GroupAccount.create({ group: zeroGroup._id, accountName: `Zero balance ${suffix} account`, balanceCents: 0, currency: "ZAR", status: "ACTIVE" });
+    await GroupMembership.create({ group: zeroGroup._id, user: owner._id, status: "APPROVED", isCurrent: true });
+    assert.equal((await repository.startGroupDeletionRequest({ groupId: zeroGroup._id, ownerId: owner._id })).kind, "deleted");
+    assert.equal(await Group.exists({ _id: zeroGroup._id }), null);
+  } finally {
+    if (groups.length) {
+      const groupIds = groups.map(({ _id }) => _id);
+      await GroupDeletionRequest.deleteMany({ group: { $in: groupIds } });
+      await AuditLog.deleteMany({ resourceId: { $in: groupIds } });
+      await Notification.deleteMany({ group: { $in: groupIds } });
+      await GroupInvitation.deleteMany({ group: { $in: groupIds } });
+      await GroupContribution.deleteMany({ group: { $in: groupIds } });
+      await GroupMembership.deleteMany({ group: { $in: groupIds } });
+      await GroupAccount.deleteMany({ group: { $in: groupIds } });
+      await Group.deleteMany({ _id: { $in: groupIds } });
     }
     if (users.length) await User.deleteMany({ _id: { $in: users.map(({ _id }) => _id) } });
     await mongoose.disconnect();

@@ -1151,6 +1151,10 @@ body {
 .group-invite-search button:disabled, .group-invite-candidates button:disabled { opacity: 0.55; cursor: wait; }
 .group-invite-candidates { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
 .group-invite-candidates li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid rgba(233, 238, 228, 0.08); color: #f2f3ed; font-size: 0.8rem; }
+.group-deletion-panel { display: grid; gap: 11px; margin: 22px 0; padding: 16px; border: 1px solid rgba(237, 119, 119, 0.2); border-radius: 13px; background: rgba(237, 119, 119, 0.035); }
+.group-deletion-panel h2 { margin: 0; color: #f2f3ed; font-size: 1rem; }
+.group-deletion-panel > p { margin: 0; color: #c9cec3; font-size: 0.76rem; line-height: 1.5; }
+.group-delete-action { justify-self: start; border-color: rgba(237, 119, 119, 0.3); color: #ffaaa7; background: rgba(237, 119, 119, 0.07); }
 .group-membership-panel { margin-top: 24px; padding-top: 20px; border-top: 1px solid rgba(233, 238, 228, 0.1); }
 .group-membership-panel h2 { margin: 0 0 11px; color: #f0f4ec; font-size: 1rem; }
 .group-membership-status { margin: 0 0 13px; color: #c4d0bc; font-size: 0.82rem; }

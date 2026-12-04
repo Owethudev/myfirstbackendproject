@@ -19,6 +19,11 @@ export const createNotificationService = ({ repository = { listForRecipient, mar
         message: item.message,
         group: item.group ? { id: String(item.group._id), name: item.group.name } : null,
         invitationId: item.invitation?.status === "PENDING" ? String(item.invitation._id) : null,
+        deletionRequestId: item.type === "GROUP_DELETION_CONSENT" &&
+          ["CONSENT_PENDING", "CONSENT_DECLINED"].includes(item.groupDeletionRequest?.status) &&
+          item.groupDeletionRequest.memberVotes?.some((vote) => String(vote.user) === String(principal.id) && vote.status === "PENDING")
+          ? String(item.groupDeletionRequest._id)
+          : null,
         read: Boolean(item.readAt),
         createdAt: item.createdAt,
       })),

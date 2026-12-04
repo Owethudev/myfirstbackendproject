@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import mongoose from "mongoose";
 import { createError, createResult } from "../utils/controllerResponse.js";
-import { sendGroupInvitationEmail } from "../config/email.js";
+import { sendGroupInvitationEmail, sendGroupRefundReceiptEmail } from "../config/email.js";
 import { paystackTestGateway } from "../config/paystack.js";
 import {
   createGroupWithProvisioning as createGroupRepository,
@@ -19,6 +19,17 @@ import {
   requestMembership as requestMembershipRepository,
   listMembershipRequests as listMembershipRequestsRepository,
   decideMembership as decideMembershipRepository,
+  startGroupDeletionRequest as startGroupDeletionRequestRepository,
+  decideGroupDeletionRequest as decideGroupDeletionRequestRepository,
+  resendGroupDeletionRequest as resendGroupDeletionRequestRepository,
+  getGroupDeletionRequest as getGroupDeletionRequestRepository,
+  listGroupDeletionRefundWork as listGroupDeletionRefundWorkRepository,
+  listGroupDeletionRequestsForProcessing as listGroupDeletionRequestsForProcessingRepository,
+  retryGroupDeletionRefunds as retryGroupDeletionRefundsRepository,
+  updateGroupDeletionRefundStatus as updateGroupDeletionRefundStatusRepository,
+  listGroupDeletionReceipts as listGroupDeletionReceiptsRepository,
+  markGroupDeletionReceiptSent as markGroupDeletionReceiptSentRepository,
+  completeGroupDeletion as completeGroupDeletionRepository,
 } from "../repositories/group.repository.js";
 
 const MAX_NAME_LENGTH = 80;
@@ -170,7 +181,18 @@ export const createGroupService = ({ repository = {
   requestMembership: requestMembershipRepository,
   listMembershipRequests: listMembershipRequestsRepository,
   decideMembership: decideMembershipRepository,
-}, sendInvitationEmail = sendGroupInvitationEmail, paystackGateway = paystackTestGateway, logger = console } = {}) => {
+  startGroupDeletionRequest: startGroupDeletionRequestRepository,
+  decideGroupDeletionRequest: decideGroupDeletionRequestRepository,
+  resendGroupDeletionRequest: resendGroupDeletionRequestRepository,
+  getGroupDeletionRequest: getGroupDeletionRequestRepository,
+  listGroupDeletionRefundWork: listGroupDeletionRefundWorkRepository,
+  listGroupDeletionRequestsForProcessing: listGroupDeletionRequestsForProcessingRepository,
+  retryGroupDeletionRefunds: retryGroupDeletionRefundsRepository,
+  updateGroupDeletionRefundStatus: updateGroupDeletionRefundStatusRepository,
+  listGroupDeletionReceipts: listGroupDeletionReceiptsRepository,
+  markGroupDeletionReceiptSent: markGroupDeletionReceiptSentRepository,
+  completeGroupDeletion: completeGroupDeletionRepository,
+}, sendInvitationEmail = sendGroupInvitationEmail, sendRefundReceiptEmail = sendGroupRefundReceiptEmail, paystackGateway = paystackTestGateway, logger = console } = {}) => {
   const create = async (principal, payload, rawIdempotencyKey) => {
     if (!principal || !["user", "admin"].includes(principal.role) || !mongoose.isObjectIdOrHexString(principal.id)) {
       return createError(401, "Session expired.");
@@ -510,13 +532,157 @@ export const createGroupService = ({ repository = {
     if (result?.kind === "not-found") return createError(404, "Group not found.");
     if (result?.kind === "request-not-found") return createError(404, "Membership request not found.");
     if (result?.kind === "forbidden") return createError(403, "Only the group owner can review membership requests.");
+    if (result?.kind === "group-closing") return createError(409, "Membership changes are paused while the group deletion request is open.");
     if (result?.kind === "full") return createError(409, "Group has reached its member capacity.");
     if (result?.kind === "invalid-transition") return createError(409, "Membership request has already been decided.");
     return createResult(200, { success: true, data: { id: String(result.membership._id), status: result.membership.status } });
   };
 
-  return { create, discover, getDetails, contribute, verifyContribution, searchInviteCandidates, inviteUser, respondToInvitation, requestToJoin, getMembershipRequests, decideRequest };
+  const serializeGroupDeletionRequest = (request) => ({
+    id: String(request._id),
+    groupId: String(request.group),
+    groupName: request.groupName,
+    status: request.status,
+    totalAmount: Number((request.totalAmountCents / 100).toFixed(2)),
+    currency: "ZAR",
+    members: request.memberVotes.map((vote) => ({
+      userId: String(vote.user),
+      username: vote.username,
+      contributionAmount: Number((vote.contributionAmountCents / 100).toFixed(2)),
+      status: vote.status,
+      ...(vote.status === "DECLINED" ? { canResend: true } : {}),
+    })),
+  });
+
+  const startDeletionRequest = async (principal, groupId) => {
+    if (!principal || !["user", "admin"].includes(principal.role) || !mongoose.isObjectIdOrHexString(principal.id)) return createError(401, "Session expired.");
+    if (!parseGroupId(groupId)) return createError(400, "Invalid group ID.");
+    const details = await repository.getPublicGroup({ groupId, userId: principal.id });
+    if (!details) return createError(404, "Group not found.");
+    if (!details.permissions.isOwner) return createError(403, "Only the group owner can request group deletion.");
+    if ((details.virtualAccount?.balance ?? 0) > 0 && !paystackGateway.isConfigured()) return createError(503, "Paystack TEST mode is required to reimburse this group's contributions.");
+    const result = await repository.startGroupDeletionRequest({ groupId, ownerId: principal.id });
+    if (result?.kind === "not-found") return createError(404, "Group not found.");
+    if (result?.kind === "already-requested") return createError(409, "A deletion request already exists for this group.");
+    if (result?.kind === "account-missing" || result?.kind === "balance-mismatch" || result?.kind === "owner-membership-missing") return createError(409, "Group account or contribution records need review before deletion.");
+    if (result?.kind === "payments-pending") return createError(409, "A Paystack TEST payment is still processing. Verify it before requesting deletion.");
+    if (result?.kind === "deleted") return createResult(200, { success: true, data: { status: "COMPLETED" }, message: "Group deleted." });
+    if (result?.kind !== "created") throw new Error("Group deletion request returned an invalid result.");
+    return createResult(202, { success: true, data: serializeGroupDeletionRequest(result.request), message: "Deletion request sent to group members. The group will be deleted after everyone accepts and all refunds are processed." });
+  };
+
+  const decideDeletionRequest = async (principal, requestId, payload) => {
+    if (!principal || !["user", "admin"].includes(principal.role) || !mongoose.isObjectIdOrHexString(principal.id)) return createError(401, "Session expired.");
+    if (!parseGroupId(requestId)) return createError(400, "Invalid deletion request ID.");
+    if (!payload || typeof payload !== "object" || Array.isArray(payload) || Object.keys(payload).length !== 1 || !["ACCEPTED", "DECLINED"].includes(payload.decision)) return createError(400, "Decision must be ACCEPTED or DECLINED.");
+    const result = await repository.decideGroupDeletionRequest({ requestId, userId: principal.id, decision: payload.decision });
+    if (result?.kind === "not-found") return createError(404, "Group deletion request not found.");
+    if (result?.kind === "forbidden") return createError(403, "Only an invited group member can respond to this deletion request.");
+    if (result?.kind === "invalid-transition") return createError(409, "This deletion request is no longer awaiting your response.");
+    if (!result || !["updated", "replayed"].includes(result.kind)) throw new Error("Group deletion decision returned an invalid result.");
+    const declined = result.request.memberVotes.some((vote) => vote.status === "DECLINED");
+    return createResult(200, {
+      success: true,
+      data: serializeGroupDeletionRequest(result.request),
+      message: payload.decision === "DECLINED"
+        ? "Deletion is paused. The owner can send you the request again."
+        : result.request.status === "REFUNDING"
+          ? "Accepted. Paystack TEST refunds are being processed; the group will be deleted after they are confirmed."
+          : declined
+            ? "Accepted. The request remains paused until the declined member accepts a resent request."
+            : "Accepted. Waiting for the remaining members.",
+    });
+  };
+
+  const getDeletionRequest = async (principal, groupId) => {
+    if (!principal || !["user", "admin"].includes(principal.role) || !mongoose.isObjectIdOrHexString(principal.id)) return createError(401, "Session expired.");
+    if (!parseGroupId(groupId)) return createError(400, "Invalid group ID.");
+    const result = await repository.getGroupDeletionRequest({ groupId, ownerId: principal.id });
+    if (result?.kind === "not-found") return createError(404, "Group deletion request not found.");
+    return createResult(200, { success: true, data: serializeGroupDeletionRequest(result.request) });
+  };
+
+  const resendDeletionRequest = async (principal, groupId, requestId, payload) => {
+    if (!principal || !["user", "admin"].includes(principal.role) || !mongoose.isObjectIdOrHexString(principal.id)) return createError(401, "Session expired.");
+    if (!parseGroupId(groupId) || !parseGroupId(requestId)) return createError(400, "Invalid group or deletion request ID.");
+    if (!payload || typeof payload !== "object" || Array.isArray(payload) || Object.keys(payload).length !== 1 || !parseGroupId(payload.memberId)) return createError(400, "A valid declined member is required.");
+    const result = await repository.resendGroupDeletionRequest({ groupId, requestId, ownerId: principal.id, memberId: payload.memberId });
+    if (result?.kind === "not-found") return createError(404, "Group deletion request not found.");
+    if (result?.kind === "invalid-transition") return createError(409, "The deletion request is not paused for a declined member.");
+    if (result?.kind === "member-not-declined") return createError(409, "Only a member who declined can receive the request again.");
+    return createResult(200, { success: true, data: serializeGroupDeletionRequest(result.request), message: "Deletion request sent again to the member." });
+  };
+
+  const retryDeletionRefunds = async (principal, groupId, requestId) => {
+    if (!principal || !["user", "admin"].includes(principal.role) || !mongoose.isObjectIdOrHexString(principal.id)) return createError(401, "Session expired.");
+    if (!parseGroupId(groupId) || !parseGroupId(requestId)) return createError(400, "Invalid group or deletion request ID.");
+    if (!paystackGateway.isConfigured()) return createError(503, "Paystack TEST mode is not configured.");
+    const result = await repository.retryGroupDeletionRefunds({ groupId, requestId, ownerId: principal.id });
+    if (result?.kind === "not-found") return createError(404, "Failed group refund request not found.");
+    if (result?.kind === "invalid-transition") return createError(409, "There are no failed refunds to retry.");
+    if (result?.kind === "unavailable") return createError(409, "A failed refund cannot be safely retried. Contact support.");
+    return createResult(202, { success: true, data: serializeGroupDeletionRequest(result.request), message: "Failed Paystack TEST refunds are being retried." });
+  };
+
+  const processGroupDeletionRefunds = async () => {
+    const requests = await repository.listGroupDeletionRefundWork();
+    for (const request of requests) {
+      for (const refund of request.contributionRefunds.filter((entry) => ["NOT_STARTED", "PENDING"].includes(entry.status))) {
+        try {
+          let providerRefund;
+          if (refund.status === "NOT_STARTED") {
+            try {
+              providerRefund = await paystackGateway.createRefund({
+                transactionReference: refund.paymentReference,
+                amountCents: refund.amountCents,
+                currency: "ZAR",
+                reference: refund.refundReference,
+              });
+            } catch {
+              providerRefund = await paystackGateway.getRefundByReference(refund.refundReference);
+              if (!providerRefund) throw new Error("Paystack refund creation could not be confirmed.");
+            }
+          } else {
+            providerRefund = await paystackGateway.getRefundByReference(refund.refundReference);
+          }
+          if (!providerRefund) continue;
+          const providerStatus = String(providerRefund.status ?? "").toLowerCase();
+          const status = providerStatus === "processed" ? "PROCESSED" : ["pending", "processing"].includes(providerStatus) ? "PENDING" : "FAILED";
+          await repository.updateGroupDeletionRefundStatus({ requestId: request._id, contributionId: refund.contribution, status });
+        } catch (error) {
+          logger.error("Paystack TEST reimbursement could not be confirmed", { errorCode: error?.code ?? "PAYSTACK_REFUND_FAILED" });
+          await repository.updateGroupDeletionRefundStatus({ requestId: request._id, contributionId: refund.contribution, status: "FAILED" });
+        }
+      }
+
+      const receipts = await repository.listGroupDeletionReceipts({ requestId: request._id });
+      for (const receipt of receipts) {
+        if (!receipt.email) {
+          logger.error("Group reimbursement receipt has no recipient email", { userId: receipt.userId });
+          continue;
+        }
+        try {
+          await sendRefundReceiptEmail({
+            to: receipt.email,
+            username: receipt.username,
+            groupName: receipt.groupName,
+            amount: Number((receipt.amountCents / 100).toFixed(2)),
+            currency: "ZAR",
+            refundReference: receipt.refundReference,
+            simulated: receipt.simulated,
+          });
+          await repository.markGroupDeletionReceiptSent({ requestId: request._id, userId: receipt.userId });
+        } catch (error) {
+          logger.error("Group reimbursement receipt delivery failed", { errorType: error instanceof Error ? error.name : "UnknownError" });
+        }
+      }
+      await repository.completeGroupDeletion({ requestId: request._id });
+    }
+  };
+
+  return { create, discover, getDetails, contribute, verifyContribution, searchInviteCandidates, inviteUser, respondToInvitation, requestToJoin, getMembershipRequests, decideRequest, startDeletionRequest, decideDeletionRequest, getDeletionRequest, resendDeletionRequest, retryDeletionRefunds, processGroupDeletionRefunds };
 };
 
 export const groupService = createGroupService();
 export const createGroup = (...args) => groupService.create(...args);
+export const processGroupDeletionRefunds = (...args) => groupService.processGroupDeletionRefunds(...args);

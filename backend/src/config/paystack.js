@@ -72,6 +72,24 @@ export const createPaystackTestGateway = ({ env = process.env, fetchImpl = globa
     const data = await requestPaystack(`/transaction/verify/${encodeURIComponent(reference)}`, { env, fetchImpl });
     return data;
   },
+  createRefund: async ({ transactionReference, amountCents, currency = "ZAR", reference }) => {
+    if (typeof fetchImpl !== "function") throw new PaystackError("PAYSTACK_FETCH_UNAVAILABLE");
+    if (typeof transactionReference !== "string" || !/^[A-Za-z0-9.=_-]{12,100}$/.test(transactionReference)) throw new PaystackError("PAYSTACK_INVALID_REFERENCE");
+    if (!Number.isSafeInteger(amountCents) || amountCents < 1 || currency !== "ZAR") throw new PaystackError("PAYSTACK_INVALID_REFUND");
+    if (typeof reference !== "string" || !/^[A-Za-z0-9_-]{8,64}$/.test(reference)) throw new PaystackError("PAYSTACK_INVALID_REFUND_REFERENCE");
+    return requestPaystack("/refund", {
+      method: "POST",
+      env,
+      fetchImpl,
+      body: { transaction: transactionReference, amount: amountCents, currency, reference, customer_note: "SNPL group deletion reimbursement", merchant_note: "SNPL group deletion reimbursement" },
+    });
+  },
+  getRefundByReference: async (reference) => {
+    if (typeof fetchImpl !== "function") throw new PaystackError("PAYSTACK_FETCH_UNAVAILABLE");
+    if (typeof reference !== "string" || !/^[A-Za-z0-9_-]{8,64}$/.test(reference)) throw new PaystackError("PAYSTACK_INVALID_REFUND_REFERENCE");
+    const data = await requestPaystack(`/refund?reference=${encodeURIComponent(reference)}`, { env, fetchImpl });
+    return Array.isArray(data) ? data.find((refund) => refund.reference === reference) ?? null : null;
+  },
 });
 
 export const paystackTestGateway = createPaystackTestGateway();

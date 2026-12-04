@@ -1,6 +1,6 @@
 import mongoose, { Schema } from "mongoose";
 
-export const GROUP_CONTRIBUTION_STATUSES = ["PENDING", "COMPLETED", "FAILED"];
+export const GROUP_CONTRIBUTION_STATUSES = ["PENDING", "COMPLETED", "FAILED", "REFUND_PENDING", "REFUNDED", "REFUND_FAILED"];
 export const GROUP_CONTRIBUTION_MODES = ["MOCK", "PAYSTACK_TEST"];
 
 const groupContributionSchema = new Schema({
@@ -21,6 +21,8 @@ const groupContributionSchema = new Schema({
   idempotencyKey: { type: String, required: true, minlength: 8, maxlength: 128, immutable: true },
   paymentReference: { type: String, default: null, immutable: true, select: false },
   checkoutUrl: { type: String, default: null, select: false },
+  refundReference: { type: String, default: null, select: false },
+  refundStatus: { type: String, enum: ["PENDING", "PROCESSED", "FAILED", "SIMULATED", null], default: null },
   verifiedAt: { type: Date, default: null },
 }, { timestamps: true });
 

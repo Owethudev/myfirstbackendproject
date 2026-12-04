@@ -5,6 +5,7 @@ export const listForRecipient = async ({ recipientId, limit = 30 }) => {
     Notification.find({ recipient: recipientId })
       .populate({ path: "group", select: "name" })
       .populate({ path: "invitation", select: "status" })
+      .populate({ path: "groupDeletionRequest", select: "status memberVotes" })
       .sort({ createdAt: -1, _id: -1 })
       .limit(limit)
       .lean(),

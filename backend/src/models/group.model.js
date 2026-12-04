@@ -3,7 +3,7 @@ import mongoose, { Schema } from "mongoose";
 
 export const GROUP_CURRENCIES = ["ZAR"];
 export const GROUP_VISIBILITIES = ["PUBLIC"];
-export const GROUP_STATUSES = ["PROVISIONING", "ACTIVE", "SUSPENDED", "ARCHIVED"];
+export const GROUP_STATUSES = ["PROVISIONING", "ACTIVE", "CLOSING", "SUSPENDED", "ARCHIVED"];
 
 const isSafeIntegerAtLeast = (minimum) => (value) =>
   Number.isSafeInteger(value) && value >= minimum;
@@ -84,6 +84,7 @@ const groupSchema = new Schema(
         },
       ],
     },
+    lifecycleVersion: { type: Number, default: 0, select: false },
     visibility: {
       type: String,
       enum: GROUP_VISIBILITIES,
