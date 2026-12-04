@@ -15,7 +15,14 @@ const forgotPassword = async (req, res) => {
 const resetPassword = async (req, res) => {
   try {
     const result = await resetPasswordService(req.body);
-    return res.status(result.statusCode).json(result.payload);
+    const attemptsLimit = req.rateLimit?.limit ?? 5;
+    const attemptsRemaining = Math.max(0, req.rateLimit?.remaining ?? attemptsLimit - 1);
+    return res.status(result.statusCode).json({
+      ...result.payload,
+      attemptsLimit,
+      attemptsRemaining,
+      failedAttempts: attemptsLimit - attemptsRemaining,
+    });
   } catch (error) {
     return handleControllerError(res, error, "Unable to reset password");
   }

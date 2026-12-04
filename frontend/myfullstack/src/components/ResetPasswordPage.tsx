@@ -11,6 +11,7 @@ export function ResetPasswordPage() {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [attempts, setAttempts] = useState({ failed: 0, remaining: 5, retryAfter: 0, hasResponse: false });
 
   const passwordRequirements = [
     "At least 6 characters",
@@ -48,7 +49,25 @@ export function ResetPasswordPage() {
 
       const data = await response.json();
 
+      if (typeof data.attemptsLimit === "number" && typeof data.attemptsRemaining === "number") {
+        setAttempts({
+          failed: data.failedAttempts ?? data.attemptsLimit - data.attemptsRemaining,
+          remaining: data.attemptsRemaining,
+          retryAfter: data.retryAfter ?? 0,
+          hasResponse: true,
+        });
+      }
+
       if (!response.ok) {
+        if (typeof data.attemptsRemaining === "number") {
+          const remaining = data.attemptsRemaining;
+          const failed = data.failedAttempts ?? data.attemptsLimit - remaining;
+          const lockout = data.retryAfter
+            ? ` Try again in ${Math.max(1, Math.ceil(data.retryAfter / 60))} minutes.`
+            : "";
+          setError(`${data.message || "Unable to reset password."} ${failed} failed ${failed === 1 ? "attempt" : "attempts"}; ${remaining} ${remaining === 1 ? "attempt" : "attempts"} left.${lockout}`);
+          return;
+        }
         throw new Error(data.message || "Unable to reset password.");
       }
 
@@ -85,6 +104,11 @@ export function ResetPasswordPage() {
         </div>
 
         <form onSubmit={handleSubmit} className="recovery-form space-y-3">
+          <p className="text-sm leading-6 text-[#2D1E2F]/75" role="status">
+            {attempts.hasResponse
+              ? `${attempts.failed} failed ${attempts.failed === 1 ? "attempt" : "attempts"}; ${attempts.remaining} reset ${attempts.remaining === 1 ? "attempt" : "attempts"} left in this 15-minute window.`
+              : "You have up to 5 reset attempts in each 15-minute window. Attempts are counted per network connection."}
+          </p>
           <label className="block text-sm font-medium text-[#2D1E2F]/80">
             <span className="mb-2 block">New password</span>
             <input
@@ -138,7 +162,7 @@ export function ResetPasswordPage() {
         ) : null}
 
         {error ? (
-          <p className="mt-4 rounded-2xl border border-[#EF476F]/20 bg-[#EF476F]/10 px-4 py-3 text-sm text-[#EF476F]">
+          <p role="alert" className="mt-4 rounded-2xl border border-[#EF476F]/20 bg-[#EF476F]/10 px-4 py-3 text-sm text-[#EF476F]">
             {error}
           </p>
         ) : null}

@@ -1,6 +1,6 @@
 import { rateLimit } from "express-rate-limit";
 
-const createLimiter = ({ windowMs, max, message }) =>
+const createLimiter = ({ windowMs, max, message, includeAttemptCounts = false }) =>
   rateLimit({
     windowMs,
     max,
@@ -17,6 +17,9 @@ const createLimiter = ({ windowMs, max, message }) =>
         error: "Rate limit exceeded",
         message,
         retryAfter,
+        ...(includeAttemptCounts
+          ? { attemptsLimit: max, attemptsRemaining: 0, failedAttempts: max }
+          : {}),
       });
     },
   });
@@ -43,6 +46,13 @@ export const forgotPasswordLimiter = createLimiter({
   windowMs: 60 * 60 * 1000,
   max: 3,
   message: "Too many password reset requests. Please try again in 1 hour.",
+});
+
+export const resetPasswordLimiter = createLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  message: "Too many password reset attempts. Please try again in 15 minutes.",
+  includeAttemptCounts: true,
 });
 
 export const commentWriteLimiter = createLimiter({

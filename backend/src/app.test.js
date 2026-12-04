@@ -34,6 +34,41 @@ test('invalid JSON returns a structured 400 response', async () => {
   }
 });
 
+test('password reset reports the remaining attempts and applies a temporary limit', async () => {
+  const server = app.listen(0);
+
+  try {
+    const address = server.address();
+    assert.ok(address && typeof address === 'object');
+    const url = `http://127.0.0.1:${address.port}/api/auth/reset-password`;
+    const request = () => fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+
+    const first = await request();
+    assert.equal(first.status, 400);
+    assert.deepEqual(
+      (({ attemptsLimit, attemptsRemaining, failedAttempts }) => ({ attemptsLimit, attemptsRemaining, failedAttempts }))(await first.json()),
+      { attemptsLimit: 5, attemptsRemaining: 4, failedAttempts: 1 },
+    );
+
+    let blocked;
+    for (let attempt = 1; attempt < 6; attempt += 1) blocked = await request();
+    assert.equal(blocked.status, 429);
+    const blockedPayload = await blocked.json();
+    assert.equal(blockedPayload.attemptsLimit, 5);
+    assert.equal(blockedPayload.attemptsRemaining, 0);
+    assert.equal(blockedPayload.failedAttempts, 5);
+    assert.ok(blockedPayload.retryAfter > 0);
+  } finally {
+    await new Promise((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
+  }
+});
+
 test('state-changing requests reject untrusted browser origins', async () => {
   const originalCorsOrigins = process.env.CORS_ORIGINS;
   process.env.CORS_ORIGINS = "https://app.example.test";
