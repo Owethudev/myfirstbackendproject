@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const designSystem = readFileSync("src/design-system.css", "utf8");
+const documentShell = readFileSync("index.html", "utf8");
 
 describe("SNPL PORT visual design system", () => {
   it("defines the UI kit's aqua, mint, teal, and light-surface palette", () => {
@@ -22,5 +23,9 @@ describe("SNPL PORT visual design system", () => {
     ]) {
       expect(designSystem).toContain(selector);
     }
+  });
+
+  it("uses the SNPL PORT logo as the browser tab icon", () => {
+    expect(documentShell).toContain('rel="icon" type="image/png" href="/snpl-port-logo.png"');
   });
 });
