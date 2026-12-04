@@ -450,6 +450,27 @@ select:focus-visible {
 .card-title { margin-top: 7px; font-weight: 650; line-height: 1.12; }
 .content-card-body { gap: 11px; padding: 18px 20px 14px; }
 .content-card-body > .flex.items-center.justify-between { align-items: flex-start; }
+.project-card-details { border-top: 1px solid var(--snpl-line); }
+.project-card-details > summary {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 18px;
+  color: var(--snpl-teal-dark);
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: 700;
+  list-style: none;
+}
+.project-card-details > summary::-webkit-details-marker { display: none; }
+.project-card-details > summary:focus-visible { outline: 2px solid var(--snpl-teal); outline-offset: -3px; }
+.project-card-details > summary svg { transition: transform 160ms ease; }
+.project-card-details[open] > summary svg { transform: rotate(180deg); }
+.project-card-details-body { display: grid; gap: 10px; padding: 0 18px 16px; }
+.project-card-details-body p { margin: 0; }
+.project-card-details-body .content-card-link { width: fit-content; }
 .content-card-name { font-size: 0.98rem; line-height: 1.35; }
 .content-card-meta,
 .event-details { font-size: 0.76rem; line-height: 1.6; }

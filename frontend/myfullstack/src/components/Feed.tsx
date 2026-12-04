@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { Trash2 } from "lucide-react";
+import { ChevronDown, Trash2 } from "lucide-react";
 import { CommentSection } from "./CommentSection.tsx";
 import { getSafeExternalUrl } from "../utils.ts";
 import type { FeedRequestState, PostItem, UserProfile } from "../types.ts";
@@ -167,7 +167,36 @@ export function Feed({
                     ) : null}
                   </div>
                 </div>
-              ) : null}
+              ) : (
+                <details className="project-card-details">
+                  <summary>
+                    <span>More details</span>
+                    <ChevronDown size={17} aria-hidden="true" />
+                  </summary>
+                  <div className="project-card-details-body">
+                    <p className="content-card-meta">
+                      Creator • {post.author ?? "Unknown"}
+                    </p>
+                    <p className="content-card-description">
+                      {post.description}
+                    </p>
+                    {portfolioUrl ? (
+                      <a
+                        href={portfolioUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="content-card-link"
+                      >
+                        View project / portfolio
+                      </a>
+                    ) : (
+                      <p className="content-card-link" role="status">
+                        Portfolio link unavailable
+                      </p>
+                    )}
+                  </div>
+                </details>
+              )}
               <CommentSection
                 postId={post._id}
                 commentCount={post.commentCount ?? 0}

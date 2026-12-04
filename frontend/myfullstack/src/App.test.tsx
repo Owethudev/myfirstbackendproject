@@ -150,7 +150,7 @@ describe("guest feed access", () => {
     expect(container.querySelector(".event-card-cover")).not.toHaveAttribute("style");
   });
 
-  it("shows only the creator and title for projects in grid view", () => {
+  it("lets users expand project details in grid view", () => {
     const { container } = render(
       <Feed
         posts={[
@@ -174,9 +174,15 @@ describe("guest feed access", () => {
     expect(screen.getByText("CREATOR")).toBeInTheDocument();
     expect(screen.getByText("Grid project")).toBeInTheDocument();
     expect(container.querySelector(".project-card-cover")).not.toHaveAttribute("style");
-    expect(
-      screen.queryByText("Project details are hidden in the grid"),
-    ).toBeNull();
-    expect(screen.queryByRole("link", { name: /view project/i })).toBeNull();
+    expect(container.querySelector(".project-card-details")).not.toHaveAttribute("open");
+
+    fireEvent.click(screen.getByText("More details"));
+
+    expect(container.querySelector(".project-card-details")).toHaveAttribute("open");
+    expect(screen.getByText("Project details are hidden in the grid")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /view project \/ portfolio/i })).toHaveAttribute(
+      "href",
+      "https://example.com/",
+    );
   });
 });
