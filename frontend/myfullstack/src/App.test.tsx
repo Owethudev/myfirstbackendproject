@@ -124,7 +124,7 @@ describe("guest feed access", () => {
   });
 
   it("shows community events without signed-in event actions", () => {
-    render(
+    const { container } = render(
       <EventFeed
         events={[
           {
@@ -147,6 +147,7 @@ describe("guest feed access", () => {
 
     expect(screen.getAllByText("Guest-visible event").length).toBeGreaterThan(0);
     expect(screen.queryByRole("button", { name: /delete event/i })).toBeNull();
+    expect(container.querySelector(".event-card-cover")).not.toHaveAttribute("style");
   });
 
   it("shows only the creator and title for projects in grid view", () => {
