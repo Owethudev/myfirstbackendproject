@@ -1,6 +1,6 @@
 import { rateLimit } from "express-rate-limit";
 
-const createLimiter = ({ windowMs, max, message, includeAttemptCounts = false }) =>
+export const createLimiter = ({ windowMs, max, message, includeAttemptCounts = false }) =>
   rateLimit({
     windowMs,
     max,

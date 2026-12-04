@@ -78,6 +78,14 @@ test("routine unauthenticated feed reads do not create audit records", () => {
     }), false);
 });
 
+test("anonymous site view events are not duplicated in operational audit logs", () => {
+    assert.equal(shouldSkipAuditRequest({
+        method: "POST",
+        path: "/api/v1/analytics/visits",
+        user: null,
+    }), true);
+});
+
 test("audit records omit IP addresses, direct identity fields, and request values", () => {
     const record = buildAuditRecordData({
         method: "POST",
