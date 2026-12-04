@@ -34,6 +34,10 @@ describe("SNPL PORT visual design system", () => {
     expect(designSystem).toContain("background: var(--snpl-teal-dark);");
   });
 
+  it("keeps the notification count inside the navigation pill clipping boundary", () => {
+    expect(designSystem).toContain(".community-nav .notification-unread-badge { top: -2px; right: -2px; }");
+  });
+
   it("uses the SNPL PORT logo as the browser tab icon", () => {
     expect(documentShell).toContain('rel="icon" type="image/png" href="/snpl-port-logo.png"');
   });
