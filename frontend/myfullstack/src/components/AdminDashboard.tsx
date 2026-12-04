@@ -52,6 +52,14 @@ type AuditLogEntry = {
   durationMs?: number | null;
 };
 
+type SiteVisitSummary = {
+  windowDays: number;
+  totalVisits: number;
+  visitsToday: number;
+  dailyVisits: Array<{ _id: string; visits: number }>;
+  recentVisits: Array<{ page: string; createdAt: string }>;
+};
+
 type AdminResourceState =
   | { status: "loading" }
   | { status: "ready" }
@@ -124,6 +132,18 @@ function isAuditLogEntry(value: unknown): value is AuditLogEntry {
   );
 }
 
+function isSiteVisitSummary(value: unknown): value is { success: true; data: SiteVisitSummary } {
+  if (!isRecord(value) || value.success !== true || !isRecord(value.data)) return false;
+  const data = value.data;
+  return typeof data.windowDays === "number" &&
+    typeof data.totalVisits === "number" &&
+    typeof data.visitsToday === "number" &&
+    Array.isArray(data.dailyVisits) &&
+    data.dailyVisits.every((row) => isRecord(row) && typeof row._id === "string" && typeof row.visits === "number") &&
+    Array.isArray(data.recentVisits) &&
+    data.recentVisits.every((visit) => isRecord(visit) && typeof visit.page === "string" && typeof visit.createdAt === "string");
+}
+
 function isUserMutationResponse(
   value: unknown,
   userId: string,
@@ -170,9 +190,10 @@ export function AdminDashboard() {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [reportedPosts, setReportedPosts] = useState<ModerationPost[]>([]);
   const [selectedTab, setSelectedTab] = useState<
-    "overview" | "users" | "reports" | "audit"
+    "overview" | "users" | "reports" | "visits" | "audit"
   >("overview");
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
+  const [siteVisits, setSiteVisits] = useState<SiteVisitSummary | null>(null);
   const [statsState, setStatsState] = useState<AdminResourceState>({
     status: "loading",
   });
@@ -184,11 +205,12 @@ export function AdminDashboard() {
   const [auditState, setAuditState] = useState<AdminResourceState>({
     status: "loading",
   });
+  const [siteVisitsState, setSiteVisitsState] = useState<AdminResourceState>({ status: "loading" });
   const [search, setSearch] = useState("");
   const [accessLoading, setAccessLoading] = useState(true);
   const [accessError, setAccessError] = useState("");
   const [actionError, setActionError] = useState("");
-  const requestIds = useRef({ stats: 0, users: 0, reports: 0, audit: 0 });
+  const requestIds = useRef({ stats: 0, users: 0, reports: 0, audit: 0, visits: 0 });
 
   const loadStats = useCallback(async () => {
     const requestId = ++requestIds.current.stats;
@@ -313,6 +335,7 @@ export function AdminDashboard() {
       currentRequestIds.users += 1;
       currentRequestIds.reports += 1;
       currentRequestIds.audit += 1;
+      currentRequestIds.visits += 1;
     };
   }, []);
 
@@ -480,6 +503,21 @@ export function AdminDashboard() {
     }
   }, []);
 
+  const loadSiteVisits = useCallback(async () => {
+    const requestId = ++requestIds.current.visits;
+    setSiteVisitsState({ status: "loading" });
+    try {
+      const data: unknown = await authService.fetchJson("/api/v1/analytics/visits");
+      if (requestId !== requestIds.current.visits) return;
+      if (!isSiteVisitSummary(data)) throw new Error("Unable to load site visits: invalid response");
+      setSiteVisits(data.data);
+      setSiteVisitsState({ status: "ready" });
+    } catch (err) {
+      if (requestId !== requestIds.current.visits) return;
+      setSiteVisitsState({ status: "error", message: err instanceof Error ? err.message : "Unable to load site visits" });
+    }
+  }, []);
+
   useEffect(() => {
     if (selectedTab !== "audit") {
       return;
@@ -491,6 +529,12 @@ export function AdminDashboard() {
 
     return () => window.clearTimeout(timer);
   }, [loadAuditLogs, selectedTab]);
+
+  useEffect(() => {
+    if (selectedTab !== "visits") return;
+    const timer = window.setTimeout(() => { void loadSiteVisits(); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [loadSiteVisits, selectedTab]);
 
   return (
     <div className="admin-shell min-h-screen p-6">
@@ -516,6 +560,7 @@ export function AdminDashboard() {
             { label: "Overview", value: "overview" },
             { label: "User management", value: "users" },
             { label: "Reports", value: "reports" },
+            { label: "Site visits", value: "visits" },
             { label: "Audit logs", value: "audit" },
           ].map((tab) => (
             <button
@@ -808,6 +853,81 @@ export function AdminDashboard() {
                   </div>
                 ) : null}
               </div>
+            )}
+
+            {selectedTab === "visits" && (
+              <section className="rounded-2xl border border-[#2D1E2F]/10 bg-white p-5 shadow-sm">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-xl font-semibold">Site visits</h2>
+                    <p className="text-sm text-[#2D1E2F]/60">
+                      Anonymous page visits from the last 30 days. No visitor identities or IP addresses are stored.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void loadSiteVisits()}
+                    className="rounded-full border border-[#2D1E2F]/10 bg-white px-4 py-2 text-sm font-semibold text-[#2D1E2F]"
+                  >
+                    Refresh visits
+                  </button>
+                </div>
+                {siteVisitsState.status === "loading" ? (
+                  <p className="text-sm text-[#2D1E2F]/70" role="status">Loading site visits…</p>
+                ) : null}
+                {siteVisitsState.status === "error" ? (
+                  <div className="text-sm text-red-600" role="alert">
+                    <p>{siteVisitsState.message}</p>
+                    <button type="button" onClick={() => void loadSiteVisits()}>Retry loading site visits</button>
+                  </div>
+                ) : null}
+                {siteVisitsState.status === "ready" && siteVisits ? (
+                  <>
+                    <div className="mb-6 grid gap-4 sm:grid-cols-2">
+                      <div className="rounded-xl border border-[#2D1E2F]/10 bg-[#FFF8F0] p-4">
+                        <p className="text-sm font-medium text-[#2D1E2F]/60">Visits in the last 30 days</p>
+                        <p className="mt-1 text-3xl font-semibold">{siteVisits.totalVisits}</p>
+                      </div>
+                      <div className="rounded-xl border border-[#2D1E2F]/10 bg-[#FFF8F0] p-4">
+                        <p className="text-sm font-medium text-[#2D1E2F]/60">Visits today (UTC)</p>
+                        <p className="mt-1 text-3xl font-semibold">{siteVisits.visitsToday}</p>
+                      </div>
+                    </div>
+                    <div className="grid gap-6 lg:grid-cols-2">
+                      <div>
+                        <h3 className="mb-2 font-semibold">Daily visits</h3>
+                        {siteVisits.dailyVisits.length === 0 ? (
+                          <p className="text-sm text-[#2D1E2F]/60">No visits recorded yet.</p>
+                        ) : (
+                          <ul className="divide-y divide-[#2D1E2F]/10">
+                            {siteVisits.dailyVisits.map((day) => (
+                              <li key={day._id} className="flex justify-between py-2 text-sm">
+                                <time dateTime={day._id}>{day._id}</time>
+                                <span>{day.visits} {day.visits === 1 ? "visit" : "visits"}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                      <div>
+                        <h3 className="mb-2 font-semibold">Recent page visits</h3>
+                        {siteVisits.recentVisits.length === 0 ? (
+                          <p className="text-sm text-[#2D1E2F]/60">No visits recorded yet.</p>
+                        ) : (
+                          <ul className="divide-y divide-[#2D1E2F]/10">
+                            {siteVisits.recentVisits.map((visit, index) => (
+                              <li key={`${visit.createdAt}-${index}`} className="flex flex-wrap justify-between gap-2 py-2 text-sm">
+                                <span className="capitalize">{visit.page.replaceAll("-", " ")}</span>
+                                <time dateTime={visit.createdAt}>{new Date(visit.createdAt).toLocaleString()}</time>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    </div>
+                  </>
+                ) : null}
+              </section>
             )}
 
             {selectedTab === "audit" && (

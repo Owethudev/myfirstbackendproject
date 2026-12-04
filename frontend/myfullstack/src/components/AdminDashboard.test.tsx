@@ -28,6 +28,7 @@ type DashboardOptions = {
   loadStats?: () => Promise<unknown>;
   loadReportedPosts?: () => Promise<unknown>;
   loadAuditLogs?: () => Promise<unknown>;
+  loadSiteVisits?: () => Promise<unknown>;
   mutations?: Map<
     string,
     (options?: RequestInit) => Promise<unknown>
@@ -106,6 +107,13 @@ const mountDashboard = async (
         options.loadAuditLogs?.() ??
         Promise.resolve({ success: true, data: [] })
       );
+    }
+
+    if (path === "/api/v1/analytics/visits") {
+      return options.loadSiteVisits?.() ?? Promise.resolve({
+        success: true,
+        data: { windowDays: 30, totalVisits: 0, visitsToday: 0, dailyVisits: [], recentVisits: [] },
+      });
     }
 
     const mutation = options.mutations?.get(path);
@@ -386,5 +394,28 @@ describe("AdminDashboard user search", () => {
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     expect(await screen.findByText("/api/v1/users/stats")).toBeInTheDocument();
     expect(screen.getByText("User 99439011")).toBeInTheDocument();
+  });
+
+  it("loads anonymous site visit totals and recent page activity in the dashboard", async () => {
+    const requests = new Map([["", createDeferred<UserListResponse>()]]);
+    const loadSiteVisits = vi.fn().mockResolvedValue({
+      success: true,
+      data: {
+        windowDays: 30,
+        totalVisits: 28,
+        visitsToday: 4,
+        dailyVisits: [{ _id: "2026-12-04", visits: 4 }],
+        recentVisits: [{ page: "group-details", createdAt: "2026-12-04T09:30:00.000Z" }],
+      },
+    });
+    await mountDashboard(requests, { loadSiteVisits });
+    fireEvent.click(screen.getByRole("button", { name: "Site visits" }));
+
+    expect(await screen.findByText("Visits in the last 30 days")).toBeInTheDocument();
+    expect(screen.getByText("28")).toBeInTheDocument();
+    expect(screen.getByText("4 visits")).toBeInTheDocument();
+    expect(screen.getByText("group details")).toBeInTheDocument();
+    expect(screen.getByText(/No visitor identities or IP addresses are stored/)).toBeInTheDocument();
+    expect(loadSiteVisits).toHaveBeenCalledOnce();
   });
 });

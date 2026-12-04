@@ -64,6 +64,7 @@ const ROUTINE_GUEST_FEED_PATHS = new Set([
 ]);
 
 const shouldSkipAuditRequest = (req) =>
+    (req.method === "POST" && req.path === "/api/v1/analytics/visits") ||
     req.method === "GET" &&
     !req.user &&
     ROUTINE_GUEST_FEED_PATHS.has(req.path);

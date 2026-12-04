@@ -43,6 +43,7 @@ import {
 import { usePaginatedFeed } from "./hooks/usePaginatedFeed.ts";
 import { useAuth } from "./hooks/useAuth.ts";
 import { useSessionTimeout } from "./hooks/useSessionTimeout.ts";
+import { getTrackedPage, recordSiteVisit } from "./services/siteVisitTracker.ts";
 const AdminDashboard = lazy(() =>
   import("./components/AdminDashboard.tsx").then((module) => ({
     default: module.AdminDashboard,
@@ -591,6 +592,7 @@ function AdminRoute({ children }: { children: React.ReactNode }) {
 export function AppRoutes() {
   const location = useLocation();
   const navigate = useNavigate();
+  const trackedPage = getTrackedPage(location.pathname);
   const [isGuest, setIsGuest] = useState(false);
   const { user } = useAuth();
   const isPublicGroupsRoute = location.pathname.startsWith("/groups");
@@ -601,6 +603,10 @@ export function AppRoutes() {
     window.addEventListener("auth:session-expired", redirectToLogin);
     return () => window.removeEventListener("auth:session-expired", redirectToLogin);
   }, [navigate]);
+
+  useEffect(() => {
+    if (trackedPage) void recordSiteVisit(trackedPage);
+  }, [trackedPage]);
 
   return (
     <>

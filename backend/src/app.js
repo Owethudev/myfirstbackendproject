@@ -61,6 +61,7 @@ import commentRouter from "./routes/comment.route.js";
 import auditRouter from "./routes/audit.route.js";
 import groupRouter from "./routes/group.route.js";
 import notificationRouter from "./routes/notification.route.js";
+import siteVisitRouter from "./routes/siteVisit.route.js";
 
 app.use(authMiddleware);
 app.use(auditMiddleware);
@@ -83,6 +84,7 @@ app.use("/api/v1/events", eventPostRouter);
 app.use("/api/v1/audit", auditRouter);
 app.use("/api/v1/groups", groupRouter);
 app.use("/api/v1/notifications", notificationRouter);
+app.use("/api/v1/analytics", siteVisitRouter);
 
 app.use((req, res) => {
     res.status(404).json({
