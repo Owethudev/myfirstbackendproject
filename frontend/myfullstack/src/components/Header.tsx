@@ -45,7 +45,7 @@ export function Header({
                 : "A CREATIVE COMMUNITY"}
           </p>
         </div>
-        <div className="header-actions">
+        <div className="header-actions" data-tour="header-tools">
           {user || isGuest ? (
             <>
               <button

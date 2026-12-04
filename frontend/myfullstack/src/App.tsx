@@ -31,6 +31,7 @@ import { GroupDetailsPage } from "./components/GroupDetailsPage.tsx";
 import { GroupInvitationPage } from "./components/GroupInvitationPage.tsx";
 import { GroupDiscoveryPage } from "./components/GroupDiscoveryPage.tsx";
 import { CommunityNav } from "./components/CommunityNav.tsx";
+import { AppTour } from "./components/AppTour.tsx";
 import { buildApiUrl, getApiErrorMessage, parseJsonResponse } from "./api.ts";
 import { authService } from "./services/authService.ts";
 import { apiClient } from "./services/apiClient.ts";
@@ -44,6 +45,7 @@ import { usePaginatedFeed } from "./hooks/usePaginatedFeed.ts";
 import { useAuth } from "./hooks/useAuth.ts";
 import { useSessionTimeout } from "./hooks/useSessionTimeout.ts";
 import { getTrackedPage, recordSiteVisit } from "./services/siteVisitTracker.ts";
+import { hasCompletedAppTour } from "./services/appTour.ts";
 const AdminDashboard = lazy(() =>
   import("./components/AdminDashboard.tsx").then((module) => ({
     default: module.AdminDashboard,
@@ -111,6 +113,12 @@ function AppShell({
     "projects",
   );
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [dismissedTourFor, setDismissedTourFor] = useState<string | null>(null);
+  const tourIdentity = user ? `user:${user.id || user.username}` : "guest";
+  const isTourActive = dismissedTourFor !== tourIdentity &&
+    (user
+      ? hasSession && !hasCompletedAppTour(user)
+      : isGuest && !hasCompletedAppTour(null));
 
   useSessionTimeout(Boolean(user && hasSession), () => {
     signOut();
@@ -562,6 +570,8 @@ function AppShell({
 
         </>
       ) : null}
+
+      {isTourActive ? <AppTour user={user} onFinish={() => setDismissedTourFor(tourIdentity)} /> : null}
 
       {isRefreshing ? (
         <div className="fixed inset-x-0 top-16 z-40 flex justify-center">
