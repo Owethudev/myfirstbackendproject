@@ -32,6 +32,7 @@ describe("AuthView", () => {
     expect(await screen.findByTestId("orbital-scene")).toBeInTheDocument();
     expect(screen.getByText(/sign in/i)).toBeInTheDocument();
     expect(screen.getByText(/welcome back/i)).toBeInTheDocument();
+    expect(screen.queryByText(/SNPL PORT — CREATIVE COMMUNITY/i)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /browse as a guest/i })).toBeInTheDocument();
     expect(container.querySelector(".auth-panel-icon img")).toBeInTheDocument();
     expect(screen.queryByText(/FORM\s*\/\s*001/i)).not.toBeInTheDocument();

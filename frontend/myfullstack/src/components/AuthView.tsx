@@ -54,7 +54,6 @@ export function AuthView({
       >
         <div className="auth-hero-copy">
           <div className="auth-hero-title">
-            <p className="eyebrow">SNPL PORT — CREATIVE COMMUNITY</p>
             <h2>
               Make room
               <br />
