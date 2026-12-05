@@ -32,7 +32,7 @@ Choose **Forgot password**, enter your email, and follow the reset email if rece
 
 ### How do I update my profile?
 
-Open your account menu while signed in. Username, email, and password updates are supported by the account flow. A separate public profile page was not verified. [Profiles](PROFILES.md)
+The account menu displays your username and email address. Although the backend has account-update capabilities, the current website interface does not provide a verified self-service form for changing these details. For assistance, use the site's official contact/support option. [Profiles](PROFILES.md)
 
 ### Are expired events removed?
 
