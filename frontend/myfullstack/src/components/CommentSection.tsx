@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { MessageCircle } from "lucide-react";
 import { apiClient } from "../services/apiClient.ts";
 import type { CommentItem, UserProfile } from "../types.ts";
@@ -21,6 +21,7 @@ type CommentSectionProps = {
   commentCount: number;
   user: UserProfile | null;
   onCountChange: (postId: string, count: number) => void;
+  actions?: ReactNode;
 };
 
 const initials = (username: string) =>
@@ -36,6 +37,7 @@ export function CommentSection({
   commentCount,
   user,
   onCountChange,
+  actions,
 }: CommentSectionProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [comments, setComments] = useState<CommentItem[]>([]);
@@ -135,18 +137,22 @@ export function CommentSection({
     }
   };
 
+  const toggleButton = (
+    <button
+      type="button"
+      className="comment-toggle"
+      onClick={toggle}
+      aria-label={`${isOpen ? "Hide comments" : "Comments"} (${commentCount})`}
+      aria-expanded={isOpen}
+    >
+      <MessageCircle size={18} aria-hidden="true" />
+      <span>{commentCount}</span>
+    </button>
+  );
+
   return (
-    <section className="comment-section" aria-label="Post comments">
-      <button
-        type="button"
-        className="comment-toggle"
-        onClick={toggle}
-        aria-label={`${isOpen ? "Hide comments" : "Comments"} (${commentCount})`}
-        aria-expanded={isOpen}
-      >
-        <MessageCircle size={18} aria-hidden="true" />
-        <span>{commentCount}</span>
-      </button>
+    <section className="comment-section" aria-label={actions ? "Project actions and comments" : "Post comments"}>
+      {actions ? <div className="project-card-action-row">{toggleButton}{actions}</div> : toggleButton}
       {isOpen ? (
         <div className="comment-panel">
           {user ? (
