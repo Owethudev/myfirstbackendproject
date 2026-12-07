@@ -3,12 +3,12 @@ import { getLegacyEventTimeCutoff, LEGACY_EVENT_TIME_PATTERN } from "../utils/ev
 
 const createEventPost = async (payload) => EventPost.create(payload);
 
-const findEventPosts = async ({ query = {}, skip = 0, limit = 12 }) => {
-  const [items, totalItems] = await Promise.all([
-    EventPost.find(query).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
-    EventPost.countDocuments(query),
-  ]);
-
+const findEventPosts = async ({ query = {}, skip = 0, limit = 12, bounded = false }) => {
+  const find = EventPost.find(query).sort(bounded ? { createdAt: -1, _id: -1 } : { createdAt: -1 }).skip(skip).limit(limit).lean();
+  const count = EventPost.countDocuments(query);
+  const [items, totalItems] = await Promise.all(bounded
+    ? [find.maxTimeMS(2000), count.maxTimeMS(2000)]
+    : [find, count]);
   return { items, totalItems };
 };
 

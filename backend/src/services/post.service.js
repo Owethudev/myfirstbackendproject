@@ -22,6 +22,8 @@ const toPublicPost = ({ _id, name, description, portfolio, author, commentCount,
   _id, name, description, portfolio, author, commentCount, createdAt, updatedAt,
 });
 
+import { buildFeedSearch } from "./feedSearch.js";
+
 const parsePagination = (query) => {
   const page = query?.page ?? "1";
   const limit = query?.limit ?? "12";
@@ -62,18 +64,17 @@ const createPost = async (principal, { name, description, portfolio }) => {
 
 const getPosts = async (query = {}) => {
   const { parsedPage, parsedLimit, skip } = parsePagination(query);
-  const result = await cacheService.getOrLoad(
+  const search = buildFeedSearch(query.search, ["name", "description", "portfolio", "author"]);
+  if (search === null) return createError(400, "Search must be text of at most 80 characters.");
+  const isSearching = Boolean(search.$or);
+  const load = () => findPosts({ query: { moderationStatus: { $ne: "removed" }, ...search }, skip, limit: parsedLimit, bounded: isSearching });
+  // Free text is intentionally not cached: avoid unbounded cache keys and stale matches.
+  const result = isSearching ? await load() : await cacheService.getOrLoad(
     "public-posts",
     `page:${parsedPage}:limit:${parsedLimit}`,
     getPublicFeedCacheTtlSeconds(),
-    () =>
-      findPosts({
-        query: { moderationStatus: { $ne: "removed" } },
-        skip,
-        limit: parsedLimit,
-      }),
+    load,
   );
-
   const totalPages = Math.max(Math.ceil(result.totalItems / parsedLimit), 1);
 
   return createResult(200, {

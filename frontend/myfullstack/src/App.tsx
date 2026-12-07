@@ -22,6 +22,7 @@ import "./design-system.css";
 import { AuthView } from "./components/AuthView.tsx";
 import { EventFeed } from "./components/EventFeed.tsx";
 import { Feed } from "./components/Feed.tsx";
+import { SavedProjectsPage } from "./components/SavedProjectsPage.tsx";
 import { ForgotPasswordPage } from "./components/ForgotPasswordPage.tsx";
 import { Header } from "./components/Header.tsx";
 import { ProfileDrawer } from "./components/ProfileDrawer.tsx";
@@ -107,12 +108,6 @@ function AppShell({
   const { user, hasSession, message, signOut, setMessage } = useAuth();
   const [localMessage, setLocalMessage] = useState("");
   const [loading, setLoading] = useState(false);
-  const postFeed = usePaginatedFeed<PostItem>("/api/v1/posts/getPosts", 6);
-  const eventFeed = usePaginatedFeed<EventItem>("/api/v1/events/getEvents", 12);
-  const loadPostPage = postFeed.loadPage;
-  const loadEventPage = eventFeed.loadPage;
-  const { items: posts } = postFeed;
-  const { items: events } = eventFeed;
   const [postForm, setPostForm] = useState<PostForm>(EMPTY_POST_FORM);
   const [eventForm, setEventForm] = useState<EventForm>(EMPTY_EVENT_FORM);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
@@ -125,6 +120,20 @@ function AppShell({
     "projects",
   );
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(searchTerm.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [searchTerm]);
+  const appliedSearch = isSearchOpen ? debouncedSearch : "";
+  const projectQuery = activeFeed === "projects" ? appliedSearch : "";
+  const eventQuery = activeFeed === "events" ? appliedSearch : "";
+  const postFeed = usePaginatedFeed<PostItem>("/api/v1/posts/getPosts", 6, projectQuery);
+  const eventFeed = usePaginatedFeed<EventItem>("/api/v1/events/getEvents", 12, eventQuery);
+  const loadPostPage = postFeed.loadPage;
+  const loadEventPage = eventFeed.loadPage;
+  const { items: posts } = postFeed;
+  const { items: events } = eventFeed;
   const [dismissedTourFor, setDismissedTourFor] = useState<string | null>(null);
   const tourIdentity = user ? `user:${user.id || user.username}` : "guest";
   const isTourActive = dismissedTourFor !== tourIdentity &&
@@ -163,22 +172,6 @@ function AppShell({
     }
   };
 
-  const normalizedSearch = searchTerm.trim().toLowerCase();
-
-  const filteredPosts = posts.filter((post) => {
-    if (!normalizedSearch) return true;
-    return [post.name, post.description, post.portfolio, post.author]
-      .filter(Boolean)
-      .some((value) => String(value).toLowerCase().includes(normalizedSearch));
-  });
-
-  const filteredEvents = events.filter((event) => {
-    if (!normalizedSearch) return true;
-    return [event.name, event.location, event.theme, event.time, event.author]
-      .filter(Boolean)
-      .some((value) => String(value).toLowerCase().includes(normalizedSearch));
-  });
-
   const refreshCommunityData = useCallback(async () => {
     await Promise.all([loadPostPage(1), loadEventPage(1)]);
   }, [loadEventPage, loadPostPage]);
@@ -187,12 +180,10 @@ function AppShell({
     if (getStoredToken()) {
       void authService.fetchJson("/api/v1/users/session").catch(() => undefined);
     }
-    const runRefresh = async () => {
-      await refreshCommunityData();
-    };
+  }, [user?.id]);
 
-    void runRefresh();
-  }, [refreshCommunityData, user?.id]);
+  useEffect(() => { void loadPostPage(1); }, [loadPostPage, user?.id]);
+  useEffect(() => { void loadEventPage(1); }, [loadEventPage, user?.id]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -422,7 +413,15 @@ function AppShell({
           selectFeed(scope);
         }}
         onSearchTermChange={setSearchTerm}
-        onToggleSearch={() => setIsSearchOpen((value) => !value)}
+        onToggleSearch={() => {
+          if (isSearchOpen) {
+            setSearchTerm("");
+            setDebouncedSearch("");
+          } else {
+            setSearchScope(activeFeed);
+          }
+          setIsSearchOpen(!isSearchOpen);
+        }}
         onOpenProfile={() => setIsProfileMenuOpen(true)}
         onLeaveGuest={() => {
           setIsGuest(false);
@@ -501,7 +500,9 @@ function AppShell({
                   transition={{ duration: 0.2 }}
                 >
                 <Feed
-                  posts={filteredPosts}
+                  key={user?.id ?? "guest"}
+                  posts={posts}
+                  isSearching={Boolean(projectQuery)}
                   user={user}
                   viewMode={feedLayout}
                   requestState={postFeed.requestState}
@@ -540,7 +541,8 @@ function AppShell({
                   transition={{ duration: 0.2 }}
                 >
                 <EventFeed
-                  events={filteredEvents}
+                  events={events}
+                  isSearching={Boolean(eventQuery)}
                   user={user}
                   viewMode={feedLayout}
                   requestState={eventFeed.requestState}
@@ -654,6 +656,7 @@ export function AppRoutes() {
             <Route path="/events" element={<AppShell isGuest={isGuest} setIsGuest={setIsGuest} initialFeed="events" />} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
             <Route path="/reset-password/:token" element={<ResetPasswordPage />} />
+            <Route path="/saved-projects" element={user ? <SavedProjectsPage key={user.id} /> : <Navigate to="/" replace />} />
             <Route path="/notifications" element={user ? <NotificationsPage user={user} /> : <Navigate to="/" replace />} />
             <Route path="/groups" element={<GroupDiscoveryPage />} />
             <Route path="/groups/invitations/:invitationId" element={<GroupInvitationPage />} />

@@ -3,12 +3,12 @@ import { Comment } from "../models/comment.model.js";
 
 const createPost = async (payload) => Post.create(payload);
 
-const findPosts = async ({ query, skip, limit, sort = { createdAt: -1 } }) => {
-  const [items, totalItems] = await Promise.all([
-    Post.find(query).sort(sort).skip(skip).limit(limit).lean(),
-    Post.countDocuments(query),
-  ]);
-
+const findPosts = async ({ query, skip, limit, sort = { createdAt: -1 }, bounded = false }) => {
+  const find = Post.find(query).sort(bounded ? { ...sort, _id: -1 } : sort).skip(skip).limit(limit).lean();
+  const count = Post.countDocuments(query);
+  const [items, totalItems] = await Promise.all(bounded
+    ? [find.maxTimeMS(2000), count.maxTimeMS(2000)]
+    : [find, count]);
   return { items, totalItems };
 };
 
