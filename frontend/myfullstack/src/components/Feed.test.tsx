@@ -99,7 +99,8 @@ describe("Feed portfolio links", () => {
 const project = {
   _id: "demo-project",
   name: "Campus Event Atlas",
-  author: "creator",
+  author: "original_name",
+  canManage: true,
   description: "Discover campus workshops and meetups.",
   portfolio: "https://example.com",
   commentCount: 1,
@@ -123,7 +124,7 @@ describe("project feed card", () => {
 
     render(
       <Feed
-        posts={[project, { ...project, _id: "other-project", name: "Other project", author: "other" }]}
+        posts={[project, { ...project, _id: "other-project", name: "Other project", author: "creator", canManage: false }]}
         user={{ id: "owner-id", username: "creator", email: "creator@example.test" }}
         viewMode={viewMode}
         requestState={{ status: "ready" }}

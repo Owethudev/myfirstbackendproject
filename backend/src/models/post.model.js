@@ -20,6 +20,11 @@ const postSchema = new Schema(
             trim: true,
         },
 
+        ownerId: {
+            type: Schema.Types.ObjectId,
+            ref: "User",
+            immutable: true,
+        },
         author: {
             type: String,
             trim: true,

@@ -11,17 +11,28 @@ const getContentAuthor = (principal) => {
   return principal.username.trim();
 };
 
-const canManageContent = (principal, author) => {
-  if (!principal || !["user", "admin"].includes(principal.role)) {
-    return false;
-  }
-
-  if (principal.role === "admin") {
-    return true;
-  }
-
-  return typeof author === "string" && getContentAuthor(principal) === author;
+const OBJECT_ID = /^[a-f0-9]{24}$/i;
+const getContentOwnerId = (principal) => {
+  const id = typeof principal?.id === "string" ? principal.id : "";
+  return getContentAuthor(principal) && OBJECT_ID.test(id) ? id.toLowerCase() : null;
 };
+
+const hasBoundOwner = (content) => content?.ownerId != null;
+
+const isContentOwner = (principal, content) => {
+  const ownerId = getContentOwnerId(principal);
+  return Boolean(ownerId && hasBoundOwner(content) && String(content.ownerId).toLowerCase() === ownerId);
+};
+
+const contentWriteFilter = (principal, content) => {
+  if (principal?.role === "admin" && getContentOwnerId(principal)) return {};
+  if (!isContentOwner(principal, content)) return null;
+  return { ownerId: getContentOwnerId(principal) };
+};
+
+const withContentCapability = (item, principal, content) => getContentOwnerId(principal)
+  ? { ...item, canManage: isContentOwner(principal, content) }
+  : item;
 
 const pickPostContentUpdates = (payload = {}) => {
   const updates = {};
@@ -34,4 +45,4 @@ const pickPostContentUpdates = (payload = {}) => {
   return updates;
 };
 
-export { canManageContent, getContentAuthor, pickPostContentUpdates };
+export { contentWriteFilter, getContentAuthor, getContentOwnerId, isContentOwner, pickPostContentUpdates, withContentCapability };

@@ -118,7 +118,7 @@ export function EventFeed({
                 </div>
 
                 <div className="content-card-footer">
-                  {user && event.author === user.username ? (
+                  {user && event.canManage === true ? (
                     <button
                       type="button"
                       className="delete-content-button"

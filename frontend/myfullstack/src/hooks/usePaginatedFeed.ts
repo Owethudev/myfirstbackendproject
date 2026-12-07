@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { buildApiUrl, getApiErrorMessage, parseJsonResponse, withCommunityRequestDeadline } from "../api.ts";
 import type { FeedRequestState } from "../types.ts";
+import { getStoredToken } from "../services/sessionManager.ts";
 
 const FEED_CACHE_TTL_MS = 2 * 60 * 1000;
 const FEED_CACHE_PREFIX = "snpl:public-feed:v2:";
@@ -16,10 +17,11 @@ type CachedFeed<T> = PaginatedResponse<T> & { savedAt: number };
 const getFailureMessage = (payload: unknown, fallback: string) =>
   getApiErrorMessage(payload, fallback);
 
-export function usePaginatedFeed<T extends { _id: string }>(
+export function usePaginatedFeed<T extends { _id: string; canManage?: boolean }>(
   endpoint: string,
   pageSize: number,
   search = "",
+  viewerId?: string,
 ) {
   const cacheKey = `${FEED_CACHE_PREFIX}${endpoint}:limit:${pageSize}`;
   const cachedFeed = (() => {
@@ -51,6 +53,8 @@ export function usePaginatedFeed<T extends { _id: string }>(
   const requestId = useRef(0);
   const [resultSearch, setResultSearch] = useState("");
   const resultSearchRef = useRef("");
+  const [resultViewer, setResultViewer] = useState(viewerId);
+  const resultViewerRef = useRef(viewerId);
   const cachedFeedSavedAt = cachedFeed?.savedAt;
 
   useEffect(() => {
@@ -83,10 +87,12 @@ export function usePaginatedFeed<T extends { _id: string }>(
 
       try {
         const { response, data } = await withCommunityRequestDeadline(async (signal) => {
-          const response = await fetch(
-            buildApiUrl(`${endpoint}?${params}`),
-            { signal },
-          );
+          const token = viewerId ? getStoredToken() : null;
+          const response = await fetch(buildApiUrl(`${endpoint}?${params}`), {
+            signal,
+            credentials: "include",
+            ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
+          });
           const data = await parseJsonResponse<PaginatedResponse<T> & { message?: string }>(
             response,
           );
@@ -109,10 +115,13 @@ export function usePaginatedFeed<T extends { _id: string }>(
 
         if (currentRequestId !== requestId.current) return;
 
+        const sameViewer = resultViewerRef.current === viewerId;
+        resultViewerRef.current = viewerId;
+        setResultViewer(viewerId);
         resultSearchRef.current = search;
         setResultSearch(search);
         setItems((current) =>
-          append ? [...current, ...data.items] : data.items,
+          append && sameViewer ? [...current, ...data.items] : data.items,
         );
         setCurrentPage(data.currentPage);
         setHasNextPage(data.hasNextPage);
@@ -121,7 +130,16 @@ export function usePaginatedFeed<T extends { _id: string }>(
           try {
             window.sessionStorage.setItem(
               cacheKey,
-              JSON.stringify({ ...data, savedAt: Date.now() }),
+              JSON.stringify({
+                ...data,
+                // This tab's cached feed is shared across sign-ins. Store only display data.
+                items: data.items.map((item) => {
+                  const publicItem = { ...item };
+                  delete publicItem.canManage;
+                  return publicItem;
+                }),
+                savedAt: Date.now(),
+              }),
             );
           } catch {
             // Storage can be disabled or full; the live feed still works.
@@ -130,12 +148,14 @@ export function usePaginatedFeed<T extends { _id: string }>(
       } catch (error) {
         if (currentRequestId !== requestId.current) return;
 
-        if (resultSearchRef.current !== search) {
+        if (resultSearchRef.current !== search || resultViewerRef.current !== viewerId) {
           setItems([]);
           setHasNextPage(false);
           setCurrentPage(1);
           resultSearchRef.current = search;
           setResultSearch(search);
+          resultViewerRef.current = viewerId;
+          setResultViewer(viewerId);
         }
         setRequestState({
           status: "error",
@@ -150,7 +170,7 @@ export function usePaginatedFeed<T extends { _id: string }>(
         }
       }
     },
-    [cacheKey, endpoint, pageSize, search],
+    [cacheKey, endpoint, pageSize, search, viewerId],
   );
 
   const removeItem = useCallback((id: string) => {
@@ -163,7 +183,7 @@ export function usePaginatedFeed<T extends { _id: string }>(
     ));
   }, []);
 
-  const sameQuery = resultSearch === search;
+  const sameQuery = resultSearch === search && resultViewer === viewerId;
   return {
     items: sameQuery ? items : [],
     currentPage: sameQuery ? currentPage : 1,

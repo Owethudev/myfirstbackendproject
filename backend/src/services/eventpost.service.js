@@ -6,11 +6,15 @@ import {
   findEventPostById,
   findEventPosts,
 } from "../repositories/eventpost.repository.js";
-import { canManageContent, getContentAuthor } from "./contentOwnership.js";
+import { contentWriteFilter, getContentAuthor, getContentOwnerId, withContentCapability } from "./contentOwnership.js";
 import { cacheService, getPublicFeedCacheTtlSeconds } from "./cache.service.js";
 import { resolveEventAt } from "../utils/eventTime.js";
 
 import { buildFeedSearch } from "./feedSearch.js";
+
+const toPublicEvent = ({ _id, name, location, theme, time, eventAt, author, createdAt, updatedAt }) => ({
+  _id, name, location, theme, time, eventAt, author, createdAt, updatedAt,
+});
 
 const parsePagination = (query = {}) => {
   const page = query.page ?? "1";
@@ -33,7 +37,8 @@ const createEventPost = async (principal, { name, location, theme, time, eventAt
   }
 
   const author = getContentAuthor(principal);
-  if (!author) {
+  const ownerId = getContentOwnerId(principal);
+  if (!author || !ownerId) {
     return createError(401, "Session expired.");
   }
 
@@ -44,16 +49,17 @@ const createEventPost = async (principal, { name, location, theme, time, eventAt
     time,
     eventAt: parsedEventAt,
     author,
+    ownerId,
   });
   await cacheService.invalidate("public-events");
 
   return createResult(201, {
     message: "Event created successfully",
-    event,
+    event: withContentCapability(toPublicEvent(event), principal, event),
   });
 };
 
-const getEventPosts = async (query = {}) => {
+const getEventPosts = async (query = {}, principal = null) => {
   const { parsedPage, parsedLimit, skip } = parsePagination(query);
   const search = buildFeedSearch(query.search, ["name", "location", "theme", "time", "author"]);
   if (search === null) return createError(400, "Search must be text of at most 80 characters.");
@@ -73,7 +79,7 @@ const getEventPosts = async (query = {}) => {
     totalPages,
     totalItems: result.totalItems,
     hasNextPage: parsedPage < totalPages,
-    items: result.items,
+    items: result.items.map((event) => withContentCapability(toPublicEvent(event), principal, event)),
   });
 };
 
@@ -83,11 +89,12 @@ const deleteEventPost = async (id, principal) => {
     return createError(404, "Event not found");
   }
 
-  if (!canManageContent(principal, event.author)) {
+  const filter = contentWriteFilter(principal, event);
+  if (!filter) {
     return createError(403, "You are not authorized to delete this event");
   }
 
-  await deleteEventPostById(id);
+  if (!await deleteEventPostById(id, filter)) return createError(409, "Event changed; refresh before trying again.");
   await cacheService.invalidate("public-events");
 
   return createResult(200, { message: "Event deleted successfully" });

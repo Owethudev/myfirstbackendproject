@@ -31,6 +31,11 @@ const eventPostSchema = new Schema(
 			type: Date,
 		},
 
+		ownerId: {
+		    type: Schema.Types.ObjectId,
+		    ref: "User",
+		    immutable: true,
+		},
 		author: {
 			type: String,
 			trim: true,

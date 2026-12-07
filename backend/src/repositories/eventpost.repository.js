@@ -14,7 +14,7 @@ const findEventPosts = async ({ query = {}, skip = 0, limit = 12, bounded = fals
 
 const findEventPostById = async (id) => EventPost.findById(id);
 
-const deleteEventPostById = async (id) => EventPost.findByIdAndDelete(id);
+const deleteEventPostById = async (id, filter) => EventPost.findOneAndDelete({ _id: id, ...filter });
 
 const deleteExpiredEventPosts = async (now = new Date()) => EventPost.deleteMany({
   $or: [
