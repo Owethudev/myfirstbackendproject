@@ -16,18 +16,21 @@ test("event creation stores its validated absolute expiration time", async (t) =
   });
 
   const result = await createEventPost(
-    { id: "user-1", username: "event_host", role: "user" },
-    { name: "Dev Meetup", location: "Online", theme: "AI tools", time: "2026-12-04T12:00", eventAt: "2026-12-04T10:00:00.000Z" },
+    { id: "1234567890abcdef12345678", username: "event_host", role: "user" },
+    { name: "Dev Meetup", location: "Online", theme: "AI tools", time: "2026-12-04T12:00", eventAt: "2026-12-04T10:00:00.000Z", ownerId: "abcdef1234567890abcdef12" },
   );
 
   assert.equal(result.statusCode, 201);
   assert.equal(createdPayload.eventAt.toISOString(), "2026-12-04T10:00:00.000Z");
   assert.equal(createdPayload.time, "2026-12-04T12:00");
+  assert.equal(createdPayload.ownerId, "1234567890abcdef12345678");
+  assert.equal(result.payload.event.canManage, true);
+  assert.equal(Object.hasOwn(result.payload.event, "ownerId"), false);
 });
 
 test("event creation rejects unparseable dates", async () => {
   const result = await createEventPost(
-    { id: "user-1", username: "event_host", role: "user" },
+    { id: "1234567890abcdef12345678", username: "event_host", role: "user" },
     { name: "Dev Meetup", location: "Online", theme: "AI tools", time: "not-a-date" },
   );
 

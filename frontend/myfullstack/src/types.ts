@@ -32,6 +32,7 @@ export type PostItem = {
   description: string;
   portfolio: string;
   author?: string;
+  canManage?: boolean;
   createdAt?: string;
   commentCount?: number;
 };
@@ -53,6 +54,7 @@ export type EventItem = {
   time: string;
   eventAt?: string;
   author?: string;
+  canManage?: boolean;
   createdAt?: string;
 };
 

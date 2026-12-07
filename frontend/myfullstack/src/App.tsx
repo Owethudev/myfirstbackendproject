@@ -128,8 +128,8 @@ function AppShell({
   const appliedSearch = isSearchOpen ? debouncedSearch : "";
   const projectQuery = activeFeed === "projects" ? appliedSearch : "";
   const eventQuery = activeFeed === "events" ? appliedSearch : "";
-  const postFeed = usePaginatedFeed<PostItem>("/api/v1/posts/getPosts", 6, projectQuery);
-  const eventFeed = usePaginatedFeed<EventItem>("/api/v1/events/getEvents", 12, eventQuery);
+  const postFeed = usePaginatedFeed<PostItem>("/api/v1/posts/getPosts", 6, projectQuery, user?.id);
+  const eventFeed = usePaginatedFeed<EventItem>("/api/v1/events/getEvents", 12, eventQuery, user?.id);
   const loadPostPage = postFeed.loadPage;
   const loadEventPage = eventFeed.loadPage;
   const { items: posts } = postFeed;

@@ -16,7 +16,7 @@ const createEventPost = async (req, res) => {
 
 const getEventPosts = async (req, res) => {
     try {
-        const result = await getEventPostsService(req.query);
+        const result = await getEventPostsService(req.query, req.user);
         return res.status(result.statusCode).json(result.payload);
     } catch (error) {
         return handleControllerError(res, error, "Internal server error");

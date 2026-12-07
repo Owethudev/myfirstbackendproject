@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { COMMUNITY_REQUEST_TIMEOUT_MS } from "../api.ts";
 import { usePaginatedFeed } from "./usePaginatedFeed";
 
-type TestPost = { _id: string; name: string };
+type TestPost = { _id: string; name: string; canManage?: boolean };
 
 const createResponse = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), {
@@ -22,6 +22,26 @@ const createDeferred = <T,>() => {
 describe("usePaginatedFeed", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+
+  it("keeps owner controls out of the public cache and discards the previous viewer's controls", async () => {
+    window.sessionStorage.clear();
+    const payload = { currentPage: 1, hasNextPage: false, items: [{ _id: "project", name: "Project", canManage: true }] };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(createResponse(200, payload)));
+    const { result, rerender } = renderHook(({ viewerId }) =>
+      usePaginatedFeed<TestPost>("/api/v1/posts/getPosts", 6, "", viewerId),
+      { initialProps: { viewerId: "first-viewer" } },
+    );
+
+    await act(async () => { await result.current.loadPage(); });
+    expect(result.current.items[0].canManage).toBe(true);
+    const cache = window.sessionStorage.getItem("snpl:public-feed:v2:/api/v1/posts/getPosts:limit:6");
+    expect(cache).toContain("Project");
+    expect(cache).not.toContain("canManage");
+    rerender({ viewerId: "second-viewer" });
+    expect(result.current.items).toEqual([]);
+    window.sessionStorage.clear();
   });
 
   it("distinguishes a successful empty result from a failed request", async () => {

@@ -14,9 +14,9 @@ const findPosts = async ({ query, skip, limit, sort = { createdAt: -1 }, bounded
 
 const findPostById = async (id) => Post.findById(id);
 
-const findPostByIdAndUpdate = async (id, updates) => Post.findByIdAndUpdate(id, updates, { new: true });
+const findPostByIdAndUpdate = async (id, updates, filter) => Post.findOneAndUpdate({ _id: id, ...filter }, updates, { new: true });
 
-const deletePostById = async (id) => Post.findByIdAndDelete(id);
+const deletePostById = async (id, filter) => Post.findOneAndDelete({ _id: id, ...filter });
 
 const deleteCommentsForPost = async (id) => Comment.deleteMany({ post: id });
 

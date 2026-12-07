@@ -21,7 +21,7 @@ const createPost = async (req, res) => {
 
 const getPosts = async (req, res) => {
     try {
-        const result = await getPostsService(req.query);
+        const result = await getPostsService(req.query, req.user);
         return res.status(result.statusCode).json(result.payload);
     } catch (error) {
         return handleControllerError(res, error, "Internal server error");

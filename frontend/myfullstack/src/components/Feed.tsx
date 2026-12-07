@@ -174,7 +174,7 @@ export function Feed({
                         <Bookmark size={16} fill={bookmarks.isSaved(post._id) ? "currentColor" : "none"} aria-hidden="true" />
                         {bookmarks.isSaved(post._id) ? "Saved" : "Save"}
                       </button>
-                      {post.author === user.username ? (
+                      {post.canManage === true ? (
                         <button
                           type="button"
                           className="delete-content-button"

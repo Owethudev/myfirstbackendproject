@@ -9,9 +9,11 @@ import {
   savePost,
 } from "../repositories/post.repository.js";
 import {
-  canManageContent,
+  contentWriteFilter,
   getContentAuthor,
+  getContentOwnerId,
   pickPostContentUpdates,
+  withContentCapability,
 } from "./contentOwnership.js";
 import { buildPostReviewUpdates } from "./postModeration.js";
 import { cacheService, getPublicFeedCacheTtlSeconds } from "./cache.service.js";
@@ -46,7 +48,8 @@ const createPost = async (principal, { name, description, portfolio }) => {
   }
 
   const author = getContentAuthor(principal);
-  if (!author) {
+  const ownerId = getContentOwnerId(principal);
+  if (!author || !ownerId) {
     return createError(401, "Session expired.");
   }
 
@@ -55,16 +58,17 @@ const createPost = async (principal, { name, description, portfolio }) => {
     description,
     portfolio: safePortfolioUrl,
     author,
+    ownerId,
   });
   await cacheService.invalidate("public-posts");
 
   return createResult(201, {
     message: "Post created successfully",
-    post: toPublicPost(post),
+    post: withContentCapability(toPublicPost(post), principal, post),
   });
 };
 
-const getPosts = async (query = {}) => {
+const getPosts = async (query = {}, principal = null) => {
   const { parsedPage, parsedLimit, skip } = parsePagination(query);
   const search = buildFeedSearch(query.search, ["name", "description", "portfolio", "author"]);
   if (search === null) return createError(400, "Search must be text of at most 80 characters.");
@@ -84,7 +88,7 @@ const getPosts = async (query = {}) => {
     totalPages,
     totalItems: result.totalItems,
     hasNextPage: parsedPage < totalPages,
-    items: result.items.map(toPublicPost),
+    items: result.items.map((post) => withContentCapability(toPublicPost(post), principal, post)),
   });
 };
 
@@ -159,11 +163,12 @@ const updatePost = async (id, principal, payload = {}) => {
     return createError(404, "Post not found");
   }
 
-  if (!canManageContent(principal, existingPost.author)) {
+  const filter = contentWriteFilter(principal, existingPost);
+  if (!filter) {
     return createError(403, "You are not authorized to update this post");
   }
 
-  const post = await findPostByIdAndUpdate(id, updates, { new: true });
+  const post = await findPostByIdAndUpdate(id, updates, filter);
   if (!post) {
     return createError(404, "Post not found");
   }
@@ -171,7 +176,7 @@ const updatePost = async (id, principal, payload = {}) => {
 
   return createResult(200, {
     message: "Post updated successfully",
-    post: toPublicPost(post),
+    post: withContentCapability(toPublicPost(post), principal, post),
   });
 };
 
@@ -181,11 +186,12 @@ const deletePost = async (id, principal) => {
     return createError(404, "Post not found");
   }
 
-  if (!canManageContent(principal, post.author)) {
+  const filter = contentWriteFilter(principal, post);
+  if (!filter) {
     return createError(403, "You are not authorized to delete this post");
   }
 
-  await deletePostById(id);
+  if (!await deletePostById(id, filter)) return createError(409, "Post changed; refresh before trying again.");
   await deleteCommentsForPost(id);
   await cacheService.invalidate("public-posts");
 
