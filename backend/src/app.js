@@ -8,6 +8,10 @@ import { generalApiLimiter } from "./middleware/rateLimiter.middleware.js";
 const app = express();
 
 app.disable("x-powered-by");
+app.use((_req, res, next) => {
+    res.set("X-Content-Type-Options", "nosniff");
+    next();
+});
 // Render's public proxy adds X-Forwarded-For before requests reach Express.
 app.set("trust proxy", 1);
 
@@ -17,10 +21,6 @@ app.use("/api", (_req, res, next) => {
     res.set("Cache-Control", "private, no-store");
     next();
 });
-
-// This middleware allows the server to parse incoming JSON requests.
-app.use(express.json({ limit: "1mb" }));
-app.use(express.urlencoded({ extended: false, limit: "1mb" }));
 
 const getAllowedOrigins = () => new Set(
     (process.env.CORS_ORIGINS || process.env.FRONTEND_URL || DEFAULT_FRONTEND_ORIGIN)
@@ -34,24 +34,24 @@ const STATE_CHANGING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 // This middleware restricts cross-origin requests to configured frontend origins and handles preflight requests.
 app.use((req, res, next) => {
     const requestOrigin = req.headers.origin;
-    const allowedOrigins = getAllowedOrigins();
+    const trustedOrigin = Boolean(requestOrigin && getAllowedOrigins().has(requestOrigin));
+    res.vary("Origin");
     if (
         requestOrigin &&
         STATE_CHANGING_METHODS.has(req.method) &&
-        !allowedOrigins.has(requestOrigin)
+        !trustedOrigin
     ) {
         return res.status(403).json({
             success: false,
             message: "Request origin is not allowed.",
         });
     }
-    if (requestOrigin && allowedOrigins.has(requestOrigin)) {
+    if (trustedOrigin) {
         res.header("Access-Control-Allow-Origin", requestOrigin);
-        res.header("Vary", "Origin");
+        res.header("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept, Authorization, Idempotency-Key");
+        res.header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+        res.header("Access-Control-Allow-Credentials", "true");
     }
-    res.header("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept, Authorization, Idempotency-Key");
-    res.header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
-    res.header("Access-Control-Allow-Credentials", "true");
 
     if (req.method === "OPTIONS") {
         return res.sendStatus(200);
@@ -72,9 +72,13 @@ import notificationRouter from "./routes/notification.route.js";
 import siteVisitRouter from "./routes/siteVisit.route.js";
 import bookmarkRouter from "./routes/bookmark.route.js";
 
+// The IP budget does not depend on session identity. Enforce it before
+// parsing request bodies or doing session/database work.
+app.use(generalApiLimiter);
+app.use(express.json({ limit: "1mb" }));
+app.use(express.urlencoded({ extended: false, limit: "1mb" }));
 app.use(authMiddleware);
 app.use(auditMiddleware);
-app.use(generalApiLimiter);
 
 app.get("/health", (req, res) => {
     res.status(200).json({
@@ -124,11 +128,20 @@ app.use((error, req, res, next) => {
         });
     }
 
+    if (error?.type === "entity.too.large" || error?.type === "parameters.too.many") {
+        return res.status(413).json({ success: false, message: "Request payload is too large." });
+    }
+
+    if (error?.type === "encoding.unsupported" || error?.type === "charset.unsupported") {
+        return res.status(415).json({ success: false, message: "Request encoding is not supported." });
+    }
+
     if (error && typeof error === "object" && "statusCode" in error && "payload" in error) {
         return res.status(error.statusCode).json(error.payload);
     }
 
-    console.error("Unhandled request error", { method: req.method, path: req.path, error });
+    // Parser/driver errors and request paths may contain credentials or user data.
+    console.error("Unhandled request error", { method: req.method });
 
     return res.status(500).json({
         success: false,

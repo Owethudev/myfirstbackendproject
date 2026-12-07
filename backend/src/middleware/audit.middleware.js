@@ -26,7 +26,6 @@ const sanitizeObject = (value) => {
 const sanitizeAuditPath = (requestUrl) => {
     const url = String(requestUrl || "");
     const hashIndex = url.indexOf("#");
-    const fragment = hashIndex === -1 ? "" : url.slice(hashIndex);
     const urlWithoutFragment = hashIndex === -1 ? url : url.slice(0, hashIndex);
     const queryIndex = urlWithoutFragment.indexOf("?");
     const pathname =
@@ -41,7 +40,7 @@ const sanitizeAuditPath = (requestUrl) => {
     );
 
     if (!query) {
-        return `${safePathname}${fragment}`;
+        return safePathname;
     }
 
     const searchParams = new URLSearchParams(query);
@@ -54,7 +53,7 @@ const sanitizeAuditPath = (requestUrl) => {
     }
 
     const safeQuery = safeSearchParams.toString();
-    return `${safePathname}${safeQuery ? `?${safeQuery}` : ""}${fragment}`;
+    return `${safePathname}${safeQuery ? `?${safeQuery}` : ""}`;
 };
 
 const ROUTINE_GUEST_FEED_PATHS = new Set([
@@ -89,8 +88,8 @@ const auditMiddleware = (req, res, next) => {
             auditRecord.statusCode = res.statusCode;
             auditRecord.durationMs = Date.now() - startTime;
             await auditRecord.save();
-        } catch (error) {
-            console.error("Failed to save audit log:", error);
+        } catch {
+            console.error("Failed to save audit log.");
         }
     });
 
