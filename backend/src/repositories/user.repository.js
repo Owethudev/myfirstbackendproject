@@ -34,6 +34,14 @@ const buildActiveResetTokenQuery = (token, now = new Date()) => ({
 const findUserByResetToken = async (token, now = new Date()) =>
   User.findOne(buildActiveResetTokenQuery(token, now));
 
+const replacePasswordUsingResetToken = async (userId, token, passwordHash, now = new Date()) => {
+  const result = await User.updateOne(
+    { _id: userId, ...buildActiveResetTokenQuery(token, now) },
+    { $set: { password: passwordHash }, $unset: { resetPasswordToken: 1, resetPasswordExpires: 1 } },
+  );
+  return result.modifiedCount === 1;
+};
+
 const findUsers = async ({ query = {}, skip = 0, limit = 20, sort = { createdAt: -1 } }) => {
   const [items, totalItems] = await Promise.all([
     User.find(query).select("-password -verificationToken -verificationTokenExpires -resetPasswordToken -resetPasswordExpires").sort(sort).skip(skip).limit(limit),
@@ -59,6 +67,7 @@ export {
   consumeUserVerificationToken,
   buildActiveResetTokenQuery,
   findUserByResetToken,
+  replacePasswordUsingResetToken,
   findUsers,
   countUsers,
   countPosts,
@@ -74,6 +83,7 @@ export default {
   consumeUserVerificationToken,
   buildActiveResetTokenQuery,
   findUserByResetToken,
+  replacePasswordUsingResetToken,
   findUsers,
   countUsers,
   countPosts,
