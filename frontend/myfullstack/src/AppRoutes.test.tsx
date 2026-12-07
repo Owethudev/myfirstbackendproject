@@ -153,6 +153,22 @@ describe("persistent community navigation", () => {
     expect(container.querySelector(".project-card-cover")).not.toHaveAttribute("style");
   });
 
+  it("keeps a guest's feed layout after returning to the app", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () =>
+      new Response(JSON.stringify({ currentPage: 1, hasNextPage: false, items: [] })),
+    ));
+    const firstVisit = renderAppAt("/");
+    fireEvent.click(screen.getByRole("button", { name: /browse as a guest/i }));
+    fireEvent.click(await screen.findByRole("button", { name: "List" }));
+    expect(screen.getByRole("button", { name: "List" })).toHaveAttribute("aria-pressed", "true");
+    firstVisit.unmount();
+
+    renderAppAt("/");
+    fireEvent.click(screen.getByRole("button", { name: /browse as a guest/i }));
+    expect(await screen.findByRole("button", { name: "List" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Grid" })).toHaveAttribute("aria-pressed", "false");
+  });
+
   it("keeps the return-to-top button in the mint and teal design system", async () => {
     const scrollTo = vi.fn();
     vi.stubGlobal("scrollTo", scrollTo);

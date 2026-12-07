@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, Plus, Search, Users } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
+import { withCommunityRequestDeadline } from "../api.ts";
 import { apiClient } from "../services/apiClient.ts";
 import { useAuth } from "../hooks/useAuth.ts";
 
@@ -45,9 +46,16 @@ export function GroupDiscoveryPage() {
     if (search) params.set("search", search);
     if (category) params.set("category", category);
     const endpoint = view === "mine" ? "/api/v1/groups/mine" : "/api/v1/groups";
-    void apiClient.get(`${endpoint}?${params.toString()}`)
+    void withCommunityRequestDeadline((signal) =>
+      apiClient.get(`${endpoint}?${params.toString()}`, { signal }),
+    )
       .then((response) => {
-        if (isMounted) setLoaded({ key: requestKey, result: response as DiscoveryResponse });
+        const result = response as Partial<DiscoveryResponse> | null;
+        if (!Array.isArray(result?.data) || typeof result.pagination?.total !== "number"
+          || typeof result.pagination.pages !== "number") {
+          throw new Error("Unable to load groups. Please try again.");
+        }
+        if (isMounted) setLoaded({ key: requestKey, result: result as DiscoveryResponse });
       })
       .catch((requestError: unknown) => {
         if (isMounted) setLoaded({ key: requestKey, error: requestError instanceof Error ? requestError.message : "Unable to load groups." });

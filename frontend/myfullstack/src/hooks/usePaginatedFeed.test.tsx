@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { COMMUNITY_REQUEST_TIMEOUT_MS } from "../api.ts";
 import { usePaginatedFeed } from "./usePaginatedFeed";
 
 type TestPost = { _id: string; name: string };
@@ -53,6 +54,43 @@ describe("usePaginatedFeed", () => {
       message: "Feed unavailable",
     });
     expect(result.current.items).toEqual([]);
+  });
+
+  it("leaves the loading state when a request stalls and allows retry", async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchMock = vi.fn()
+        .mockImplementationOnce((_url: string, { signal }: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+          }),
+        )
+        .mockResolvedValueOnce(createResponse(200, {
+          currentPage: 1, hasNextPage: false, items: [{ _id: "retry", name: "Recovered" }],
+        }));
+      vi.stubGlobal("fetch", fetchMock);
+      const { result } = renderHook(() =>
+        usePaginatedFeed<TestPost>("/api/v1/events/getEvents", 6),
+      );
+
+      let pending!: Promise<void>;
+      act(() => { pending = result.current.loadPage(); });
+      expect(result.current.requestState.status).toBe("loading");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(COMMUNITY_REQUEST_TIMEOUT_MS);
+        await pending;
+      });
+      expect(result.current.requestState).toEqual({
+        status: "error", message: "The server is taking too long to respond. Please try again.",
+      });
+      expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true);
+
+      await act(async () => { await result.current.loadPage(); });
+      expect(result.current.requestState.status).toBe("ready");
+      expect(result.current.items[0]?._id).toBe("retry");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("keeps the newest page response when an older request resolves last", async () => {

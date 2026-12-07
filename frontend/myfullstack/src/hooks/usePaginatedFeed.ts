@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { buildApiUrl, getApiErrorMessage, parseJsonResponse } from "../api.ts";
+import { buildApiUrl, getApiErrorMessage, parseJsonResponse, withCommunityRequestDeadline } from "../api.ts";
 import type { FeedRequestState } from "../types.ts";
 
 const FEED_CACHE_TTL_MS = 2 * 60 * 1000;
@@ -77,12 +77,16 @@ export function usePaginatedFeed<T extends { _id: string }>(
       }
 
       try {
-        const response = await fetch(
-          buildApiUrl(`${endpoint}?page=${page}&limit=${pageSize}`),
-        );
-        const data = await parseJsonResponse<PaginatedResponse<T> & { message?: string }>(
-          response,
-        );
+        const { response, data } = await withCommunityRequestDeadline(async (signal) => {
+          const response = await fetch(
+            buildApiUrl(`${endpoint}?page=${page}&limit=${pageSize}`),
+            { signal },
+          );
+          const data = await parseJsonResponse<PaginatedResponse<T> & { message?: string }>(
+            response,
+          );
+          return { response, data };
+        });
 
         if (!response.ok) {
           throw new Error(

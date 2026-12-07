@@ -79,7 +79,7 @@ export function AuthView({
             style={{ animationPlayState: isPaused ? "paused" : "running" }}
           >
             {[...MARQUEE_ITEMS, ...MARQUEE_ITEMS].map((name, index) => (
-              <span key={`${name}-${index}`} className="community-pill">
+              <span key={`${name}-${index}`} className="community-pill" aria-hidden={index >= MARQUEE_ITEMS.length || undefined}>
                 <img className="brand-logo" src={logo} alt="" /> {name}
               </span>
             ))}

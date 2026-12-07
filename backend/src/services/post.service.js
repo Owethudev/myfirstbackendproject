@@ -17,6 +17,11 @@ import { buildPostReviewUpdates } from "./postModeration.js";
 import { cacheService, getPublicFeedCacheTtlSeconds } from "./cache.service.js";
 import { normalizePortfolioUrl } from "./portfolioUrl.js";
 
+// Keep admin-only review fields out of member responses, including cached posts.
+const toPublicPost = ({ _id, name, description, portfolio, author, commentCount, createdAt, updatedAt }) => ({
+  _id, name, description, portfolio, author, commentCount, createdAt, updatedAt,
+});
+
 const parsePagination = (query) => {
   const page = query?.page ?? "1";
   const limit = query?.limit ?? "12";
@@ -51,7 +56,7 @@ const createPost = async (principal, { name, description, portfolio }) => {
 
   return createResult(201, {
     message: "Post created successfully",
-    post,
+    post: toPublicPost(post),
   });
 };
 
@@ -76,7 +81,7 @@ const getPosts = async (query = {}) => {
     totalPages,
     totalItems: result.totalItems,
     hasNextPage: parsedPage < totalPages,
-    items: result.items,
+    items: result.items.map(toPublicPost),
   });
 };
 
@@ -150,7 +155,7 @@ const updatePost = async (id, principal, payload = {}) => {
 
   return createResult(200, {
     message: "Post updated successfully",
-    post,
+    post: toPublicPost(post),
   });
 };
 

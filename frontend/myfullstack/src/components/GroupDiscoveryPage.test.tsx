@@ -34,7 +34,7 @@ describe("GroupDiscoveryPage", () => {
     expect(screen.getByText("2/8 members")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /view group/i })).toHaveAttribute("href", "/groups/group-1");
     expect(screen.queryByRole("link", { name: /create group/i })).not.toBeInTheDocument();
-    expect(apiClient.get).toHaveBeenCalledWith("/api/v1/groups?page=1&limit=12");
+    expect(apiClient.get).toHaveBeenCalledWith("/api/v1/groups?page=1&limit=12", { signal: expect.any(AbortSignal) });
     expect(screen.queryByText(/account/i)).not.toBeInTheDocument();
   });
 
@@ -59,7 +59,7 @@ describe("GroupDiscoveryPage", () => {
     renderPage();
     await screen.findByRole("heading", { name: "Weekend hikers" });
     fireEvent.click(screen.getByRole("button", { name: "My groups" }));
-    await waitFor(() => expect(apiClient.get).toHaveBeenLastCalledWith("/api/v1/groups/mine?page=1&limit=12"));
+    await waitFor(() => expect(apiClient.get).toHaveBeenLastCalledWith("/api/v1/groups/mine?page=1&limit=12", { signal: expect.any(AbortSignal) }));
     expect(await screen.findByRole("heading", { name: "My groups" })).toBeInTheDocument();
     expect(screen.getByText("1 group you’re in")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /view group/i })).toHaveAttribute("href", "/groups/group-1");
@@ -71,7 +71,7 @@ describe("GroupDiscoveryPage", () => {
     renderPage("/groups?view=mine");
     expect(await screen.findByRole("heading", { name: "You’re not in any groups yet" })).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole("button", { name: "Discover groups" }).at(-1)!);
-    await waitFor(() => expect(apiClient.get).toHaveBeenLastCalledWith("/api/v1/groups?page=1&limit=12"));
+    await waitFor(() => expect(apiClient.get).toHaveBeenLastCalledWith("/api/v1/groups?page=1&limit=12", { signal: expect.any(AbortSignal) }));
   });
 
   it("submits name and category filters as encoded backend query values", async () => {
@@ -81,7 +81,7 @@ describe("GroupDiscoveryPage", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Search groups" }), { target: { value: "weekend walk" } });
     fireEvent.change(screen.getByRole("textbox", { name: "Filter by category" }), { target: { value: "Outdoors" } });
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
-    await waitFor(() => expect(apiClient.get).toHaveBeenLastCalledWith("/api/v1/groups?page=1&limit=12&search=weekend+walk&category=Outdoors"));
+    await waitFor(() => expect(apiClient.get).toHaveBeenLastCalledWith("/api/v1/groups?page=1&limit=12&search=weekend+walk&category=Outdoors", { signal: expect.any(AbortSignal) }));
   });
 
   it("paginates using the API result and requests the next page", async () => {
@@ -89,7 +89,7 @@ describe("GroupDiscoveryPage", () => {
     renderPage();
     expect(await screen.findByText("Page 1 of 3")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    await waitFor(() => expect(apiClient.get).toHaveBeenLastCalledWith("/api/v1/groups?page=2&limit=12"));
+    await waitFor(() => expect(apiClient.get).toHaveBeenLastCalledWith("/api/v1/groups?page=2&limit=12", { signal: expect.any(AbortSignal) }));
   });
 
   it("shows an empty state without substituting sample groups", async () => {
@@ -97,6 +97,14 @@ describe("GroupDiscoveryPage", () => {
     renderPage();
     expect(await screen.findByRole("heading", { name: "No groups found" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Weekend hikers" })).not.toBeInTheDocument();
+  });
+
+  it("offers retry when the server sends an unexpected response shape", async () => {
+    vi.mocked(apiClient.get).mockResolvedValueOnce(asResponse({})).mockResolvedValueOnce(pageResponse());
+    renderPage();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Unable to load groups.");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("heading", { name: "Weekend hikers" })).toBeInTheDocument();
   });
 
   it("shows API errors and retries the backend request", async () => {
