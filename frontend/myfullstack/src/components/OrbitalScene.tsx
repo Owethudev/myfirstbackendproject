@@ -84,7 +84,8 @@ export function OrbitalScene() {
 
     const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let frame = 0;
-    let animationFrame = 0;
+    let animationFrame: number | null = null;
+    let artworkVisible = typeof IntersectionObserver === "undefined";
     const resize = () => {
       const bounds = mount.getBoundingClientRect();
       const width = Math.max(bounds.width, 1);
@@ -119,23 +120,29 @@ export function OrbitalScene() {
     if (!resizeObserver) {
       window.addEventListener("resize", resize);
     }
-    if (!prefersReducedMotion.matches) {
-      animate();
-    }
-
-    const handleMotionChange = (event: MediaQueryListEvent) => {
-      if (event.matches) {
-        window.cancelAnimationFrame(animationFrame);
-        renderer.render(scene, camera);
-      } else {
+    const updateAnimation = () => {
+      const shouldAnimate = artworkVisible && !document.hidden && !prefersReducedMotion.matches;
+      if (shouldAnimate && animationFrame === null) {
         animate();
+      } else if (!shouldAnimate && animationFrame !== null) {
+        window.cancelAnimationFrame(animationFrame);
+        animationFrame = null;
       }
     };
-    prefersReducedMotion.addEventListener("change", handleMotionChange);
+    const visibilityObserver = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver(([entry]) => {
+      artworkVisible = entry?.isIntersecting === true;
+      updateAnimation();
+    });
+    visibilityObserver?.observe(mount);
+    updateAnimation();
+    prefersReducedMotion.addEventListener("change", updateAnimation);
+    document.addEventListener("visibilitychange", updateAnimation);
 
     return () => {
-      window.cancelAnimationFrame(animationFrame);
-      prefersReducedMotion.removeEventListener("change", handleMotionChange);
+      if (animationFrame !== null) window.cancelAnimationFrame(animationFrame);
+      visibilityObserver?.disconnect();
+      prefersReducedMotion.removeEventListener("change", updateAnimation);
+      document.removeEventListener("visibilitychange", updateAnimation);
       resizeObserver?.disconnect();
       if (!resizeObserver) {
         window.removeEventListener("resize", resize);

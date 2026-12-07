@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { buildApiUrl, getApiErrorMessage, parseJsonResponse, withCommunityRequestDeadline } from "../api.ts";
 import type { FeedRequestState } from "../types.ts";
 import { getStoredToken } from "../services/sessionManager.ts";
@@ -24,13 +24,15 @@ export function usePaginatedFeed<T extends { _id: string; canManage?: boolean }>
   viewerId?: string,
 ) {
   const cacheKey = `${FEED_CACHE_PREFIX}${endpoint}:limit:${pageSize}`;
-  const cachedFeed = (() => {
+  const [cachedFeed] = useState<CachedFeed<T> | null>(() => {
     try {
       const raw = window.sessionStorage.getItem(cacheKey);
       if (!raw) return null;
       const cached = JSON.parse(raw) as Partial<CachedFeed<T>>;
       if (
         typeof cached.savedAt !== "number" ||
+        !Number.isFinite(cached.savedAt) ||
+        Date.now() - cached.savedAt >= FEED_CACHE_TTL_MS ||
         !Array.isArray(cached.items) ||
         cached.currentPage !== 1 ||
         typeof cached.hasNextPage !== "boolean"
@@ -42,7 +44,7 @@ export function usePaginatedFeed<T extends { _id: string; canManage?: boolean }>
     } catch {
       return null;
     }
-  })();
+  });
   const [items, setItems] = useState<T[]>(() => cachedFeed?.items ?? []);
   const [currentPage, setCurrentPage] = useState(cachedFeed?.currentPage ?? 1);
   const [hasNextPage, setHasNextPage] = useState(cachedFeed?.hasNextPage ?? false);
@@ -55,23 +57,6 @@ export function usePaginatedFeed<T extends { _id: string; canManage?: boolean }>
   const resultSearchRef = useRef("");
   const [resultViewer, setResultViewer] = useState(viewerId);
   const resultViewerRef = useRef(viewerId);
-  const cachedFeedSavedAt = cachedFeed?.savedAt;
-
-  useEffect(() => {
-    if (cachedFeedSavedAt === undefined) return;
-    const expiryDelay = Math.max(
-      0,
-      cachedFeedSavedAt + FEED_CACHE_TTL_MS - Date.now(),
-    );
-    const expiryTimer = window.setTimeout(() => {
-      try {
-        window.sessionStorage.removeItem(cacheKey);
-      } catch {
-        // Expiry cleanup is best-effort; the live feed refresh remains available.
-      }
-    }, expiryDelay);
-    return () => window.clearTimeout(expiryTimer);
-  }, [cacheKey, cachedFeedSavedAt]);
 
   const loadPage = useCallback(
     async (page = 1, append = false) => {

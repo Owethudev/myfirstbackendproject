@@ -4,6 +4,8 @@ import {
   type SetStateAction,
   Suspense,
   lazy,
+  useEffect,
+  useRef,
   useState,
 } from "react";
 import { Link } from "react-router-dom";
@@ -14,7 +16,9 @@ import { MARQUEE_ITEMS } from "../constants.ts";
 import type { AuthForm, AuthMode } from "../types.ts";
 
 const OrbitalScene = lazy(() =>
-  import("./OrbitalScene.tsx").then((module) => ({ default: module.OrbitalScene })),
+  import("./OrbitalScene.tsx")
+    .then((module) => ({ default: module.OrbitalScene }))
+    .catch(() => ({ default: () => <div className="orbital-fallback" /> })),
 );
 
 type AuthViewProps = {
@@ -43,6 +47,34 @@ export function AuthView({
   onContinueAsGuest,
 }: AuthViewProps) {
   const [showPassword, setShowPassword] = useState(false);
+  const artworkRef = useRef<HTMLDivElement>(null);
+  const [loadArtwork, setLoadArtwork] = useState(false);
+
+  useEffect(() => {
+    const artwork = artworkRef.current;
+    if (!artwork || window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
+    let cancelScheduledLoad: (() => void) | undefined;
+    const scheduleArtwork = () => {
+      if (cancelScheduledLoad) return;
+      if (typeof window.requestIdleCallback === "function") {
+        const request = window.requestIdleCallback(() => setLoadArtwork(true), { timeout: 1400 });
+        cancelScheduledLoad = () => window.cancelIdleCallback(request);
+      } else {
+        const request = window.setTimeout(() => setLoadArtwork(true), 250);
+        cancelScheduledLoad = () => window.clearTimeout(request);
+      }
+    };
+    const observer = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        observer?.disconnect();
+        scheduleArtwork();
+      }
+    });
+    if (observer) observer.observe(artwork);
+    else scheduleArtwork();
+    return () => { observer?.disconnect(); cancelScheduledLoad?.(); };
+  }, []);
+
 
   return (
     <div className="auth-layout">
@@ -63,10 +95,12 @@ export function AuthView({
               A place to put your work out there, find your people, and make something worth sharing.
             </p>
           </div>
-          <div className="auth-artwork">
-            <Suspense fallback={<div className="orbital-fallback" />}>
-              <OrbitalScene />
-            </Suspense>
+          <div className="auth-artwork" ref={artworkRef} aria-hidden="true">
+            {loadArtwork ? (
+              <Suspense fallback={<div className="orbital-fallback" />}>
+                <OrbitalScene />
+              </Suspense>
+            ) : <div className="orbital-fallback" />}
           </div>
         </div>
         <div className="auth-community" id="community">

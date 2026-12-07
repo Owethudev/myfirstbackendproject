@@ -29,6 +29,18 @@ describe("GroupDetailsPage membership actions", () => {
     window.localStorage.clear();
   });
 
+  it("recovers from a transient group loading error without leaving the page", async () => {
+    vi.mocked(apiClient.get)
+      .mockRejectedValueOnce(new Error("Unable to reach groups."))
+      .mockResolvedValueOnce(asGet({ data: baseGroup }));
+    renderDetails();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Unable to reach groups.");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("heading", { name: "Weekend hikers" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("lets a signed-in non-member request to join and then shows their pending status", async () => {
     window.localStorage.setItem("snpl_user", JSON.stringify({ id: "user-1", username: "guest_user", email: "private@example.test" }));
     let pending = false;

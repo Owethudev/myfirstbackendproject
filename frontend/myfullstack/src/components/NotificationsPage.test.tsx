@@ -68,6 +68,19 @@ describe("NotificationsPage", () => {
     expect(screen.getByText("0 unread")).toBeInTheDocument();
   });
 
+  it("retries a failed notifications load and replaces the error with an empty result", async () => {
+    vi.mocked(apiClient.get)
+      .mockRejectedValueOnce(new Error("Please check your connection."))
+      .mockResolvedValueOnce(asGet({ data: [], unreadCount: 0 }));
+    render(<NotificationsPage user={user} />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Please check your connection.");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("heading", { name: "You’re all caught up." })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(apiClient.get).toHaveBeenCalledTimes(2);
+  });
+
   it("marks all notifications read when the page opens and clears the unread count", async () => {
     vi.mocked(apiClient.get).mockResolvedValue(asGet({ data: [invitation], unreadCount: 1 }));
     vi.mocked(apiClient.patch).mockResolvedValue({} as Awaited<ReturnType<typeof apiClient.patch>>);

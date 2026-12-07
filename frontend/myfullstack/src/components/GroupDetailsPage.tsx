@@ -5,6 +5,7 @@ import { apiClient } from "../services/apiClient.ts";
 import { redirectToPaystackCheckout } from "../services/paystackCheckout.ts";
 import { getStoredUser } from "../services/sessionManager.ts";
 import { GroupInvitePanel } from "./GroupInvitePanel.tsx";
+import { StateNotice, StateSkeleton } from "./PageStates.tsx";
 
 type MembershipStatus = "PENDING" | "APPROVED" | "REJECTED";
 type GroupDetails = {
@@ -237,8 +238,13 @@ export function GroupDetailsPage() {
         <span className="group-page-brand">SNPL <span>GROUPS</span></span>
       </div>
       <section className="group-form-card group-details-card" aria-live="polite">
-        {loading ? <p className="group-loading-state" role="status">Loading group…</p> : null}
-        {!loading && error ? <><h1>We couldn’t open this group</h1><p className="group-form-error" role="alert">{error}</p><Link className="group-secondary-link" to="/groups">Return to groups</Link></> : null}
+        {loading ? <StateSkeleton label="Loading group…" /> : null}
+        {!loading && error ? (
+          <StateNotice title="We couldn’t open this group" message={error} variant={groupId ? "error" : "missing"} heading="h1">
+            {groupId ? <button className="group-filter-button" type="button" onClick={() => setRefreshKey((value) => value + 1)}>Try again</button> : null}
+            <Link className="group-secondary-link" to="/groups">Return to groups</Link>
+          </StateNotice>
+        ) : null}
         {!loading && group ? <>
           <p className="group-form-eyebrow">{group.category} · {group.status.toLowerCase()}</p>
           <h1>{group.name}</h1>

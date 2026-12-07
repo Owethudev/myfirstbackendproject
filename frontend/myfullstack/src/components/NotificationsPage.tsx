@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { Check } from "lucide-react";
+import { Bell, Check } from "lucide-react";
 import { apiClient } from "../services/apiClient.ts";
 import type { UserProfile } from "../types.ts";
+import { StateNotice, StateSkeleton } from "./PageStates.tsx";
 
 type NotificationItem = {
   id: string;
@@ -21,6 +22,7 @@ export function NotificationsPage({ user }: { user: UserProfile }) {
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState("");
   const [actionMessage, setActionMessage] = useState("");
   const [busyId, setBusyId] = useState("");
@@ -73,7 +75,7 @@ export function NotificationsPage({ user }: { user: UserProfile }) {
     };
     void loadAndMarkSeen();
     return () => { active = false; };
-  }, [user.id]);
+  }, [user.id, attempt]);
 
   const markRead = async (notification: NotificationItem) => {
     if (notification.read) return;
@@ -128,10 +130,20 @@ export function NotificationsPage({ user }: { user: UserProfile }) {
       </header>
       <section className="notifications-page-content" aria-label="Your notifications">
         {!loading && !error ? <p className="notifications-unread-count" aria-live="polite">{unreadCount} unread</p> : null}
-        {loading ? <p role="status">Loading notifications…</p> : null}
-        {error ? <p className="notification-error" role="alert">{error}</p> : null}
+        {loading ? <StateSkeleton label="Loading notifications…" layout="list" cardHeight="compact" /> : null}
+        {error && !loading ? (
+          <StateNotice variant="error" title="Notifications unavailable" message={error}>
+            <button className="group-filter-button" type="button" onClick={() => {
+              setLoading(true);
+              setError("");
+              setAttempt((value) => value + 1);
+            }}>Try again</button>
+          </StateNotice>
+        ) : null}
         {actionMessage ? <p className="notification-message" role="status">{actionMessage}</p> : null}
-        {!loading && !error && items.length === 0 ? <p className="notification-empty">You’re all caught up.</p> : null}
+        {!loading && !error && items.length === 0 ? (
+          <StateNotice icon={Bell} title="You’re all caught up." message="New invitations and group updates will appear here." />
+        ) : null}
         <ul className="notification-list">
           {items.map((notification) => <li key={notification.id} className={notification.read ? "is-read" : "is-unread"}>
             <div className="notification-copy"><strong>{notification.title}</strong><p>{notification.message}</p>{notification.group ? <span>{notification.group.name}</span> : null}</div>
