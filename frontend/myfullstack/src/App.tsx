@@ -22,6 +22,7 @@ import "./design-system.css";
 import { AuthView } from "./components/AuthView.tsx";
 import { EventFeed } from "./components/EventFeed.tsx";
 import { Feed } from "./components/Feed.tsx";
+import { SavedProjectsPage } from "./components/SavedProjectsPage.tsx";
 import { ForgotPasswordPage } from "./components/ForgotPasswordPage.tsx";
 import { Header } from "./components/Header.tsx";
 import { ProfileDrawer } from "./components/ProfileDrawer.tsx";
@@ -498,6 +499,7 @@ function AppShell({
                   transition={{ duration: 0.2 }}
                 >
                 <Feed
+                  key={user?.id ?? "guest"}
                   posts={posts}
                   isSearching={Boolean(projectQuery)}
                   user={user}
@@ -652,6 +654,7 @@ export function AppRoutes() {
             <Route path="/events" element={<AppShell isGuest={isGuest} setIsGuest={setIsGuest} initialFeed="events" />} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
             <Route path="/reset-password/:token" element={<ResetPasswordPage />} />
+            <Route path="/saved-projects" element={user ? <SavedProjectsPage key={user.id} /> : <Navigate to="/" replace />} />
             <Route path="/notifications" element={user ? <NotificationsPage user={user} /> : <Navigate to="/" replace />} />
             <Route path="/groups" element={<GroupDiscoveryPage />} />
             <Route path="/groups/invitations/:invitationId" element={<GroupInvitationPage />} />
