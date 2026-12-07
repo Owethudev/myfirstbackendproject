@@ -256,3 +256,45 @@ test("admins can still delete another account", async () => {
     User.findOneAndDelete = originalFindOneAndDelete;
   }
 });
+
+test("profile updates require the actor's current password before changing credentials", async (t) => {
+  const id = "507f1f77bcf86cd799439012";
+  const user = {
+    _id: id,
+    username: "member",
+    email: "member@example.test",
+    comparePassword: async (value) => value === "current-password",
+    save: async () => undefined,
+  };
+  const save = t.mock.method(user, "save");
+  t.mock.method(User, "findById", async () => user);
+  const principal = { id, role: "user" };
+
+  assert.equal((await updateUser(principal, { email: "new@example.test" })).statusCode, 403);
+  assert.equal((await updateUser(principal, { password: "new-password", currentPassword: "incorrect-password" })).statusCode, 403);
+  assert.equal(save.mock.callCount(), 0);
+  assert.equal((await updateUser(principal, { username: "new-username" })).statusCode, 200);
+  assert.equal((await updateUser(principal, { email: "new@example.test", currentPassword: "current-password" })).statusCode, 200);
+  assert.equal(user.email, "new@example.test");
+});
+
+test("changing a profile password invalidates active sessions and outstanding reset tokens", async (t) => {
+  const id = "507f1f77bcf86cd799439012";
+  const user = {
+    _id: id,
+    username: "member",
+    email: "member@example.test",
+    resetPasswordToken: "old-token",
+    resetPasswordExpires: new Date(),
+    comparePassword: async () => true,
+    save: async () => undefined,
+  };
+  t.mock.method(User, "findById", async () => user);
+  const revoke = t.mock.method(Session, "updateMany", async () => ({ modifiedCount: 1 }));
+  const result = await updateUser({ id, role: "user" }, { password: "new-password", currentPassword: "current-password" });
+  assert.equal(result.statusCode, 200);
+  assert.deepEqual(revoke.mock.calls[0].arguments[0], { userId: id, active: true });
+  assert.equal(user.resetPasswordToken, undefined);
+  assert.equal(user.resetPasswordExpires, undefined);
+  assert.equal(user.password, "new-password");
+});

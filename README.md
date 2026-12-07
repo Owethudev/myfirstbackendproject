@@ -248,7 +248,7 @@ Backend and frontend tests, including the comment API and UI tests, run with `np
 - `GET /api/v1/users/list` _(admin)_
 - `PATCH /api/v1/users/status/:id` _(admin)_
 - `PATCH /api/v1/users/role/:id` _(admin)_
-- `PATCH /api/v1/users/update`
+- `PATCH /api/v1/users/update` (email or password changes require the acting user’s `currentPassword`; changing the password signs the target account out everywhere)
 - `DELETE /api/v1/users/delete`
 
 ## Security Notes

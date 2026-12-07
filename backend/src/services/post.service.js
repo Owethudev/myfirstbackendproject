@@ -24,6 +24,8 @@ const toPublicPost = ({ _id, name, description, portfolio, author, commentCount,
 
 import { buildFeedSearch } from "./feedSearch.js";
 
+import { isPublicPost, publicPostVisibilityFilter } from "../utils/publicPostVisibility.js";
+
 const parsePagination = (query) => {
   const page = query?.page ?? "1";
   const limit = query?.limit ?? "12";
@@ -67,11 +69,11 @@ const getPosts = async (query = {}) => {
   const search = buildFeedSearch(query.search, ["name", "description", "portfolio", "author"]);
   if (search === null) return createError(400, "Search must be text of at most 80 characters.");
   const isSearching = Boolean(search.$or);
-  const load = () => findPosts({ query: { moderationStatus: { $ne: "removed" }, ...search }, skip, limit: parsedLimit, bounded: isSearching });
+  const load = () => findPosts({ query: { ...publicPostVisibilityFilter(), ...search }, skip, limit: parsedLimit, bounded: isSearching });
   // Free text is intentionally not cached: avoid unbounded cache keys and stale matches.
   const result = isSearching ? await load() : await cacheService.getOrLoad(
     "public-posts",
-    `page:${parsedPage}:limit:${parsedLimit}`,
+    `visibility-v2:page:${parsedPage}:limit:${parsedLimit}`,
     getPublicFeedCacheTtlSeconds(),
     load,
   );
@@ -92,7 +94,7 @@ const getPublicPost = async (id) => {
   }
 
   const post = await findPostById(id);
-  if (!post || (post.moderationStatus != null && post.moderationStatus !== "approved")) {
+  if (!isPublicPost(post)) {
     return createError(404, "Project not found.");
   }
 

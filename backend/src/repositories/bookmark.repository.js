@@ -1,7 +1,7 @@
 import { Bookmark } from "../models/bookmark.model.js";
 import { Post } from "../models/post.model.js";
 
-const availablePost = { moderationStatus: { $ne: "removed" } };
+import { publicPostVisibilityFilter } from "../utils/publicPostVisibility.js";
 const cardFields = { _id: 1, name: 1, description: 1, portfolio: 1, author: 1 };
 
 export const bookmarkRepository = {
@@ -13,7 +13,7 @@ export const bookmarkRepository = {
         from: Post.collection.name,
         localField: "post",
         foreignField: "_id",
-        pipeline: [{ $match: availablePost }, { $project: cardFields }],
+        pipeline: [{ $match: publicPostVisibilityFilter() }, { $project: cardFields }],
         as: "project",
       },
     },
@@ -26,7 +26,7 @@ export const bookmarkRepository = {
 
   statuses: (owner, postIds) => Bookmark.find({ owner, post: { $in: postIds } }).select("post -_id").lean(),
 
-  isAvailable: async (post) => Boolean(await Post.exists({ _id: post, ...availablePost })),
+  isAvailable: async (post) => Boolean(await Post.exists({ _id: post, ...publicPostVisibilityFilter() })),
 
   save: async (owner, post) => {
     const key = `${owner}:${post}`;

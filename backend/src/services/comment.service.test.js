@@ -140,3 +140,10 @@ test("comment creation rolls back the inserted comment when the count update fai
   await assert.rejects(rollbackService.create(postId, member, { content: "Hi" }), /database unavailable/);
   assert.equal(rolledBackId, commentId);
 });
+
+test("pending projects do not accept new comments or expose their discussion", async () => {
+  const { service, posts } = createHarness();
+  posts.get(postId).moderationStatus = "pending";
+  assert.equal((await service.list(postId)).statusCode, 404);
+  assert.equal((await service.create(postId, member, { content: "Hello" })).statusCode, 404);
+});
