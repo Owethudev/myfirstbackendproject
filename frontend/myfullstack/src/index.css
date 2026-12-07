@@ -64,3 +64,17 @@ textarea:focus-visible {
   color: #11170a;
   background: #caff43;
 }
+
+/* Keep touch-device form text at a readable size so Safari does not zoom a
+   small field on focus. Leave the viewport zoom settings and desktop styles alone. */
+@media (any-pointer: coarse) {
+  input:not([type="button"], [type="checkbox"], [type="color"], [type="file"],
+    [type="hidden"], [type="image"], [type="radio"], [type="range"],
+    [type="reset"], [type="submit"]),
+  select,
+  textarea,
+  [contenteditable="true"],
+  [contenteditable="plaintext-only"] {
+    font-size: max(1rem, 16px) !important;
+  }
+}
