@@ -170,3 +170,41 @@ test('public project link returns display fields only and stops working after mo
     });
   }
 });
+
+test('body-size limits use a stable client response and preserve the trusted browser headers', async () => {
+  const originalCorsOrigins = process.env.CORS_ORIGINS;
+  process.env.CORS_ORIGINS = 'https://app.example.test';
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((resolve, reject) => {
+    server.once('listening', resolve);
+    server.once('error', reject);
+  });
+
+  try {
+    const url = `http://127.0.0.1:${server.address().port}`;
+    const response = await fetch(`${url}/api/v1/groups`, {
+      method: 'POST',
+      headers: { Origin: 'https://app.example.test', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ description: 'x'.repeat(1024 * 1024) }),
+    });
+
+    assert.equal(response.status, 413);
+    assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+    assert.equal(response.headers.get('access-control-allow-origin'), 'https://app.example.test');
+    assert.equal(response.headers.get('access-control-allow-credentials'), 'true');
+    assert.deepEqual(await response.json(), { success: false, message: 'Request payload is too large.' });
+
+    const health = await fetch(`${url}/health`);
+    assert.equal(health.status, 200);
+    assert.match(health.headers.get('vary'), /origin/i);
+    assert.equal(health.headers.get('access-control-allow-origin'), null);
+    assert.equal(health.headers.get('access-control-allow-credentials'), null);
+    assert.equal((await health.json()).success, true);
+  } finally {
+    server.closeAllConnections();
+    await new Promise((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
+    if (originalCorsOrigins === undefined) delete process.env.CORS_ORIGINS;
+    else process.env.CORS_ORIGINS = originalCorsOrigins;
+  }
+});

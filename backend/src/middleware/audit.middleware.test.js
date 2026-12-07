@@ -108,3 +108,7 @@ test("audit records omit IP addresses, direct identity fields, and request value
         path: "/api/v1/posts/create",
     });
 });
+
+test("audit paths retain the route but do not store URL fragments", () => {
+    assert.equal(sanitizeAuditPath("/api/v1/groups?page=2#local-location"), "/api/v1/groups?page=2");
+});
