@@ -1,4 +1,5 @@
 import { Menu, Search } from "lucide-react";
+import { AppearanceToggle } from "./AppearanceToggle.tsx";
 import logo from "../assets/logo.png";
 import type { UserProfile } from "../types.ts";
 
@@ -46,6 +47,7 @@ export function Header({
           </p>
         </div>
         <div className="header-actions" data-tour="header-tools">
+          <AppearanceToggle />
           {user || isGuest ? (
             <>
               <button

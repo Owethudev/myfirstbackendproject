@@ -2,6 +2,8 @@ import crypto from "crypto";
 import jwt from "jsonwebtoken";
 
 const DEFAULT_JWT_EXPIRY = "30m";
+const ACCESS_TOKEN_ALGORITHM = "HS256";
+let developmentSecret;
 
 const getJwtSecret = () => {
   const configuredSecret = process.env.JWT_SECRET;
@@ -13,7 +15,8 @@ const getJwtSecret = () => {
     throw new Error("JWT_SECRET must be configured in production.");
   }
 
-  return crypto.randomBytes(32).toString("hex");
+  developmentSecret ??= crypto.randomBytes(32).toString("hex");
+  return developmentSecret;
 };
 
 const getJwtExpiry = () => process.env.JWT_ACCESS_TOKEN_EXPIRY || DEFAULT_JWT_EXPIRY;
@@ -55,10 +58,11 @@ const createJwtPayload = (user, sessionId) => ({
 
 const signAccessToken = (user, sessionId) =>
   jwt.sign(createJwtPayload(user, sessionId), getJwtSecret(), {
+    algorithm: ACCESS_TOKEN_ALGORITHM,
     expiresIn: getJwtExpiry(),
   });
 
-const verifyAccessToken = (token) => jwt.verify(token, getJwtSecret());
+const verifyAccessToken = (token) => jwt.verify(token, getJwtSecret(), { algorithms: [ACCESS_TOKEN_ALGORITHM] });
 
 export {
   createJwtPayload,

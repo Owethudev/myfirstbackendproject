@@ -4,6 +4,7 @@ import {
   Suspense,
   lazy,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -15,6 +16,7 @@ import {
   Route,
   Routes,
   useLocation,
+  useNavigationType,
   useNavigate,
 } from "react-router-dom";
 import "./App.css";
@@ -39,6 +41,7 @@ import { usePaginatedFeed } from "./hooks/usePaginatedFeed.ts";
 import { useAuth } from "./hooks/useAuth.ts";
 import { useSessionTimeout } from "./hooks/useSessionTimeout.ts";
 import { getTrackedPage, recordSiteVisit } from "./services/siteVisitTracker.ts";
+import { dismissMobileKeyboard, resetMobilePagePosition } from "./services/mobileViewport.ts";
 import { hasCompletedAppTour } from "./services/appTour.ts";
 import type {
   AuthForm,
@@ -105,6 +108,11 @@ function AppShell({
   const [mode, setMode] = useState<AuthMode>("login");
   const [form, setForm] = useState<AuthForm>(EMPTY_AUTH_FORM);
   const { user, hasSession, message, signOut, setMessage } = useAuth();
+  const wasSignedIn = useRef(Boolean(user));
+  useLayoutEffect(() => {
+    if (user && !wasSignedIn.current) resetMobilePagePosition();
+    wasSignedIn.current = Boolean(user);
+  }, [user]);
   const [localMessage, setLocalMessage] = useState("");
   const [loading, setLoading] = useState(false);
   const [postForm, setPostForm] = useState<PostForm>(EMPTY_POST_FORM);
@@ -191,6 +199,7 @@ function AppShell({
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const authForm = event.currentTarget;
     setLoading(true);
     setMessage("");
 
@@ -228,6 +237,7 @@ function AppShell({
       }
 
       if (data.user) {
+        dismissMobileKeyboard(authForm);
         setIsGuest(false);
         setLocalMessage(data.message || "");
         setMessage(data.message || "");
@@ -633,6 +643,8 @@ function AdminRoute({ children }: { children: React.ReactNode }) {
 export function AppRoutes() {
   const location = useLocation();
   const navigate = useNavigate();
+  const navigationType = useNavigationType();
+  const routeContent = useRef<HTMLDivElement>(null);
   const trackedPage = getTrackedPage(location.pathname);
   const [isGuest, setIsGuest] = useState(false);
   const { user } = useAuth();
@@ -650,12 +662,22 @@ export function AppRoutes() {
     if (trackedPage) void recordSiteVisit(trackedPage);
   }, [trackedPage]);
 
+  useLayoutEffect(() => {
+    const previousPage = routeContent.current;
+    return () => { if (previousPage) dismissMobileKeyboard(previousPage); };
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (navigationType !== "POP" && !location.hash) resetMobilePagePosition();
+  }, [location.pathname, location.hash, navigationType]);
+
   return (
     <>
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={location.pathname}
           className="route-transition"
+          ref={routeContent}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
