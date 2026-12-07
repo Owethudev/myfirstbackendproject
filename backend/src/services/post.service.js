@@ -86,6 +86,19 @@ const getPosts = async (query = {}) => {
   });
 };
 
+const getPublicPost = async (id) => {
+  if (typeof id !== "string" || !/^[a-f0-9]{24}$/i.test(id)) {
+    return createError(404, "Project not found.");
+  }
+
+  const post = await findPostById(id);
+  if (!post || (post.moderationStatus != null && post.moderationStatus !== "approved")) {
+    return createError(404, "Project not found.");
+  }
+
+  return createResult(200, { post: toPublicPost(post) });
+};
+
 const getReportedPosts = async (query = {}) => {
   const { parsedPage, parsedLimit, skip } = parsePagination({ ...query, limit: query?.limit ?? "20" });
   const result = await findPosts({
@@ -194,6 +207,7 @@ const adminDeletePost = async (id) => {
 export {
   createPost,
   getPosts,
+  getPublicPost,
   getReportedPosts,
   reviewPost,
   updatePost,
@@ -204,6 +218,7 @@ export {
 export default {
   createPost,
   getPosts,
+  getPublicPost,
   getReportedPosts,
   reviewPost,
   updatePost,

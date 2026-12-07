@@ -119,7 +119,9 @@ export function Feed({
                     {post.author ? post.author.toUpperCase() : "CREATOR"}
                   </p>
                   <h3 className="card-title">
-                    {post.name}
+                    <Link className="hover:underline focus-visible:underline" to={`/projects/${encodeURIComponent(post._id)}`}>
+                      {post.name}
+                    </Link>
                   </h3>
                 </div>
                 {isGridView && user && post.author === user.username ? (

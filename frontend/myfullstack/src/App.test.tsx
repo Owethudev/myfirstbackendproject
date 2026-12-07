@@ -121,6 +121,7 @@ describe("guest feed access", () => {
         onViewModeChange={() => {}}
         onDeletePost={() => {}}
       />,
+      { wrapper: MemoryRouter },
     );
 
     expect(screen.getAllByText("Guest-visible project").length).toBeGreaterThan(0);
@@ -173,10 +174,11 @@ describe("guest feed access", () => {
         onViewModeChange={() => {}}
         onDeletePost={() => {}}
       />,
+      { wrapper: MemoryRouter },
     );
 
     expect(screen.getByText("CREATOR")).toBeInTheDocument();
-    expect(screen.getByText("Grid project")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Grid project" })).toHaveAttribute("href", "/projects/project-1");
     expect(container.querySelector(".project-card-cover")).not.toHaveAttribute("style");
     expect(container.querySelector(".project-card-details")).not.toHaveAttribute("open");
 
