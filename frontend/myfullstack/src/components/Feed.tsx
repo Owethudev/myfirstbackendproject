@@ -99,139 +99,95 @@ export function Feed({
       ) : posts.length > 0 ? (
         <div
           className={
-            isGridView ? "grid gap-4 grid-cols-2 md:grid-cols-3" : "space-y-4"
+            isGridView ? "grid gap-4 grid-cols-2 md:grid-cols-3" : "project-feed-list"
           }
         >
           {posts.map((post) => {
             const portfolioUrl = getSafeExternalUrl(post.portfolio);
-            return (
-            <motion.article
-              key={post._id}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="content-card"
-            >
-              <div
-                className="content-card-cover project-card-cover"
-              >
-                <div>
-                  <p className="card-author">
-                    {post.author ? post.author.toUpperCase() : "CREATOR"}
-                  </p>
-                  <h3 className="card-title">
-                    <Link className="hover:underline focus-visible:underline" to={`/projects/${encodeURIComponent(post._id)}`}>
-                      {post.name}
-                    </Link>
-                  </h3>
-                </div>
-                {isGridView && user && post.author === user.username ? (
-                  <button
-                    type="button"
-                    className="delete-content-button"
-                    onClick={() => onDeletePost(post._id)}
-                    aria-label="Delete post"
+            const description = (
+              <>
+                <p className="content-card-description">{post.description}</p>
+                {portfolioUrl ? (
+                  <a
+                    href={portfolioUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="content-card-link"
                   >
-                    <Trash2 size={16} />
-                  </button>
-                ) : null}
-              </div>
-
-              {!isGridView ? (
-                <div className="content-card-body">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="content-card-name">
-                        {post.name}
-                      </p>
-                      <p className="content-card-meta">
-                        Creator • {post.author ?? "Unknown"}
-                      </p>
-                    </div>
-                  </div>
-
-                  <p className="content-card-description">
-                    {post.description}
+                    View project / portfolio
+                  </a>
+                ) : (
+                  <p className="content-card-link" role="status">
+                    Portfolio link unavailable
                   </p>
+                )}
+              </>
+            );
 
-                  {portfolioUrl ? (
-                    <a
-                      href={portfolioUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="content-card-link"
-                    >
-                      View project / portfolio
-                    </a>
-                  ) : (
-                    <p className="content-card-link" role="status">
-                      Portfolio link unavailable
+            return (
+              <motion.article
+                key={post._id}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                className={`content-card project-feed-card ${isGridView ? "project-feed-card--grid" : "project-feed-card--list"}`}
+              >
+                <div className="content-card-cover project-card-cover">
+                  <div className="min-w-0">
+                    <p className="card-author">
+                      {post.author ? post.author.toUpperCase() : "CREATOR"}
                     </p>
-                  )}
+                    <h3 className="card-title">
+                      <Link className="hover:underline focus-visible:underline" to={`/projects/${encodeURIComponent(post._id)}`}>
+                        {post.name}
+                      </Link>
+                    </h3>
+                  </div>
+                </div>
 
-                  <div className="content-card-footer">
-                    <div className="flex gap-2"></div>
-                    {user && post.author === user.username ? (
+                {isGridView ? (
+                  <details className="project-card-details">
+                    <summary>
+                      <span>More details</span>
+                      <ChevronDown size={17} aria-hidden="true" />
+                    </summary>
+                    <div className="project-card-details-body">{description}</div>
+                  </details>
+                ) : (
+                  <div className="content-card-body">{description}</div>
+                )}
+
+                <CommentSection
+                  postId={post._id}
+                  commentCount={post.commentCount ?? 0}
+                  user={user}
+                  onCountChange={onCommentCountChange}
+                  actions={user ? (
+                    <>
                       <button
                         type="button"
-                        className="delete-content-button"
-                        onClick={() => onDeletePost(post._id)}
-                        aria-label="Delete post"
+                        className="comment-toggle"
+                        disabled={!bookmarks.ready || bookmarks.isPending(post._id)}
+                        aria-pressed={bookmarks.isSaved(post._id)}
+                        aria-label={`Save project: ${post.name}`}
+                        onClick={() => void bookmarks.toggle(post._id)}
                       >
-                        <Trash2 size={16} />
+                        <Bookmark size={16} fill={bookmarks.isSaved(post._id) ? "currentColor" : "none"} aria-hidden="true" />
+                        {bookmarks.isSaved(post._id) ? "Saved" : "Save"}
                       </button>
-                    ) : null}
-                  </div>
-                </div>
-              ) : (
-                <details className="project-card-details">
-                  <summary>
-                    <span>More details</span>
-                    <ChevronDown size={17} aria-hidden="true" />
-                  </summary>
-                  <div className="project-card-details-body">
-                    <p className="content-card-meta">
-                      Creator • {post.author ?? "Unknown"}
-                    </p>
-                    <p className="content-card-description">
-                      {post.description}
-                    </p>
-                    {portfolioUrl ? (
-                      <a
-                        href={portfolioUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="content-card-link"
-                      >
-                        View project / portfolio
-                      </a>
-                    ) : (
-                      <p className="content-card-link" role="status">
-                        Portfolio link unavailable
-                      </p>
-                    )}
-                  </div>
-                </details>
-              )}
-              {user ? <div className="bookmark-project-action">
-                <button
-                  type="button"
-                  className="comment-toggle"
-                  disabled={!bookmarks.ready || bookmarks.isPending(post._id)}
-                  aria-pressed={bookmarks.isSaved(post._id)}
-                  aria-label={`Save project: ${post.name}`}
-                  onClick={() => void bookmarks.toggle(post._id)}
-                >
-                  <Bookmark size={16} fill={bookmarks.isSaved(post._id) ? "currentColor" : "none"} aria-hidden="true" />
-                  {bookmarks.isSaved(post._id) ? "Saved" : "Save"}
-                </button>
-              </div> : null}
-              <CommentSection
-                postId={post._id}
-                commentCount={post.commentCount ?? 0}
-                user={user}
-                onCountChange={onCommentCountChange}
-              />
-            </motion.article>
+                      {post.author === user.username ? (
+                        <button
+                          type="button"
+                          className="delete-content-button"
+                          onClick={() => onDeletePost(post._id)}
+                          aria-label="Delete post"
+                        >
+                          <Trash2 size={16} aria-hidden="true" />
+                        </button>
+                      ) : null}
+                    </>
+                  ) : null}
+                />
+              </motion.article>
             );
           })}
         </div>

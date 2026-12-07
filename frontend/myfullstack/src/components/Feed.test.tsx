@@ -1,6 +1,8 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { apiClient } from "../services/apiClient.ts";
+import * as bookmarkService from "../services/bookmarkService.ts";
 import { EventFeed } from "./EventFeed";
 import { Feed } from "./Feed";
 
@@ -91,5 +93,64 @@ describe("Feed portfolio links", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       "Portfolio link unavailable",
     );
+  });
+});
+
+const project = {
+  _id: "demo-project",
+  name: "Campus Event Atlas",
+  author: "creator",
+  description: "Discover campus workshops and meetups.",
+  portfolio: "https://example.com",
+  commentCount: 1,
+};
+
+describe("project feed card", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each(["current", "grid"] as const)("keeps project actions working in %s view", async (viewMode) => {
+    vi.spyOn(bookmarkService, "getBookmarkStatuses").mockResolvedValue([]);
+    const save = vi.spyOn(bookmarkService, "setProjectSaved").mockResolvedValue(undefined);
+    const commentPage = {
+      success: true,
+      items: [{ _id: "comment-1", author: { id: "reviewer", username: "Reviewer" }, content: "Great idea.", createdAt: "2026-12-01" }],
+      currentPage: 1,
+      totalItems: 1,
+      hasNextPage: false,
+    };
+    const comments = vi.spyOn(apiClient, "get").mockResolvedValue(commentPage);
+    const onDeletePost = vi.fn();
+
+    render(
+      <Feed
+        posts={[project, { ...project, _id: "other-project", name: "Other project", author: "other" }]}
+        user={{ id: "owner-id", username: "creator", email: "creator@example.test" }}
+        viewMode={viewMode}
+        requestState={{ status: "ready" }}
+        onRetry={vi.fn()}
+        onViewModeChange={vi.fn()}
+        onDeletePost={onDeletePost}
+      />,
+      { wrapper: MemoryRouter },
+    );
+
+    const [owned, other] = screen.getAllByRole("article").map((card) => within(card));
+    expect(owned.getAllByText(project.name)).toHaveLength(1);
+    expect(owned.getByRole("link", { name: project.name })).toHaveAttribute("href", "/projects/demo-project");
+
+    const actions = within(owned.getByRole("region", { name: "Project actions and comments" }));
+    const saveButton = actions.getByRole("button", { name: `Save project: ${project.name}` });
+    await waitFor(() => expect(saveButton).toBeEnabled());
+    fireEvent.click(saveButton);
+    await waitFor(() => expect(saveButton).toHaveAttribute("aria-pressed", "true"));
+    expect(save).toHaveBeenCalledWith(project._id, true);
+
+    fireEvent.click(actions.getByRole("button", { name: "Comments (1)" }));
+    await waitFor(() => expect(actions.getByText("Great idea.")).toBeVisible());
+    expect(comments).toHaveBeenCalledWith(expect.stringContaining(`/posts/${project._id}/comments`));
+
+    fireEvent.click(actions.getByRole("button", { name: "Delete post" }));
+    expect(onDeletePost).toHaveBeenCalledWith(project._id);
+    expect(other.queryByRole("button", { name: "Delete post" })).not.toBeInTheDocument();
   });
 });

@@ -720,3 +720,64 @@ select:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; }
 }
+
+/* Project feed only: use one inset for the header, details, and actions. */
+.project-feed-list { display: grid; gap: 12px; }
+.project-feed-card {
+  --project-card-inset: 14px;
+  display: flex;
+  min-inline-size: 0;
+  flex-direction: column;
+}
+.project-feed-card .project-card-cover {
+  align-items: flex-start;
+  min-height: 0;
+  padding: 14px var(--project-card-inset) 12px;
+}
+.project-feed-card--grid .project-card-cover { min-height: 112px; flex-grow: 1; }
+.project-feed-card .card-author { overflow-wrap: anywhere; }
+.project-feed-card .card-title {
+  max-width: none;
+  margin-top: 5px;
+  font-size: clamp(1.02rem, 3.6vw, 1.35rem);
+  line-height: 1.22;
+}
+.project-feed-card--list .card-title { font-size: clamp(1.15rem, 4vw, 1.42rem); }
+.project-feed-card .content-card-body,
+.project-feed-card .project-card-details-body {
+  gap: 8px;
+  padding: 10px var(--project-card-inset);
+}
+.project-feed-card .project-card-details-body { padding-top: 0; }
+.project-feed-card .project-card-details > summary,
+.project-feed-card > .comment-section { padding-inline: var(--project-card-inset); }
+.project-feed-card .project-card-details > summary svg { flex-shrink: 0; }
+.project-feed-card > .comment-section {
+  padding-block: 0;
+  border-top: 1px solid var(--snpl-line);
+}
+.project-feed-card > .comment-section > .comment-panel { margin-bottom: 12px; }
+.project-card-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+}
+.project-feed-card > .comment-section > .comment-toggle,
+.project-card-action-row > .comment-toggle {
+  min-width: 44px;
+  min-height: 44px;
+  gap: 5px;
+}
+.project-card-action-row > .delete-content-button {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  margin-inline-start: auto;
+}
+
+@media (min-width: 701px) {
+  .project-feed-list { gap: 16px; }
+  .project-feed-card { --project-card-inset: 18px; }
+  .project-feed-card--grid .project-card-cover { min-height: 124px; }
+}
