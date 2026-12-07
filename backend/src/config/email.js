@@ -1,3 +1,4 @@
+import { DEFAULT_FRONTEND_ORIGIN } from "./constants.js";
 import https from "node:https";
 import { escapeHtml } from "../utils/emailHtml.js";
 
@@ -149,7 +150,7 @@ export const getEmailDeliveryLogContext = (error) => {
 const getEmailLogo = () => {
   const configuredLogo = process.env.EMAIL_LOGO_URL?.trim();
   try {
-    const frontendUrl = process.env.FRONTEND_URL?.trim() || "https://snplport.netlify.app";
+    const frontendUrl = process.env.FRONTEND_URL?.trim() || DEFAULT_FRONTEND_ORIGIN;
     const logoUrl = configuredLogo
       ? new URL(configuredLogo)
       : new URL("/snpl-port-logo.png", frontendUrl);

@@ -1,5 +1,6 @@
 import mongoose, { Schema } from "mongoose";
 import bcrypt from "bcrypt";
+import { hashPassword } from "../utils/passwordHash.js";
 
 //model for the user, with username, password, email, verified and verificationToken fields
 const userSchema = new Schema(
@@ -63,7 +64,7 @@ const userSchema = new Schema(
 // The password is scrambled before it is saved.
 userSchema.pre("save", async function () {
     if (!this.isModified("password")) return;
-    this.password = await bcrypt.hash(this.password, 10);
+    this.password = await hashPassword(this.password);
 });
 
 // This checks whether a typed password matches the saved password.

@@ -1,3 +1,4 @@
+import { DEFAULT_FRONTEND_ORIGIN } from "./config/constants.js";
 import express from "express";
 import authMiddleware from "./middleware/auth.middleware.js";
 import auditMiddleware from "./middleware/audit.middleware.js";
@@ -22,7 +23,7 @@ app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: false, limit: "1mb" }));
 
 const getAllowedOrigins = () => new Set(
-    (process.env.CORS_ORIGINS || process.env.FRONTEND_URL || "https://snplport.netlify.app")
+    (process.env.CORS_ORIGINS || process.env.FRONTEND_URL || DEFAULT_FRONTEND_ORIGIN)
         .split(",")
         .map((origin) => origin.trim())
         .filter(Boolean),

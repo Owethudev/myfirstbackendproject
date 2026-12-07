@@ -1,3 +1,4 @@
+import { DEFAULT_FRONTEND_ORIGIN } from "../config/constants.js";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import mongoose from "mongoose";
 import { createError, createResult } from "../utils/controllerResponse.js";
@@ -322,7 +323,7 @@ export const createGroupService = ({ repository = {
 
     let callbackUrl;
     try {
-      const frontendUrl = new URL(process.env.FRONTEND_URL?.trim() || "https://snplport.netlify.app");
+      const frontendUrl = new URL(process.env.FRONTEND_URL?.trim() || DEFAULT_FRONTEND_ORIGIN);
       if (frontendUrl.protocol !== "https:" || frontendUrl.username || frontendUrl.password) throw new Error("FRONTEND_URL must be HTTPS.");
       callbackUrl = new URL(`/groups/${encodeURIComponent(groupId)}`, frontendUrl);
       callbackUrl.searchParams.set("paystack", "test-return");
@@ -459,7 +460,7 @@ export const createGroupService = ({ repository = {
 
     let emailStatus = "SENT";
     try {
-      const frontendUrl = new URL(process.env.FRONTEND_URL?.trim() || "https://snplport.netlify.app");
+      const frontendUrl = new URL(process.env.FRONTEND_URL?.trim() || DEFAULT_FRONTEND_ORIGIN);
       if (frontendUrl.protocol !== "https:" || frontendUrl.username || frontendUrl.password) throw new Error("FRONTEND_URL must be a valid HTTPS URL.");
       const makeActionUrl = (decision) => {
         const actionUrl = new URL(`/groups/invitations/${result.invitation._id}`, frontendUrl.origin);

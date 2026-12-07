@@ -1,7 +1,9 @@
+import { DEFAULT_FRONTEND_ORIGIN } from "../config/constants.js";
 import crypto from "crypto";
 import { getEmailDeliveryLogContext, sendPasswordResetEmail } from "../config/email.js";
 import { createError, createResult } from "../utils/controllerResponse.js";
-import { findUserByEmail, findUserByResetToken, saveUser } from "../repositories/user.repository.js";
+import { hashPassword } from "../utils/passwordHash.js";
+import { findUserByEmail, findUserByResetToken, replacePasswordUsingResetToken, saveUser } from "../repositories/user.repository.js";
 import { revokeAllUserSessions } from "./session.service.js";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -27,10 +29,15 @@ const forgotPassword = async (email, sendResetEmail = sendPasswordResetEmail) =>
     user.resetPasswordExpires = new Date(Date.now() + 15 * 60 * 1000);
     await saveUser(user);
 
-    const frontendBaseUrl = process.env.FRONTEND_URL || process.env.VITE_API_BASE_URL || "https://snplport.netlify.app";
-    const resetUrl = `${frontendBaseUrl}/reset-password/${rawToken}`;
-
     try {
+      const frontendUrl = new URL(process.env.FRONTEND_URL?.trim() || DEFAULT_FRONTEND_ORIGIN);
+      const allowedProtocol = frontendUrl.protocol === "https:" ||
+        (process.env.NODE_ENV !== "production" && frontendUrl.protocol === "http:" &&
+          ["localhost", "127.0.0.1", "[::1]"].includes(frontendUrl.hostname));
+      if (!allowedProtocol || frontendUrl.username || frontendUrl.password) {
+        throw new Error("FRONTEND_URL must be a valid HTTPS URL.");
+      }
+      const resetUrl = new URL(`/reset-password/${rawToken}`, frontendUrl).toString();
       await sendResetEmail({
         to: user.email,
         username: user.username,
@@ -47,23 +54,27 @@ const forgotPassword = async (email, sendResetEmail = sendPasswordResetEmail) =>
   });
 };
 
-const resetPassword = async ({ token, password }) => {
+const invalidResetToken = () => createError(400, "Invalid or expired reset token.");
+
+const resetPassword = async ({ token, password } = {}) => {
   if (!token || !isValidPassword(password)) {
     return createError(400, "A valid reset token and password are required.");
   }
 
-  const hashedToken = crypto.createHash("sha256").update(token).digest("hex");
-  const user = await findUserByResetToken(hashedToken);
-
-  if (!user) {
-    return createError(400, "Invalid or expired reset token.");
+  if (typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token)) {
+    return invalidResetToken();
   }
 
+  const hashedToken = crypto.createHash("sha256").update(token).digest("hex");
+  const user = await findUserByResetToken(hashedToken);
+  if (!user) return invalidResetToken();
+
+  const passwordHash = await hashPassword(password);
+  // Keep the existing fail-closed order if the session store is unavailable.
   await revokeAllUserSessions(user._id);
-  user.password = password;
-  user.resetPasswordToken = undefined;
-  user.resetPasswordExpires = undefined;
-  await saveUser(user);
+  // The password and token change together only if this link is still current.
+  const changed = await replacePasswordUsingResetToken(user._id, hashedToken, passwordHash);
+  if (!changed) return invalidResetToken();
 
   return createResult(200, {
     success: true,
