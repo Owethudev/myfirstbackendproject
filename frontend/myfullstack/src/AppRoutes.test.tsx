@@ -221,6 +221,39 @@ describe("persistent community navigation", () => {
     expect(screen.queryByText("Match from page three")).not.toBeInTheDocument();
   });
 
+  it("closes search with Escape, clears its query and returns focus to the toggle", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const search = new URL(String(input), "https://community.example").searchParams.get("search");
+      return new Response(JSON.stringify({ currentPage: 1, hasNextPage: false, items: search
+        ? [{ _id: "keyboard-match", name: "Keyboard match", description: "A project" }]
+        : [] }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderAppAt("/");
+    fireEvent.click(screen.getByRole("button", { name: /browse as a guest/i }));
+    const toggle = screen.getByRole("button", { name: "Toggle search" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle);
+    const input = screen.getByRole("textbox", { name: "Search query" });
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(document.getElementById(toggle.getAttribute("aria-controls") ?? "")).toContainElement(input);
+
+    input.focus();
+    fireEvent.change(input, { target: { value: "keyboard" } });
+    expect(await screen.findByText("Keyboard match")).toBeInTheDocument();
+    fireEvent.keyDown(input, { key: "Escape", isComposing: true });
+    expect(input).toHaveFocus();
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    fireEvent.keyDown(input, { key: "Escape" });
+
+    expect(toggle).toHaveFocus();
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(input).not.toBeInTheDocument();
+    expect(await screen.findByText(/no posts yet/i)).toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(screen.getByRole("textbox", { name: "Search query" })).toHaveValue("");
+  });
+
   it("keeps the return-to-top button in the mint and teal design system", async () => {
     const scrollTo = vi.fn();
     vi.stubGlobal("scrollTo", scrollTo);
