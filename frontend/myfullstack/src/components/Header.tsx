@@ -1,3 +1,4 @@
+import { useId, useRef, type KeyboardEvent } from "react";
 import { Menu, Search } from "lucide-react";
 import { AppearanceToggle } from "./AppearanceToggle.tsx";
 import logo from "../assets/logo.png";
@@ -28,6 +29,16 @@ export function Header({
   onOpenProfile,
   onLeaveGuest,
 }: HeaderProps) {
+  const searchId = useId();
+  const searchToggle = useRef<HTMLButtonElement>(null);
+  const dismissSearch = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key !== "Escape" || event.nativeEvent.isComposing ||
+        event.defaultPrevented || !isSearchOpen) return;
+    event.preventDefault();
+    onToggleSearch();
+    searchToggle.current?.focus({ preventScroll: true });
+  };
+
   return (
     <header className="site-header">
       <div className="site-header-inner">
@@ -53,6 +64,10 @@ export function Header({
               <button
                 type="button"
                 className="header-search-toggle"
+                ref={searchToggle}
+                aria-expanded={isSearchOpen}
+                aria-controls={isSearchOpen ? searchId : undefined}
+                onKeyDown={dismissSearch}
                 onClick={onToggleSearch}
                 aria-label="Toggle search"
               >
@@ -60,7 +75,7 @@ export function Header({
                 <span>Search</span>
               </button>
               {isSearchOpen ? (
-                <div className="header-search">
+                <div className="header-search" id={searchId} onKeyDown={dismissSearch}>
                   <div className="search-scopes">
                     <button
                       type="button"
