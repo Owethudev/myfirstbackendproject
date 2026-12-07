@@ -14,16 +14,19 @@ test("public feed returns display fields only, even when the cache contains inte
     createdAt: "2026-12-01T00:00:00.000Z",
     updatedAt: "2026-12-02T00:00:00.000Z",
   };
-  t.mock.method(cacheService, "getOrLoad", async () => ({
-    items: [{
-      ...publicPost,
-      reported: true,
-      reportReason: "Internal review notes",
-      moderationStatus: "pending",
-      extraInternalField: "not part of the public contract",
-    }],
-    totalItems: 1,
-  }));
+  t.mock.method(cacheService, "getOrLoad", async (_namespace, key) => {
+    assert.equal(key.startsWith("visibility-v2:"), true);
+    return {
+      items: [{
+        ...publicPost,
+        reported: true,
+        reportReason: "Internal review notes",
+        moderationStatus: "approved",
+        extraInternalField: "not part of the public contract",
+      }],
+      totalItems: 1,
+    };
+  });
 
   const result = await getPosts({ page: "1", limit: "12" });
   assert.equal(result.statusCode, 200);

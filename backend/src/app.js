@@ -10,6 +10,13 @@ app.disable("x-powered-by");
 // Render's public proxy adds X-Forwarded-For before requests reach Express.
 app.set("trust proxy", 1);
 
+// API responses can vary with the session. Keep intermediary/browser HTTP
+// caches out of the API; application-level public feed caches are separate.
+app.use("/api", (_req, res, next) => {
+    res.set("Cache-Control", "private, no-store");
+    next();
+});
+
 // This middleware allows the server to parse incoming JSON requests.
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: false, limit: "1mb" }));

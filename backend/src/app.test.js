@@ -24,6 +24,7 @@ test('invalid JSON returns a structured 400 response', async () => {
     });
 
     assert.equal(response.status, 400);
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
 
     const payload = await response.json();
     assert.equal(payload.success, false);

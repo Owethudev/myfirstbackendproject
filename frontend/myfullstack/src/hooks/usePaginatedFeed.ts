@@ -3,7 +3,7 @@ import { buildApiUrl, getApiErrorMessage, parseJsonResponse, withCommunityReques
 import type { FeedRequestState } from "../types.ts";
 
 const FEED_CACHE_TTL_MS = 2 * 60 * 1000;
-const FEED_CACHE_PREFIX = "snpl:public-feed:v1:";
+const FEED_CACHE_PREFIX = "snpl:public-feed:v2:";
 
 type PaginatedResponse<T> = {
   currentPage: number;

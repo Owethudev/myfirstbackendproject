@@ -44,7 +44,7 @@ test("the repository filters unavailable posts before pagination and never proje
   const [stages] = mock.mock.calls[0].arguments;
   assert.equal(String(stages[0].$match.owner), alice.id);
   const lookup = stages.find((stage) => stage.$lookup).$lookup;
-  assert.deepEqual(lookup.pipeline[0], { $match: { moderationStatus: { $ne: "removed" } } });
+  assert.deepEqual(lookup.pipeline[0], { $match: { moderationStatus: { $in: ["approved", null] } } });
   assert.equal(Object.hasOwn(lookup.pipeline[1].$project, "reportReason"), false);
   assert.ok(stages.findIndex((stage) => stage.$unwind) < stages.findIndex((stage) => stage.$skip));
   assert.deepEqual(stages.slice(-3, -1), [{ $skip: 24 }, { $limit: 25 }]);

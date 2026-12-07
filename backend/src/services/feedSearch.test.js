@@ -33,7 +33,7 @@ test("project search filters the full dataset before pagination and retains mode
   const find = stubPagedModel(t, Post, "description");
   const result = await getPosts({ search: "  React & C++  ", page: "2", limit: "2" });
   assert.equal(result.statusCode, 200);
-  assert.deepEqual(find.mock.calls[0].arguments[0].moderationStatus, { $ne: "removed" });
+  assert.deepEqual(find.mock.calls[0].arguments[0].moderationStatus, { $in: ["approved", null] });
   assert.equal(result.payload.currentPage, 2);
   assert.equal(result.payload.totalItems, 3);
   assert.equal(result.payload.hasNextPage, false);

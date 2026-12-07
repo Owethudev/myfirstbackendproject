@@ -172,7 +172,7 @@ const resolveProfileUpdateTargetId = (principal, requestedId) => {
 
 const updateUser = async (
   principal,
-  { id: requestedId, username, email, password } = {},
+  { id: requestedId, username, email, password, currentPassword } = {},
 ) => {
   const targetId = resolveProfileUpdateTargetId(principal, requestedId);
   if (!targetId) {
@@ -188,12 +188,27 @@ const updateUser = async (
     return createError(404, "User not found");
   }
 
-  if (username) user.username = username;
-  if (email) user.email = normalizeEmail(email);
-  if (password) user.password = password;
-
   if (!username && !email && !password) {
     return createError(400, "Please provide data to update");
+  }
+
+  if (email || password) {
+    if (typeof currentPassword !== "string" || !currentPassword) {
+      return createError(403, "Confirm your current password to update email or password.");
+    }
+    const actor = String(targetId) === String(principal.id) ? user : await findUserById(principal.id);
+    if (!actor || !await actor.comparePassword(currentPassword)) {
+      return createError(403, "Confirm your current password to update email or password.");
+    }
+  }
+
+  if (username) user.username = username;
+  if (email) user.email = normalizeEmail(email);
+  if (password) {
+    await revokeAllUserSessions(user._id);
+    user.resetPasswordToken = undefined;
+    user.resetPasswordExpires = undefined;
+    user.password = password;
   }
 
   await saveUser(user);

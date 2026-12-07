@@ -1,3 +1,4 @@
+import { isPublicPost } from "../utils/publicPostVisibility.js";
 import mongoose from "mongoose";
 import * as commentRepository from "../repositories/comment.repository.js";
 import { cacheService } from "./cache.service.js";
@@ -71,7 +72,7 @@ export const createCommentService = ({
     if (!content) return createError(400, `Comment must contain 1 to ${getMaxCommentLength()} characters.`);
 
     const post = await repository.findPostById(postId);
-    if (!post || post.moderationStatus === "removed") return createError(404, "Post not found.");
+    if (!isPublicPost(post)) return createError(404, "Post not found.");
 
     const comment = await repository.createComment({
       post: postId,
@@ -103,7 +104,7 @@ export const createCommentService = ({
     const pagination = parsePagination(query);
     if (!pagination) return createError(400, "Invalid pagination. Page must be positive and limit must be between 1 and 50.");
     const post = await repository.findPostById(postId);
-    if (!post || post.moderationStatus === "removed") return createError(404, "Post not found.");
+    if (!isPublicPost(post)) return createError(404, "Post not found.");
     const comments = await repository.findCommentsByPost({ postId, ...pagination });
     return createResult(200, {
       success: true,
