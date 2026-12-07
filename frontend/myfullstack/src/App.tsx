@@ -81,6 +81,17 @@ const EMPTY_EVENT_FORM: EventForm = {
   time: "",
 };
 
+type FeedLayout = "current" | "grid";
+const FEED_LAYOUT_KEY = "snpl:feed-layout";
+
+const getSavedFeedLayout = (): FeedLayout => {
+  try {
+    return window.localStorage.getItem(FEED_LAYOUT_KEY) === "current" ? "current" : "grid";
+  } catch {
+    return "grid";
+  }
+};
+
 function AppShell({
   isGuest,
   setIsGuest,
@@ -107,7 +118,7 @@ function AppShell({
   const [isPaused, setIsPaused] = useState(false);
   const [pullDistance, setPullDistance] = useState(0);
   const [activeFeed, setActiveFeed] = useState<"projects" | "events">(initialFeed);
-  const [feedLayout, setFeedLayout] = useState<"current" | "grid">("grid");
+  const [feedLayout, setFeedLayout] = useState(getSavedFeedLayout);
   const [searchTerm, setSearchTerm] = useState("");
   const [searchScope, setSearchScope] = useState<"projects" | "events">(
     "projects",
@@ -123,6 +134,15 @@ function AppShell({
   useSessionTimeout(Boolean(user && hasSession), () => {
     signOut();
   });
+
+  const selectFeedLayout = (layout: FeedLayout) => {
+    setFeedLayout(layout);
+    try {
+      window.localStorage.setItem(FEED_LAYOUT_KEY, layout);
+    } catch {
+      // The layout still changes for this visit when storage is blocked.
+    }
+  };
 
   const selectFeed = (feed: "projects" | "events") => {
     setActiveFeed(feed);
@@ -485,7 +505,7 @@ function AppShell({
                   viewMode={feedLayout}
                   requestState={postFeed.requestState}
                   onRetry={() => void postFeed.loadPage()}
-                  onViewModeChange={setFeedLayout}
+                  onViewModeChange={selectFeedLayout}
                   onDeletePost={handleDeletePost}
                   onCommentCountChange={(postId, count) =>
                     postFeed.updateItem(postId, { commentCount: count })
@@ -524,7 +544,7 @@ function AppShell({
                   viewMode={feedLayout}
                   requestState={eventFeed.requestState}
                   onRetry={() => void eventFeed.loadPage()}
-                  onViewModeChange={setFeedLayout}
+                  onViewModeChange={selectFeedLayout}
                   onDeleteEvent={handleDeleteEvent}
                 />
                 {eventFeed.hasNextPage ? (
