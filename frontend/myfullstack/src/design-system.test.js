@@ -29,10 +29,10 @@ describe("SNPL PORT visual design system", () => {
 
   it("styles the return-to-top control with the teal and mint palette", () => {
     expect(designSystem).toContain(".return-top {");
-    expect(designSystem).toContain("background: var(--snpl-teal);");
+    expect(designSystem).toContain("background: var(--snpl-accent-fill);");
     expect(designSystem).toContain("border-color: var(--snpl-line);");
     expect(designSystem).toContain(".return-top:hover");
-    expect(designSystem).toContain("background: var(--snpl-teal-dark);");
+    expect(designSystem).toContain("background: var(--snpl-accent-hover);");
   });
 
   it("lets the unread count hover above the navigation pill", () => {
@@ -81,5 +81,33 @@ describe("SNPL PORT visual design system", () => {
     expect(designSystem).toContain("background: linear-gradient(135deg, var(--snpl-tertiary) 0%, var(--snpl-card) 100%);");
     expect(designSystem).toContain(".project-card-cover::before,\n.event-card-cover::before { display: none; }");
     expect(designSystem).toContain(".project-card-cover .card-title,\n.event-card-cover .card-title { color: var(--snpl-ink); }");
+  });
+});
+
+describe("appearance palette contrast", () => {
+  const [lightPage, darkAndPage] = designSystem.split(':root[data-theme="dark"] {');
+  const palettes = [lightPage, darkAndPage.split("}")[0]];
+  const luminance = (palette, token) => {
+    const [, hex] = palette.match(new RegExp(`--snpl-${token}: #([0-9a-f]{3,6});`));
+    const full = hex.length === 3 ? [...hex].map((c) => c.repeat(2)).join("") : hex;
+    const channels = full.match(/../g).map((c) => Number.parseInt(c, 16) / 255);
+    return channels.reduce((sum, channel, i) => {
+      const linear = channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+      return sum + linear * [0.2126, 0.7152, 0.0722][i];
+    }, 0);
+  };
+
+  it("keeps key foreground and background combinations readable in both modes", () => {
+    for (const palette of palettes) {
+      for (const [foreground, background] of [
+        ["ink", "mint"], ["ink", "card"], ["muted", "card"], ["body-text", "soft"],
+        ["ink", "input"], ["placeholder", "input"], ["teal-dark", "card"],
+        ["on-accent", "accent-fill"], ["on-accent", "accent-hover"], ["danger-ink", "danger-surface"],
+      ]) {
+        const values = [foreground, background].map((token) => luminance(palette, token));
+        expect((Math.max(...values) + 0.05) / (Math.min(...values) + 0.05), `${foreground} on ${background}`)
+          .toBeGreaterThanOrEqual(4.5);
+      }
+    }
   });
 });
