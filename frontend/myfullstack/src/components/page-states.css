@@ -77,6 +77,11 @@
   margin-block: 0 0.75rem;
 }
 
+/* The non-interactive heading receives programmatic focus to announce the route. */
+.snpl-missing-page h1[tabindex="-1"]:focus {
+  outline: none;
+}
+
 .snpl-loading-label {
   margin: 0 0 0.65rem;
   color: var(--snpl-muted);
@@ -141,6 +146,10 @@
 @media (min-width: 768px) {
   .snpl-skeleton--grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .snpl-skeleton { gap: 16px; }
+}
+
+@media (max-width: 700px) {
+  .snpl-skeleton--grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 767px) {
