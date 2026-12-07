@@ -28,6 +28,7 @@ import { ProfileDrawer } from "./components/ProfileDrawer.tsx";
 import { ResetPasswordPage } from "./components/ResetPasswordPage.tsx";
 import { GroupCreationPage } from "./components/GroupCreationPage.tsx";
 import { GroupDetailsPage } from "./components/GroupDetailsPage.tsx";
+import { ProjectDetailsPage } from "./components/ProjectDetailsPage.tsx";
 import { GroupInvitationPage } from "./components/GroupInvitationPage.tsx";
 import { GroupDiscoveryPage } from "./components/GroupDiscoveryPage.tsx";
 import { CommunityNav } from "./components/CommunityNav.tsx";
@@ -624,7 +625,8 @@ export function AppRoutes() {
   const [isGuest, setIsGuest] = useState(false);
   const { user } = useAuth();
   const isPublicGroupsRoute = location.pathname.startsWith("/groups");
-  const hasEnteredApp = Boolean(user || isGuest || isPublicGroupsRoute || location.pathname === "/admin");
+  const isPublicProjectRoute = location.pathname.startsWith("/projects/");
+  const hasEnteredApp = Boolean(user || isGuest || isPublicGroupsRoute || isPublicProjectRoute || location.pathname === "/admin");
 
   useEffect(() => {
     const redirectToLogin = () => navigate("/", { replace: true });
@@ -660,6 +662,7 @@ export function AppRoutes() {
               element={getStoredUser() ? <GroupCreationPage /> : <Navigate to="/" replace />}
             />
             <Route path="/groups/:groupId" element={<GroupDetailsPage />} />
+            <Route path="/projects/:projectId" element={<ProjectDetailsPage user={user} onBrowseFeed={() => setIsGuest(true)} />} />
             <Route
               path="/admin"
               element={

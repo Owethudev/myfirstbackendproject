@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import app from './app.js';
+import { Post } from './models/post.model.js';
 
 test('app exports an Express app', () => {
   assert.ok(app);
@@ -131,5 +132,40 @@ test('CORS preflight allows the group creation idempotency header', async () => 
     });
     if (originalCorsOrigins === undefined) delete process.env.CORS_ORIGINS;
     else process.env.CORS_ORIGINS = originalCorsOrigins;
+  }
+});
+
+test('public project link returns display fields only and stops working after moderation', async (t) => {
+  const _id = '507f1f77bcf86cd799439012';
+  const project = { _id, name: 'Project', description: 'Public details', portfolio: 'https://portfolio.example', author: 'Creator', commentCount: 2 };
+  let status = 'approved';
+  const lookup = t.mock.method(Post, 'findById', async (id) =>
+    id === _id ? { ...project, moderationStatus: status, reported: true, reportReason: 'Private moderation notes' } : null,
+  );
+  const server = app.listen(0);
+  try {
+    const address = server.address();
+    assert.ok(address && typeof address === 'object');
+    const url = `http://127.0.0.1:${address.port}/api/v1/posts/public`;
+
+    const first = await fetch(`${url}/${_id}`);
+    assert.equal(first.status, 200);
+    assert.equal(first.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await first.json(), { post: project });
+
+    for (const next of ['pending', 'removed']) {
+      status = next;
+      const hidden = await fetch(`${url}/${_id}`);
+      assert.equal(hidden.status, 404);
+      assert.deepEqual(await hidden.json(), { message: 'Project not found.' });
+    }
+    assert.equal((await fetch(`${url}/507f1f77bcf86cd799439013`)).status, 404);
+    const calls = lookup.mock.calls.length;
+    assert.equal((await fetch(`${url}/invalid-id`)).status, 404);
+    assert.equal(lookup.mock.calls.length, calls);
+  } finally {
+    await new Promise((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
   }
 });

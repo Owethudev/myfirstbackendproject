@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { EventFeed } from "./EventFeed";
 import { Feed } from "./Feed";
@@ -81,6 +82,7 @@ describe("Feed portfolio links", () => {
         onViewModeChange={() => {}}
         onDeletePost={() => {}}
       />,
+      { wrapper: MemoryRouter },
     );
 
     expect(
