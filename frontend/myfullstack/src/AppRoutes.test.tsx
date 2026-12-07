@@ -75,11 +75,11 @@ describe("persistent community navigation", () => {
     expect(screen.getByRole("navigation", { name: "Primary navigation" })).toBeInTheDocument();
   });
 
-  it("marks Groups as active on the create group route", () => {
+  it("marks Groups as active on the create group route", async () => {
     signInLocallyAs("user");
     renderAppAt("/groups/new");
 
-    expect(screen.getByText("Create group page")).toBeInTheDocument();
+    expect(await screen.findByText("Create group page")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Groups" })).toHaveAttribute("aria-current", "page");
     expect(screen.queryByRole("button", { name: "Create group" })).not.toBeInTheDocument();
   });
@@ -127,6 +127,37 @@ describe("persistent community navigation", () => {
 
     expect(await screen.findAllByRole("button", { name: "Login" })).toHaveLength(2);
     expect(screen.queryByText(/session has expired/i)).not.toBeInTheDocument();
+  });
+
+  it("loads neither feed on sign-in, then loads only the selected feed", async () => {
+    const requested: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      requested.push(String(input));
+      return new Response(JSON.stringify({ currentPage: 1, hasNextPage: false, items: [] }));
+    }));
+    renderAppAt("/");
+    const callsTo = (endpoint: string) => requested.filter((url) => url.includes(endpoint)).length;
+    expect(callsTo("/posts/getPosts")).toBe(0);
+    expect(callsTo("/events/getEvents")).toBe(0);
+
+    fireEvent.click(screen.getByRole("button", { name: /browse as a guest/i }));
+    await waitFor(() => expect(callsTo("/posts/getPosts")).toBe(1));
+    expect(callsTo("/events/getEvents")).toBe(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "Events" }));
+    await waitFor(() => expect(callsTo("/events/getEvents")).toBe(1));
+    expect(callsTo("/posts/getPosts")).toBe(1);
+  });
+
+  it("shows a real not-found view and lets guests return to the feed", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () =>
+      new Response(JSON.stringify({ currentPage: 1, hasNextPage: false, items: [] })),
+    ));
+    renderAppAt("/missing-route");
+    expect(screen.getByRole("heading", { name: "Page not found" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /browse as a guest/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("link", { name: "Back to the feed" }));
+    expect(await screen.findByRole("heading", { name: "SHOW US YOUR WORK" })).toBeInTheDocument();
   });
 
   it("opens the community feed in grid view by default", async () => {
@@ -229,7 +260,7 @@ describe("persistent community navigation", () => {
     expect(screen.getByRole("button", { name: "Publish event" })).toBeInTheDocument();
   });
 
-  it("refreshes feed data after pull-to-refresh without showing a refresh notice", async () => {
+  it("refreshes only the visible feed after a continuous pull without showing a refresh notice", async () => {
     const requestedUrls = new Set<string>();
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       requestedUrls.add(String(input));
@@ -247,12 +278,14 @@ describe("persistent community navigation", () => {
     const main = document.querySelector("main.app-main");
     expect(main).not.toBeNull();
     fireEvent.touchStart(main!, { touches: [{ clientY: 100 }] });
+    fireEvent.touchMove(main!, { touches: [{ clientY: 140 }] });
+    fireEvent.touchMove(main!, { touches: [{ clientY: 170 }] });
     fireEvent.touchMove(main!, { touches: [{ clientY: 210 }] });
     fireEvent.touchEnd(main!);
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(initialRequestCount + 2));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(initialRequestCount + 1));
     expect([...requestedUrls].some((url) => url.includes("/api/v1/posts/getPosts"))).toBe(true);
-    expect([...requestedUrls].some((url) => url.includes("/api/v1/events/getEvents"))).toBe(true);
+    expect([...requestedUrls].some((url) => url.includes("/api/v1/events/getEvents"))).toBe(false);
     expect(screen.queryByText(/refreshing the feed/i)).not.toBeInTheDocument();
   });
 

@@ -1,5 +1,6 @@
 import { motion } from "framer-motion";
-import { Trash2 } from "lucide-react";
+import { CalendarDays, Trash2 } from "lucide-react";
+import { StateNotice, StateSkeleton } from "./PageStates.tsx";
 import type { EventItem, FeedRequestState, UserProfile } from "../types.ts";
 
 type EventFeedProps = {
@@ -65,22 +66,20 @@ export function EventFeed({
       </div>
 
       {requestState.status === "error" ? (
-        <div className="feed-empty-state" role="alert">
-          <p>{requestState.message}</p>
-          <button type="button" onClick={onRetry}>
-            Retry loading events
-          </button>
-        </div>
+        <StateNotice variant="error" title="Events unavailable" message={requestState.message}>
+          <button className="group-filter-button" type="button" onClick={onRetry}>Retry loading events</button>
+        </StateNotice>
       ) : null}
 
       {requestState.status === "loading" && events.length === 0 ? (
-        <div className="feed-empty-state" role="status">
-          Loading events...
-        </div>
+        <StateSkeleton label="Loading events…" layout={isGridView ? "grid" : "list"} count={isGridView ? 3 : 2} cardHeight="roomy" />
       ) : requestState.status === "ready" && events.length === 0 ? (
-        <div className="feed-empty-state">
-          {isSearching ? "No matching events." : "No events yet. Be the first to share one with the community."}
-        </div>
+        <StateNotice
+          variant={isSearching ? "search" : "empty"}
+          icon={isSearching ? undefined : CalendarDays}
+          title={isSearching ? "No matching events." : "No events yet"}
+          message={isSearching ? "Try a different search or clear the search field to see all events." : "Be the first to share one with the community."}
+        />
       ) : events.length > 0 ? (
         <div
           className={

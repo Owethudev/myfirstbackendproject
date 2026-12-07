@@ -3,7 +3,6 @@ import {
   type TouchEvent,
   Suspense,
   lazy,
-  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -25,19 +24,10 @@ import "./design-system.css";
 import { AuthView } from "./components/AuthView.tsx";
 import { EventFeed } from "./components/EventFeed.tsx";
 import { Feed } from "./components/Feed.tsx";
-import { SavedProjectsPage } from "./components/SavedProjectsPage.tsx";
-import { ForgotPasswordPage } from "./components/ForgotPasswordPage.tsx";
+import { NotFoundPage, PageLoading } from "./components/PageStates.tsx";
+import { RouteErrorBoundary } from "./components/RouteErrorBoundary.tsx";
 import { Header } from "./components/Header.tsx";
-import { ProfileDrawer } from "./components/ProfileDrawer.tsx";
-import { ResetPasswordPage } from "./components/ResetPasswordPage.tsx";
-import { GroupCreationPage } from "./components/GroupCreationPage.tsx";
-import { GroupDetailsPage } from "./components/GroupDetailsPage.tsx";
-import { ProjectDetailsPage } from "./components/ProjectDetailsPage.tsx";
-import { GroupInvitationPage } from "./components/GroupInvitationPage.tsx";
-import { GroupDiscoveryPage } from "./components/GroupDiscoveryPage.tsx";
 import { CommunityNav } from "./components/CommunityNav.tsx";
-import { AppTour } from "./components/AppTour.tsx";
-import { NotificationsPage } from "./components/NotificationsPage.tsx";
 import { buildApiUrl, getApiErrorMessage, parseJsonResponse } from "./api.ts";
 import { authService } from "./services/authService.ts";
 import { apiClient } from "./services/apiClient.ts";
@@ -53,11 +43,6 @@ import { useSessionTimeout } from "./hooks/useSessionTimeout.ts";
 import { getTrackedPage, recordSiteVisit } from "./services/siteVisitTracker.ts";
 import { dismissMobileKeyboard, resetMobilePagePosition } from "./services/mobileViewport.ts";
 import { hasCompletedAppTour } from "./services/appTour.ts";
-const AdminDashboard = lazy(() =>
-  import("./components/AdminDashboard.tsx").then((module) => ({
-    default: module.AdminDashboard,
-  })),
-);
 import type {
   AuthForm,
   AuthMode,
@@ -67,6 +52,19 @@ import type {
   PostItem,
   UserProfile,
 } from "./types.ts";
+
+const SavedProjectsPage = lazy(() => import("./components/SavedProjectsPage.tsx").then((module) => ({ default: module.SavedProjectsPage })));
+const ForgotPasswordPage = lazy(() => import("./components/ForgotPasswordPage.tsx").then((module) => ({ default: module.ForgotPasswordPage })));
+const ResetPasswordPage = lazy(() => import("./components/ResetPasswordPage.tsx").then((module) => ({ default: module.ResetPasswordPage })));
+const GroupCreationPage = lazy(() => import("./components/GroupCreationPage.tsx").then((module) => ({ default: module.GroupCreationPage })));
+const GroupDetailsPage = lazy(() => import("./components/GroupDetailsPage.tsx").then((module) => ({ default: module.GroupDetailsPage })));
+const ProjectDetailsPage = lazy(() => import("./components/ProjectDetailsPage.tsx").then((module) => ({ default: module.ProjectDetailsPage })));
+const GroupInvitationPage = lazy(() => import("./components/GroupInvitationPage.tsx").then((module) => ({ default: module.GroupInvitationPage })));
+const GroupDiscoveryPage = lazy(() => import("./components/GroupDiscoveryPage.tsx").then((module) => ({ default: module.GroupDiscoveryPage })));
+const NotificationsPage = lazy(() => import("./components/NotificationsPage.tsx").then((module) => ({ default: module.NotificationsPage })));
+const AdminDashboard = lazy(() => import("./components/AdminDashboard.tsx").then((module) => ({ default: module.AdminDashboard })));
+const AppTour = lazy(() => import("./components/AppTour.tsx").then((module) => ({ default: module.AppTour })));
+const ProfileDrawer = lazy(() => import("./components/ProfileDrawer.tsx").then((module) => ({ default: module.ProfileDrawer })));
 
 const EMPTY_AUTH_FORM: AuthForm = {
   username: "",
@@ -120,8 +118,9 @@ function AppShell({
   const [postForm, setPostForm] = useState<PostForm>(EMPTY_POST_FORM);
   const [eventForm, setEventForm] = useState<EventForm>(EMPTY_EVENT_FORM);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+  const [hasOpenedProfile, setHasOpenedProfile] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
-  const [pullDistance, setPullDistance] = useState(0);
+  const pullGesture = useRef<{ origin: number; distance: number } | null>(null);
   const [activeFeed, setActiveFeed] = useState<"projects" | "events">(initialFeed);
   const [feedLayout, setFeedLayout] = useState(getSavedFeedLayout);
   const [searchTerm, setSearchTerm] = useState("");
@@ -141,6 +140,8 @@ function AppShell({
   const eventFeed = usePaginatedFeed<EventItem>("/api/v1/events/getEvents", 12, eventQuery, user?.id);
   const loadPostPage = postFeed.loadPage;
   const loadEventPage = eventFeed.loadPage;
+  const loadActivePage = activeFeed === "projects" ? loadPostPage : loadEventPage;
+  const canBrowse = Boolean(user || isGuest);
   const { items: posts } = postFeed;
   const { items: events } = eventFeed;
   const [dismissedTourFor, setDismissedTourFor] = useState<string | null>(null);
@@ -167,6 +168,11 @@ function AppShell({
     setActiveFeed(feed);
   };
 
+  const openProfileMenu = () => {
+    setHasOpenedProfile(true);
+    setIsProfileMenuOpen(true);
+  };
+
   const resetAuthState = (nextMessage = "", shouldResetForm = true) => {
     setIsGuest(false);
     setMode("login");
@@ -181,18 +187,15 @@ function AppShell({
     }
   };
 
-  const refreshCommunityData = useCallback(async () => {
-    await Promise.all([loadPostPage(1), loadEventPage(1)]);
-  }, [loadEventPage, loadPostPage]);
-
   useEffect(() => {
     if (getStoredToken()) {
       void authService.fetchJson("/api/v1/users/session").catch(() => undefined);
     }
   }, [user?.id]);
 
-  useEffect(() => { void loadPostPage(1); }, [loadPostPage, user?.id]);
-  useEffect(() => { void loadEventPage(1); }, [loadEventPage, user?.id]);
+  useEffect(() => {
+    if (canBrowse) void loadActivePage(1);
+  }, [canBrowse, loadActivePage]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -385,24 +388,23 @@ function AppShell({
   };
 
   const handleTouchStart = (event: TouchEvent<HTMLElement>) => {
-    if (window.scrollY === 0) {
-      const touchY = event.touches[0]?.clientY ?? 0;
-      setPullDistance(touchY);
-    }
+    const origin = event.touches[0]?.clientY;
+    pullGesture.current = canBrowse && window.scrollY === 0 && typeof origin === "number"
+      ? { origin, distance: 0 }
+      : null;
   };
 
   const handleTouchMove = (event: TouchEvent<HTMLElement>) => {
-    if (window.scrollY !== 0) return;
-    const touchY = event.touches[0]?.clientY ?? 0;
-    const delta = touchY - pullDistance;
-    setPullDistance(Math.max(0, Math.min(delta, 120)));
+    const gesture = pullGesture.current;
+    const currentY = event.touches[0]?.clientY;
+    if (window.scrollY !== 0) pullGesture.current = null;
+    else if (gesture && typeof currentY === "number") gesture.distance = Math.max(0, currentY - gesture.origin);
   };
 
   const handleTouchEnd = () => {
-    if (pullDistance > 90) {
-      void refreshCommunityData();
-    }
-    setPullDistance(0);
+    const gesture = pullGesture.current;
+    pullGesture.current = null;
+    if (canBrowse && gesture && gesture.distance > 90) void loadActivePage(1);
   };
 
   const scrollToTop = () => {
@@ -433,7 +435,7 @@ function AppShell({
           }
           setIsSearchOpen(!isSearchOpen);
         }}
-        onOpenProfile={() => setIsProfileMenuOpen(true)}
+        onOpenProfile={openProfileMenu}
         onLeaveGuest={() => {
           setIsGuest(false);
           setIsSearchOpen(false);
@@ -446,6 +448,7 @@ function AppShell({
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
+        onTouchCancel={() => { pullGesture.current = null; }}
       >
         <AnimatePresence mode="wait" initial={false}>
           {!user && !isGuest ? (
@@ -483,22 +486,24 @@ function AppShell({
               exit={{ opacity: 0, y: -8 }}
               transition={{ duration: 0.24 }}
             >
-            {user ? (
-              <ProfileDrawer
-                user={user}
-                isOpen={isProfileMenuOpen}
-                activeFeed={activeFeed}
-                postForm={postForm}
-                eventForm={eventForm}
-                message={message || localMessage}
-                onClose={() => setIsProfileMenuOpen(false)}
-                onPostFormChange={setPostForm}
-                onEventFormChange={setEventForm}
-                onPostSubmit={handlePostSubmit}
-                onEventSubmit={handleEventSubmit}
-                onLogout={handleLogout}
-                onLogoutEverywhere={handleLogoutEverywhere}
-              />
+            {user && hasOpenedProfile ? (
+              <Suspense fallback={null}>
+                <ProfileDrawer
+                  user={user}
+                  isOpen={isProfileMenuOpen}
+                  activeFeed={activeFeed}
+                  postForm={postForm}
+                  eventForm={eventForm}
+                  message={message || localMessage}
+                  onClose={() => setIsProfileMenuOpen(false)}
+                  onPostFormChange={setPostForm}
+                  onEventFormChange={setEventForm}
+                  onPostSubmit={handlePostSubmit}
+                  onEventSubmit={handleEventSubmit}
+                  onLogout={handleLogout}
+                  onLogoutEverywhere={handleLogoutEverywhere}
+                />
+              </Suspense>
             ) : null}
             <AnimatePresence mode="wait" initial={false}>
               {activeFeed === "projects" ? (
@@ -591,7 +596,7 @@ function AppShell({
           {user ? (
             <button
               type="button"
-              onClick={() => setIsProfileMenuOpen(true)}
+              onClick={openProfileMenu}
               className="quick-create-action"
               aria-label={activeFeed === "events" ? "Create event" : "Create project"}
               title={activeFeed === "events" ? "Create event" : "Create project"}
@@ -610,7 +615,11 @@ function AppShell({
         </div>
       ) : null}
 
-      {isTourActive ? <AppTour user={user} onFinish={() => setDismissedTourFor(tourIdentity)} /> : null}
+      {isTourActive ? (
+        <Suspense fallback={null}>
+          <AppTour user={user} onFinish={() => setDismissedTourFor(tourIdentity)} />
+        </Suspense>
+      ) : null}
 
     </div>
   );
@@ -674,39 +683,35 @@ export function AppRoutes() {
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
         >
-          <Routes location={location}>
-            <Route path="/" element={<AppShell isGuest={isGuest} setIsGuest={setIsGuest} />} />
-            <Route path="/events" element={<AppShell isGuest={isGuest} setIsGuest={setIsGuest} initialFeed="events" />} />
-            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-            <Route path="/reset-password/:token" element={<ResetPasswordPage />} />
-            <Route path="/saved-projects" element={user ? <SavedProjectsPage key={user.id} /> : <Navigate to="/" replace />} />
-            <Route path="/notifications" element={user ? <NotificationsPage user={user} /> : <Navigate to="/" replace />} />
-            <Route path="/groups" element={<GroupDiscoveryPage />} />
-            <Route path="/groups/invitations/:invitationId" element={<GroupInvitationPage />} />
-            <Route
-              path="/groups/new"
-              element={getStoredUser() ? <GroupCreationPage /> : <Navigate to="/" replace />}
-            />
-            <Route path="/groups/:groupId" element={<GroupDetailsPage />} />
-            <Route path="/projects/:projectId" element={<ProjectDetailsPage user={user} onBrowseFeed={() => setIsGuest(true)} />} />
-            <Route
-              path="/admin"
-              element={
-                <AdminRoute>
-                  <Suspense
-                    fallback={
-                      <div className="p-8 text-center text-sm text-[#2D1E2F]">
-                        Loading admin dashboard…
-                      </div>
-                    }
-                  >
-                    <AdminDashboard />
-                  </Suspense>
-                </AdminRoute>
-              }
-            />
-            <Route path="*" element={<AppShell isGuest={isGuest} setIsGuest={setIsGuest} />} />
-          </Routes>
+          <RouteErrorBoundary>
+            <Suspense fallback={<PageLoading />}>
+              <Routes location={location}>
+                <Route path="/" element={<AppShell isGuest={isGuest} setIsGuest={setIsGuest} />} />
+                <Route path="/events" element={<AppShell isGuest={isGuest} setIsGuest={setIsGuest} initialFeed="events" />} />
+                <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+                <Route path="/reset-password/:token" element={<ResetPasswordPage />} />
+                <Route path="/saved-projects" element={user ? <SavedProjectsPage key={user.id} /> : <Navigate to="/" replace />} />
+                <Route path="/notifications" element={user ? <NotificationsPage user={user} /> : <Navigate to="/" replace />} />
+                <Route path="/groups" element={<GroupDiscoveryPage />} />
+                <Route path="/groups/invitations/:invitationId" element={<GroupInvitationPage />} />
+                <Route
+                  path="/groups/new"
+                  element={getStoredUser() ? <GroupCreationPage /> : <Navigate to="/" replace />}
+                />
+                <Route path="/groups/:groupId" element={<GroupDetailsPage />} />
+                <Route path="/projects/:projectId" element={<ProjectDetailsPage user={user} onBrowseFeed={() => setIsGuest(true)} />} />
+                <Route
+                  path="/admin"
+                  element={
+                    <AdminRoute>
+                      <AdminDashboard />
+                    </AdminRoute>
+                  }
+                />
+                <Route path="*" element={<NotFoundPage onBrowseFeed={() => setIsGuest(true)} />} />
+              </Routes>
+            </Suspense>
+          </RouteErrorBoundary>
         </motion.div>
       </AnimatePresence>
       {hasEnteredApp ? <CommunityNav user={user} /> : null}

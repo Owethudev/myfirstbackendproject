@@ -1,9 +1,10 @@
 import { Link } from "react-router-dom";
 import { useProjectBookmarks } from "../hooks/useProjectBookmarks.ts";
 import { motion } from "framer-motion";
-import { Bookmark, ChevronDown, Trash2 } from "lucide-react";
+import { Bookmark, ChevronDown, FolderOpen, Trash2 } from "lucide-react";
 import { CommentSection } from "./CommentSection.tsx";
 import { getSafeExternalUrl } from "../utils.ts";
+import { StateNotice, StateSkeleton } from "./PageStates.tsx";
 import type { FeedRequestState, PostItem, UserProfile } from "../types.ts";
 
 type FeedProps = {
@@ -80,22 +81,20 @@ export function Feed({
       {bookmarks.actionError ? <p role="alert">{bookmarks.actionError}</p> : null}
 
       {requestState.status === "error" ? (
-        <div className="feed-empty-state" role="alert">
-          <p>{requestState.message}</p>
-          <button type="button" onClick={onRetry}>
-            Retry loading posts
-          </button>
-        </div>
+        <StateNotice variant="error" title="Projects unavailable" message={requestState.message}>
+          <button className="group-filter-button" type="button" onClick={onRetry}>Retry loading posts</button>
+        </StateNotice>
       ) : null}
 
       {requestState.status === "loading" && posts.length === 0 ? (
-        <div className="feed-empty-state" role="status">
-          Loading posts...
-        </div>
+        <StateSkeleton label="Loading posts…" layout={isGridView ? "grid" : "list"} count={isGridView ? 3 : 2} />
       ) : requestState.status === "ready" && posts.length === 0 ? (
-        <div className="feed-empty-state">
-          {isSearching ? "No matching projects." : "No posts yet. Be the first to share a project and spark the feed."}
-        </div>
+        <StateNotice
+          variant={isSearching ? "search" : "empty"}
+          icon={isSearching ? undefined : FolderOpen}
+          title={isSearching ? "No matching projects." : "No posts yet"}
+          message={isSearching ? "Try a different search or clear the search field to see all projects." : "Be the first to share a project and spark the feed."}
+        />
       ) : posts.length > 0 ? (
         <div
           className={

@@ -4,6 +4,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { withCommunityRequestDeadline } from "../api.ts";
 import { apiClient } from "../services/apiClient.ts";
 import { useAuth } from "../hooks/useAuth.ts";
+import { StateNotice, StateSkeleton } from "./PageStates.tsx";
 
 type PublicGroup = {
   id: string;
@@ -115,10 +116,22 @@ export function GroupDiscoveryPage() {
           </div>
         </form>
 
-        {error ? <div className="group-discovery-error" role="alert"><span>{error}</span><button type="button" onClick={() => setRefreshKey((value) => value + 1)}>Try again</button></div> : null}
-        {loading ? <div className="group-discovery-loading" role="status" aria-live="polite">{view === "mine" ? "Loading your groups…" : "Loading groups…"}</div> : null}
+        {error ? (
+          <StateNotice variant="error" title="Groups unavailable" message={error}>
+            <button className="group-filter-button" type="button" onClick={() => setRefreshKey((value) => value + 1)}>Try again</button>
+          </StateNotice>
+        ) : null}
+        {loading ? <StateSkeleton label={view === "mine" ? "Loading your groups…" : "Loading groups…"} layout="groups" count={3} /> : null}
         {!loading && !error && result?.data.length === 0 ? (
-          <div className="group-empty-state"><Users size={26} /><h2>{view === "mine" ? "You’re not in any groups yet" : "No groups found"}</h2><p>{view === "mine" ? "Explore groups and request to join one, or create a group of your own." : "Try a different name or category."}</p>{view === "mine" ? <button type="button" onClick={() => selectView("discover")}>Discover groups</button> : <button type="button" onClick={clearFilters}>Clear filters</button>}</div>
+          <StateNotice
+            icon={Users}
+            title={view === "mine" ? "You’re not in any groups yet" : "No groups found"}
+            message={view === "mine" ? "Explore groups and request to join one, or create a group of your own." : "Try a different name or category."}
+          >
+            {view === "mine"
+              ? <button className="group-filter-button" type="button" onClick={() => selectView("discover")}>Discover groups</button>
+              : <button className="group-filter-button" type="button" onClick={clearFilters}>Clear filters</button>}
+          </StateNotice>
         ) : null}
 
         {!loading && !error && result?.data.length ? <>

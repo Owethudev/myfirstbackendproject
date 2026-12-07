@@ -25,6 +25,22 @@ describe("usePaginatedFeed", () => {
   });
 
 
+  it("does not render an expired local feed snapshot as current data", () => {
+    const endpoint = "/api/v1/posts/getPosts";
+    const key = `snpl:public-feed:v2:${endpoint}:limit:6`;
+    window.sessionStorage.setItem(key, JSON.stringify({
+      savedAt: Date.now() - 121_000,
+      currentPage: 1,
+      hasNextPage: false,
+      items: [{ _id: "expired", name: "Old project" }],
+    }));
+
+    const { result } = renderHook(() => usePaginatedFeed<TestPost>(endpoint, 6));
+    expect(result.current.items).toEqual([]);
+    expect(result.current.requestState.status).toBe("loading");
+    expect(window.sessionStorage.getItem(key)).toBeNull();
+  });
+
   it("keeps owner controls out of the public cache and discards the previous viewer's controls", async () => {
     window.sessionStorage.clear();
     const payload = { currentPage: 1, hasNextPage: false, items: [{ _id: "project", name: "Project", canManage: true }] };

@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { Bookmark } from "lucide-react";
 import { listSavedProjects, setProjectSaved, type SavedProjectsResult } from "../services/bookmarkService.ts";
 import { getSafeExternalUrl } from "../utils.ts";
+import { StateNotice, StateSkeleton } from "./PageStates.tsx";
 
 export function SavedProjectsPage() {
   const [page, setPage] = useState(1);
@@ -53,13 +55,16 @@ export function SavedProjectsPage() {
           <h1 id="saved-projects-title">Saved projects</h1>
           <p>Only you can see these projects.</p>
         </div>
-        {!current ? <p role="status">Loading saved projects…</p> : null}
-        {current?.error ? <div className="group-discovery-error" role="alert">
-          <p>{current.error}</p>
-          <button type="button" onClick={retry}>Try again</button>
-        </div> : null}
+        {!current ? <StateSkeleton label="Loading saved projects…" layout="groups" count={3} /> : null}
+        {current?.error ? (
+          <StateNotice variant="error" title="Saved projects unavailable" message={current.error}>
+            <button className="group-filter-button" type="button" onClick={retry}>Try again</button>
+          </StateNotice>
+        ) : null}
         {actionError ? <p role="alert">{actionError}</p> : null}
-        {current?.result?.items.length === 0 ? <p>No saved projects yet. Save a project from the feed to find it here.</p> : null}
+        {current?.result?.items.length === 0 ? (
+          <StateNotice icon={Bookmark} title="No saved projects yet" message="Save a project from the feed to find it here." />
+        ) : null}
         {current?.result ? <>
           <div className="group-discovery-grid">
             {current.result.items.map((post) => {

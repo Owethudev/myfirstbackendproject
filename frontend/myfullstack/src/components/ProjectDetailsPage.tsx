@@ -4,6 +4,7 @@ import { buildApiUrl, parseJsonResponse, withCommunityRequestDeadline } from "..
 import { getSafeExternalUrl } from "../utils.ts";
 import type { PostItem, UserProfile } from "../types.ts";
 import { CommentSection } from "./CommentSection.tsx";
+import { StateNotice, StateSkeleton } from "./PageStates.tsx";
 
 type ProjectResult =
   | { kind: "missing" }
@@ -43,13 +44,15 @@ export function ProjectDetailsPage({ user, onBrowseFeed }: {
     return () => { active = false; };
   }, [projectId, requestKey]);
 
-  const name = view?.kind === "ready" ? view.post.name : null;
+  const pageTitle = view?.kind === "ready" ? view.post.name
+    : view?.kind === "missing" ? "Project not found"
+      : view?.kind === "error" ? "Project unavailable" : null;
   useEffect(() => {
-    if (!name) return;
+    if (!pageTitle) return;
     const previous = document.title;
-    document.title = `${name} · SNPL PORT`;
+    document.title = `${pageTitle} · SNPL PORT`;
     return () => { document.title = previous; };
-  }, [name]);
+  }, [pageTitle]);
 
   return (
     <main className="group-page-shell">
@@ -57,16 +60,14 @@ export function ProjectDetailsPage({ user, onBrowseFeed }: {
         <Link to="/" onClick={() => { if (!user) onBrowseFeed(); }}>← Back to the feed</Link>
       </div>
       <section className="group-discovery-content" aria-label="Project details">
-        {view === null ? <p role="status">Loading project…</p> : null}
+        {view === null ? <StateSkeleton label="Loading project…" /> : null}
         {view?.kind === "missing" ? (
-          <><h1>Project not found</h1><p>This project may have been removed or the link may be incorrect.</p></>
+          <StateNotice title="Project not found" message="This project may have been removed or the link may be incorrect." variant="missing" heading="h1" />
         ) : null}
         {view?.kind === "error" ? (
-          <>
-            <h1>Project unavailable</h1>
-            <p role="alert">This project couldn’t load. Please try again.</p>
+          <StateNotice title="Project unavailable" message="This project couldn’t load. Please try again." variant="error" heading="h1">
             <button type="button" className="group-filter-button" onClick={() => setAttempt((value) => value + 1)}>Try again</button>
-          </>
+          </StateNotice>
         ) : null}
         {view?.kind === "ready" ? <ProjectContent key={view.post._id} post={view.post} user={user} /> : null}
       </section>
