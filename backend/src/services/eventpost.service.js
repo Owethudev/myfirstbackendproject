@@ -10,6 +10,8 @@ import { canManageContent, getContentAuthor } from "./contentOwnership.js";
 import { cacheService, getPublicFeedCacheTtlSeconds } from "./cache.service.js";
 import { resolveEventAt } from "../utils/eventTime.js";
 
+import { buildFeedSearch } from "./feedSearch.js";
+
 const parsePagination = (query = {}) => {
   const page = query.page ?? "1";
   const limit = query.limit ?? "12";
@@ -53,11 +55,16 @@ const createEventPost = async (principal, { name, location, theme, time, eventAt
 
 const getEventPosts = async (query = {}) => {
   const { parsedPage, parsedLimit, skip } = parsePagination(query);
-  const result = await cacheService.getOrLoad(
+  const search = buildFeedSearch(query.search, ["name", "location", "theme", "time", "author"]);
+  if (search === null) return createError(400, "Search must be text of at most 80 characters.");
+  const isSearching = Boolean(search.$or);
+  const load = () => findEventPosts({ query: search, skip, limit: parsedLimit, bounded: isSearching });
+  // Free text is intentionally not cached: avoid unbounded cache keys and stale matches.
+  const result = isSearching ? await load() : await cacheService.getOrLoad(
     "public-events",
     `page:${parsedPage}:limit:${parsedLimit}`,
     getPublicFeedCacheTtlSeconds(),
-    () => findEventPosts({ skip, limit: parsedLimit }),
+    load,
   );
   const totalPages = Math.max(Math.ceil(result.totalItems / parsedLimit), 1);
 

@@ -7,6 +7,7 @@ type EventFeedProps = {
   user: UserProfile | null;
   viewMode: "current" | "grid";
   requestState: FeedRequestState;
+  isSearching?: boolean;
   onRetry: () => void;
   onViewModeChange: (view: "current" | "grid") => void;
   onDeleteEvent: (eventId: string) => void;
@@ -17,6 +18,7 @@ export function EventFeed({
   user,
   viewMode,
   requestState,
+  isSearching = false,
   onRetry,
   onViewModeChange,
   onDeleteEvent,
@@ -77,7 +79,7 @@ export function EventFeed({
         </div>
       ) : requestState.status === "ready" && events.length === 0 ? (
         <div className="feed-empty-state">
-          No events yet. Be the first to share one with the community.
+          {isSearching ? "No matching events." : "No events yet. Be the first to share one with the community."}
         </div>
       ) : events.length > 0 ? (
         <div
