@@ -169,6 +169,27 @@ describe("persistent community navigation", () => {
     expect(screen.getByRole("button", { name: "Grid" })).toHaveAttribute("aria-pressed", "false");
   });
 
+  it("searches the full project feed through the API, not the loaded page", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), "https://community.example");
+      const isProjectSearch = url.pathname.endsWith("/posts/getPosts") && url.searchParams.get("search") === "project on page three";
+      const items = isProjectSearch
+        ? [{ _id: "page-three", name: "Match from page three", description: "A public project", portfolio: "https://example.com" }]
+        : [];
+      return new Response(JSON.stringify({ currentPage: 1, hasNextPage: false, items }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderAppAt("/");
+    fireEvent.click(screen.getByRole("button", { name: /browse as a guest/i }));
+    expect(await screen.findByText(/no posts yet/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Toggle search" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Search query" }), { target: { value: "project on page three" } });
+    expect(await screen.findByText("Match from page three")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Toggle search" }));
+    expect(await screen.findByText(/no posts yet/i)).toBeInTheDocument();
+    expect(screen.queryByText("Match from page three")).not.toBeInTheDocument();
+  });
+
   it("keeps the return-to-top button in the mint and teal design system", async () => {
     const scrollTo = vi.fn();
     vi.stubGlobal("scrollTo", scrollTo);

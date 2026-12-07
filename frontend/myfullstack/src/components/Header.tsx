@@ -84,6 +84,7 @@ export function Header({
                     placeholder="Search…"
                     className="header-search-input"
                     aria-label="Search query"
+                    maxLength={80}
                   />
                 </div>
               ) : null}

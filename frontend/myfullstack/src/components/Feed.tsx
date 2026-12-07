@@ -11,6 +11,7 @@ type FeedProps = {
   user: UserProfile | null;
   viewMode: "current" | "grid";
   requestState: FeedRequestState;
+  isSearching?: boolean;
   onRetry: () => void;
   onViewModeChange: (view: "current" | "grid") => void;
   onDeletePost: (postId: string) => void;
@@ -22,6 +23,7 @@ export function Feed({
   user,
   viewMode,
   requestState,
+  isSearching = false,
   onRetry,
   onViewModeChange,
   onDeletePost,
@@ -92,7 +94,7 @@ export function Feed({
         </div>
       ) : requestState.status === "ready" && posts.length === 0 ? (
         <div className="feed-empty-state">
-          No posts yet. Be the first to share a project and spark the feed.
+          {isSearching ? "No matching projects." : "No posts yet. Be the first to share a project and spark the feed."}
         </div>
       ) : posts.length > 0 ? (
         <div
