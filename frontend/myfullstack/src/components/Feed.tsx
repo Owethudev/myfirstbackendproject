@@ -1,5 +1,7 @@
+import { Link } from "react-router-dom";
+import { useProjectBookmarks } from "../hooks/useProjectBookmarks.ts";
 import { motion } from "framer-motion";
-import { ChevronDown, Trash2 } from "lucide-react";
+import { Bookmark, ChevronDown, Trash2 } from "lucide-react";
 import { CommentSection } from "./CommentSection.tsx";
 import { getSafeExternalUrl } from "../utils.ts";
 import type { FeedRequestState, PostItem, UserProfile } from "../types.ts";
@@ -27,6 +29,7 @@ export function Feed({
 }: FeedProps) {
   // This part shows project posts and the buttons that belong to each post.
   const isGridView = viewMode === "grid";
+  const bookmarks = useProjectBookmarks(user?.id, posts);
 
   return (
     <motion.section
@@ -45,6 +48,7 @@ export function Feed({
           <h2>
             SHOW US YOUR WORK
           </h2>
+          {user ? <Link className="content-card-link" to="/saved-projects">Saved projects</Link> : null}
         </div>
 
         <div className="view-switch" data-tour="post-layout">
@@ -66,6 +70,12 @@ export function Feed({
           </button>
         </div>
       </div>
+
+      {bookmarks.statusError ? <div className="feed-empty-state" role="status">
+        <p>Saved project controls are temporarily unavailable.</p>
+        <button type="button" onClick={bookmarks.retry}>Retry saved projects</button>
+      </div> : null}
+      {bookmarks.actionError ? <p role="alert">{bookmarks.actionError}</p> : null}
 
       {requestState.status === "error" ? (
         <div className="feed-empty-state" role="alert">
@@ -198,6 +208,19 @@ export function Feed({
                   </div>
                 </details>
               )}
+              {user ? <div className="bookmark-project-action">
+                <button
+                  type="button"
+                  className="comment-toggle"
+                  disabled={!bookmarks.ready || bookmarks.isPending(post._id)}
+                  aria-pressed={bookmarks.isSaved(post._id)}
+                  aria-label={`Save project: ${post.name}`}
+                  onClick={() => void bookmarks.toggle(post._id)}
+                >
+                  <Bookmark size={16} fill={bookmarks.isSaved(post._id) ? "currentColor" : "none"} aria-hidden="true" />
+                  {bookmarks.isSaved(post._id) ? "Saved" : "Save"}
+                </button>
+              </div> : null}
               <CommentSection
                 postId={post._id}
                 commentCount={post.commentCount ?? 0}

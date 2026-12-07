@@ -2028,3 +2028,11 @@ body {
     padding-left: 14px;
   }
 }
+
+.bookmark-project-action {
+  padding: 0.5rem 0.75rem 0;
+}
+
+.bookmark-project-action button {
+  min-height: 44px;
+}
