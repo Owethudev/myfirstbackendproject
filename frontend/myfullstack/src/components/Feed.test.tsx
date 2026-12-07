@@ -146,7 +146,7 @@ describe("project feed card", () => {
     expect(save).toHaveBeenCalledWith(project._id, true);
 
     fireEvent.click(actions.getByRole("button", { name: "Comments (1)" }));
-    expect(await actions.findByText("Great idea.")).toBeVisible();
+    await waitFor(() => expect(actions.getByText("Great idea.")).toBeVisible());
     expect(comments).toHaveBeenCalledWith(expect.stringContaining(`/posts/${project._id}/comments`));
 
     fireEvent.click(actions.getByRole("button", { name: "Delete post" }));
