@@ -99,7 +99,7 @@ export function Feed({
       ) : posts.length > 0 ? (
         <div
           className={
-            isGridView ? "grid gap-4 grid-cols-2 md:grid-cols-3" : "space-y-4"
+            isGridView ? "grid gap-4 grid-cols-2 md:grid-cols-3" : "project-feed-list"
           }
         >
           {posts.map((post) => {

@@ -722,6 +722,7 @@ select:focus-visible {
 }
 
 /* Project feed only: use one inset for the header, details, and actions. */
+.project-feed-list { display: grid; gap: 12px; }
 .project-feed-card {
   --project-card-inset: 14px;
   display: flex;
@@ -776,6 +777,7 @@ select:focus-visible {
 }
 
 @media (min-width: 701px) {
+  .project-feed-list { gap: 16px; }
   .project-feed-card { --project-card-inset: 18px; }
   .project-feed-card--grid .project-card-cover { min-height: 124px; }
 }
