@@ -4,8 +4,8 @@
   font-family: 'Space Grotesk', Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   line-height: 1.5;
   font-weight: 400;
-  color: #e9eee4;
-  background: #0d110e;
+  color: var(--snpl-ink, #172323);
+  background: var(--snpl-mint, #f0faf8);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -26,7 +26,7 @@ body {
   min-width: 320px;
   min-height: 100vh;
   margin: 0;
-  background: #0d110e;
+  background: var(--snpl-mint, #f0faf8);
 }
 
 #root {
