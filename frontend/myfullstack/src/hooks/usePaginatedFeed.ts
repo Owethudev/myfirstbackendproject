@@ -19,6 +19,7 @@ const getFailureMessage = (payload: unknown, fallback: string) =>
 export function usePaginatedFeed<T extends { _id: string }>(
   endpoint: string,
   pageSize: number,
+  search = "",
 ) {
   const cacheKey = `${FEED_CACHE_PREFIX}${endpoint}:limit:${pageSize}`;
   const cachedFeed = (() => {
@@ -48,6 +49,8 @@ export function usePaginatedFeed<T extends { _id: string }>(
     cachedFeed ? { status: "ready" } : { status: "loading" },
   );
   const requestId = useRef(0);
+  const [resultSearch, setResultSearch] = useState("");
+  const resultSearchRef = useRef("");
   const cachedFeedSavedAt = cachedFeed?.savedAt;
 
   useEffect(() => {
@@ -69,6 +72,8 @@ export function usePaginatedFeed<T extends { _id: string }>(
   const loadPage = useCallback(
     async (page = 1, append = false) => {
       const currentRequestId = ++requestId.current;
+      const params = new URLSearchParams({ page: String(page), limit: String(pageSize) });
+      if (search) params.set("search", search);
       if (append) {
         setLoadingMore(true);
       } else {
@@ -79,7 +84,7 @@ export function usePaginatedFeed<T extends { _id: string }>(
       try {
         const { response, data } = await withCommunityRequestDeadline(async (signal) => {
           const response = await fetch(
-            buildApiUrl(`${endpoint}?page=${page}&limit=${pageSize}`),
+            buildApiUrl(`${endpoint}?${params}`),
             { signal },
           );
           const data = await parseJsonResponse<PaginatedResponse<T> & { message?: string }>(
@@ -104,13 +109,15 @@ export function usePaginatedFeed<T extends { _id: string }>(
 
         if (currentRequestId !== requestId.current) return;
 
+        resultSearchRef.current = search;
+        setResultSearch(search);
         setItems((current) =>
           append ? [...current, ...data.items] : data.items,
         );
         setCurrentPage(data.currentPage);
         setHasNextPage(data.hasNextPage);
         setRequestState({ status: "ready" });
-        if (page === 1) {
+        if (page === 1 && !search) {
           try {
             window.sessionStorage.setItem(
               cacheKey,
@@ -123,6 +130,13 @@ export function usePaginatedFeed<T extends { _id: string }>(
       } catch (error) {
         if (currentRequestId !== requestId.current) return;
 
+        if (resultSearchRef.current !== search) {
+          setItems([]);
+          setHasNextPage(false);
+          setCurrentPage(1);
+          resultSearchRef.current = search;
+          setResultSearch(search);
+        }
         setRequestState({
           status: "error",
           message:
@@ -136,7 +150,7 @@ export function usePaginatedFeed<T extends { _id: string }>(
         }
       }
     },
-    [cacheKey, endpoint, pageSize],
+    [cacheKey, endpoint, pageSize, search],
   );
 
   const removeItem = useCallback((id: string) => {
@@ -149,12 +163,13 @@ export function usePaginatedFeed<T extends { _id: string }>(
     ));
   }, []);
 
+  const sameQuery = resultSearch === search;
   return {
-    items,
-    currentPage,
-    hasNextPage,
-    loadingMore,
-    requestState,
+    items: sameQuery ? items : [],
+    currentPage: sameQuery ? currentPage : 1,
+    hasNextPage: sameQuery && hasNextPage,
+    loadingMore: sameQuery && loadingMore,
+    requestState: sameQuery ? requestState : { status: "loading" as const },
     loadPage,
     removeItem,
     updateItem,
