@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppRoutes } from "./App.tsx";
@@ -102,6 +102,61 @@ describe("persistent community navigation", () => {
     await waitFor(() => expect(screen.getByRole("navigation", { name: "Primary navigation" })).toBeInTheDocument());
     expect(screen.getByRole("button", { name: "Dash" })).toHaveAttribute("aria-current", "page");
     expect(screen.queryByRole("button", { name: "Create group" })).not.toBeInTheDocument();
+  });
+
+  it("links to public Support and FAQs from the footer before sign-in", async () => {
+    renderAppAt("/");
+    expect(screen.getByRole("contentinfo")).toHaveTextContent("© 2026 SNPL PORT");
+    const footer = screen.getByRole("navigation", { name: "Footer navigation" });
+    fireEvent.click(within(footer).getByRole("link", { name: "Support" }));
+
+    const heading = await screen.findByRole("heading", { name: "Support" });
+    expect(heading).toHaveFocus();
+    const support = screen.getByRole("list", { name: "Support options" });
+    const email = "jezvestptyltd@gmail.com";
+    expect(within(support).getByRole("link", { name: /^Contact/ })).toHaveAttribute("href", `mailto:${email}`);
+    for (const [label, subject] of [
+      [/^Request a feature/, "SNPL PORT feature request"],
+      [/^Report a bug/, "SNPL PORT bug report"],
+      [/^Leave a review/, "SNPL PORT review"],
+    ] as const) {
+      const href = within(support).getByRole("link", { name: label }).getAttribute("href");
+      const link = new URL(href ?? "");
+      expect(link.pathname).toBe(email);
+      expect(link.searchParams.get("subject")).toBe(subject);
+      expect(link.searchParams.get("body")).toBeTruthy();
+    }
+
+    fireEvent.click(within(footer).getByRole("link", { name: "FAQs" }));
+    expect(await screen.findByRole("heading", { name: "FAQs" })).toHaveFocus();
+    expect(screen.getByText("Can I browse without an account?")).toBeInTheDocument();
+  });
+
+  it("keeps the guest session while visiting Support from the feed", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () =>
+      new Response(JSON.stringify({ currentPage: 1, hasNextPage: false, items: [] })),
+    ));
+    renderAppAt("/");
+    fireEvent.click(screen.getByRole("button", { name: /browse as a guest/i }));
+    expect(await screen.findByRole("navigation", { name: "Primary navigation" })).toBeInTheDocument();
+
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Footer navigation" })).getByRole("link", { name: "Support" }));
+    await screen.findByRole("heading", { name: "Support" });
+    expect(screen.queryByRole("navigation", { name: "Primary navigation" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("link", { name: "Back to SNPL PORT" }));
+    expect(await screen.findByRole("heading", { name: "SHOW US YOUR WORK" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Primary navigation" })).toBeInTheDocument();
+  });
+
+  it("opens the public blog and a guide from the Support page", async () => {
+    renderAppAt("/support");
+    await screen.findByRole("heading", { name: "Support" });
+    const link = within(screen.getByRole("list", { name: "Support options" }))
+      .getByRole("link", { name: /^Blog/ });
+    fireEvent.click(link);
+    expect(await screen.findByRole("heading", { name: "Blog" })).toHaveFocus();
+    expect(screen.getByRole("heading", { name: "Make the most of SNPL PORT" })).toBeInTheDocument();
   });
 
   it("keeps public navigation available without showing protected destinations", () => {

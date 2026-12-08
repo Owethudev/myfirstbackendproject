@@ -27,6 +27,7 @@ import { Feed } from "./components/Feed.tsx";
 import { NotFoundPage, PageLoading } from "./components/PageStates.tsx";
 import { RouteErrorBoundary } from "./components/RouteErrorBoundary.tsx";
 import { Header } from "./components/Header.tsx";
+import { SiteFooter } from "./components/SiteFooter.tsx";
 import { CommunityNav } from "./components/CommunityNav.tsx";
 import { buildApiUrl, getApiErrorMessage, parseJsonResponse } from "./api.ts";
 import { authService } from "./services/authService.ts";
@@ -53,6 +54,9 @@ import type {
   UserProfile,
 } from "./types.ts";
 
+const SupportPage = lazy(() => import("./components/HelpCenter.tsx").then((module) => ({ default: module.SupportPage })));
+const BlogPage = lazy(() => import("./components/HelpCenter.tsx").then((module) => ({ default: module.BlogPage })));
+const FaqPage = lazy(() => import("./components/HelpCenter.tsx").then((module) => ({ default: module.FaqPage })));
 const SavedProjectsPage = lazy(() => import("./components/SavedProjectsPage.tsx").then((module) => ({ default: module.SavedProjectsPage })));
 const ForgotPasswordPage = lazy(() => import("./components/ForgotPasswordPage.tsx").then((module) => ({ default: module.ForgotPasswordPage })));
 const ResetPasswordPage = lazy(() => import("./components/ResetPasswordPage.tsx").then((module) => ({ default: module.ResetPasswordPage })));
@@ -663,11 +667,14 @@ export function AppRoutes() {
   const navigationType = useNavigationType();
   const routeContent = useRef<HTMLDivElement>(null);
   const trackedPage = getTrackedPage(location.pathname);
+  const isHelpRoute = /^\/(support(?:\/blog)?|faq)\/?$/.test(location.pathname);
   const [isGuest, setIsGuest] = useState(false);
   const { user } = useAuth();
   const isPublicGroupsRoute = location.pathname.startsWith("/groups");
   const isPublicProjectRoute = location.pathname.startsWith("/projects/");
   const hasEnteredApp = Boolean(user || isGuest || isPublicGroupsRoute || isPublicProjectRoute || location.pathname === "/admin");
+
+  const showCommunityNav = hasEnteredApp && !isHelpRoute;
 
   useEffect(() => {
     const redirectToLogin = () => navigate("/", { replace: true });
@@ -693,7 +700,7 @@ export function AppRoutes() {
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={location.pathname}
-          className="route-transition"
+          className={isHelpRoute ? "route-transition route-transition--help" : "route-transition"}
           ref={routeContent}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -705,6 +712,9 @@ export function AppRoutes() {
               <Routes location={location}>
                 <Route path="/" element={<AppShell isGuest={isGuest} setIsGuest={setIsGuest} />} />
                 <Route path="/events" element={<AppShell isGuest={isGuest} setIsGuest={setIsGuest} initialFeed="events" />} />
+                <Route path="/support" element={<SupportPage />} />
+                <Route path="/support/blog" element={<BlogPage />} />
+                <Route path="/faq" element={<FaqPage />} />
                 <Route path="/forgot-password" element={<ForgotPasswordPage />} />
                 <Route path="/reset-password/:token" element={<ResetPasswordPage />} />
                 <Route path="/saved-projects" element={user ? <SavedProjectsPage key={user.id} /> : <Navigate to="/" replace />} />
@@ -731,7 +741,8 @@ export function AppRoutes() {
           </RouteErrorBoundary>
         </motion.div>
       </AnimatePresence>
-      {hasEnteredApp ? <CommunityNav user={user} /> : null}
+      <SiteFooter hasBottomNavigation={showCommunityNav} />
+      {showCommunityNav ? <CommunityNav user={user} /> : null}
     </>
   );
 }
