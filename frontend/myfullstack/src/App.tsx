@@ -41,7 +41,7 @@ import { usePaginatedFeed } from "./hooks/usePaginatedFeed.ts";
 import { useAuth } from "./hooks/useAuth.ts";
 import { useSessionTimeout } from "./hooks/useSessionTimeout.ts";
 import { getTrackedPage, recordSiteVisit } from "./services/siteVisitTracker.ts";
-import { dismissMobileKeyboard, resetMobilePagePosition } from "./services/mobileViewport.ts";
+import { dismissMobileKeyboard, isMobileViewportZoomed, resetMobilePagePosition } from "./services/mobileViewport.ts";
 import { hasCompletedAppTour } from "./services/appTour.ts";
 import type {
   AuthForm,
@@ -389,7 +389,8 @@ function AppShell({
 
   const handleTouchStart = (event: TouchEvent<HTMLElement>) => {
     const origin = event.touches[0]?.clientY;
-    pullGesture.current = canBrowse && window.scrollY === 0 && typeof origin === "number"
+    pullGesture.current = canBrowse && event.touches.length === 1 && window.scrollY === 0 &&
+      !isMobileViewportZoomed() && typeof origin === "number"
       ? { origin, distance: 0 }
       : null;
   };
@@ -397,14 +398,14 @@ function AppShell({
   const handleTouchMove = (event: TouchEvent<HTMLElement>) => {
     const gesture = pullGesture.current;
     const currentY = event.touches[0]?.clientY;
-    if (window.scrollY !== 0) pullGesture.current = null;
+    if (event.touches.length !== 1 || window.scrollY !== 0 || isMobileViewportZoomed()) pullGesture.current = null;
     else if (gesture && typeof currentY === "number") gesture.distance = Math.max(0, currentY - gesture.origin);
   };
 
   const handleTouchEnd = () => {
     const gesture = pullGesture.current;
     pullGesture.current = null;
-    if (canBrowse && gesture && gesture.distance > 90) void loadActivePage(1);
+    if (canBrowse && gesture && gesture.distance > 90 && !isMobileViewportZoomed()) void loadActivePage(1);
   };
 
   const scrollToTop = () => {

@@ -13,8 +13,12 @@ export function dismissMobileKeyboard(within: Element) {
   if (isTextInput || active instanceof HTMLTextAreaElement || active.isContentEditable) active.blur();
 }
 
+export function isMobileViewportZoomed() {
+  return (window.visualViewport?.scale ?? 1) > 1.02;
+}
+
 export function resetMobilePagePosition() {
-  if (!isTouchViewport() || (window.visualViewport?.scale ?? 1) > 1.02) return;
+  if (!isTouchViewport() || isMobileViewportZoomed()) return;
 
   // Do not animate from the old form's position or interfere with deliberate pinch zoom.
   window.scrollTo({ top: 0, left: 0, behavior: "instant" });
