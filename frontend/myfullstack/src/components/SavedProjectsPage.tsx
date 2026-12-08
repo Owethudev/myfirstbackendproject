@@ -35,10 +35,10 @@ export function SavedProjectsPage() {
     setActionError("");
     try {
       await setProjectSaved(postId, false);
+      retry();
     } catch (error) {
       setActionError(error instanceof Error ? error.message : "Unable to remove the saved project.");
     } finally {
-      retry();
       setRemoving(undefined);
     }
   }

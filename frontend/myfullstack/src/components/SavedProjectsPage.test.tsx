@@ -63,3 +63,43 @@ it("shows the private saved list, and refreshes it after a removal", async () =>
   expect(await screen.findByText(/No saved projects yet/i)).toBeInTheDocument();
   expect(setProjectSaved).toHaveBeenCalledWith(project._id, false);
 });
+
+it("keeps saved projects visible when removal fails and lets the member retry", async () => {
+  vi.mocked(listSavedProjects)
+    .mockResolvedValueOnce({ items: [project], hasNextPage: false })
+    .mockResolvedValueOnce({ items: [], hasNextPage: false });
+  vi.mocked(setProjectSaved)
+    .mockRejectedValueOnce(new Error("Could not remove this project"))
+    .mockResolvedValueOnce(undefined);
+  render(<MemoryRouter><SavedProjectsPage /></MemoryRouter>);
+
+  const remove = await screen.findByRole("button", { name: "Remove Green gardens from saved projects" });
+  fireEvent.click(remove);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Could not remove this project");
+  expect(listSavedProjects).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("heading", { name: project.name })).toBeInTheDocument();
+  expect(remove).toBeEnabled();
+
+  fireEvent.click(remove);
+  expect(await screen.findByText(/No saved projects yet/i)).toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(listSavedProjects).toHaveBeenCalledTimes(2);
+  expect(setProjectSaved).toHaveBeenCalledTimes(2);
+});
+
+it("returns to the previous page after removing the final saved project on a later page", async () => {
+  const laterProject = { ...project, _id: "2", name: "Later project" };
+  vi.mocked(listSavedProjects)
+    .mockResolvedValueOnce({ items: [project], hasNextPage: true })
+    .mockResolvedValueOnce({ items: [laterProject], hasNextPage: false })
+    .mockResolvedValueOnce({ items: [], hasNextPage: false })
+    .mockResolvedValueOnce({ items: [project], hasNextPage: false });
+  vi.mocked(setProjectSaved).mockResolvedValueOnce(undefined);
+  render(<MemoryRouter><SavedProjectsPage /></MemoryRouter>);
+
+  fireEvent.click(await screen.findByRole("button", { name: "Next" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Remove Later project from saved projects" }));
+  expect(await screen.findByRole("heading", { name: project.name })).toBeInTheDocument();
+  expect(vi.mocked(listSavedProjects).mock.calls.map(([page]) => page)).toEqual([1, 2, 2, 1]);
+  expect(setProjectSaved).toHaveBeenCalledWith(laterProject._id, false);
+});
