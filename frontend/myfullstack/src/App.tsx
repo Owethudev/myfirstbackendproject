@@ -542,6 +542,9 @@ function AppShell({
                 />
                 {postFeed.hasNextPage ? (
                   <div className="load-more-wrap">
+                    {postFeed.loadMoreError ? (
+                      <p className="load-more-error" role="alert">{postFeed.loadMoreError}</p>
+                    ) : null}
                     <button
                       type="button"
                       disabled={
@@ -553,7 +556,7 @@ function AppShell({
                       }
                       className="load-more-button"
                     >
-                      {postFeed.loadingMore ? "Loading..." : "Load more"}
+                      {postFeed.loadingMore ? "Loading..." : postFeed.loadMoreError ? "Retry loading more" : "Load more"}
                     </button>
                   </div>
                 ) : null}
@@ -579,6 +582,9 @@ function AppShell({
                 />
                 {eventFeed.hasNextPage ? (
                   <div className="load-more-wrap">
+                    {eventFeed.loadMoreError ? (
+                      <p className="load-more-error" role="alert">{eventFeed.loadMoreError}</p>
+                    ) : null}
                     <button
                       type="button"
                       disabled={
@@ -590,7 +596,7 @@ function AppShell({
                       }
                       className="load-more-button"
                     >
-                      {eventFeed.loadingMore ? "Loading..." : "Load more"}
+                      {eventFeed.loadingMore ? "Loading..." : eventFeed.loadMoreError ? "Retry loading more" : "Load more"}
                     </button>
                   </div>
                 ) : null}

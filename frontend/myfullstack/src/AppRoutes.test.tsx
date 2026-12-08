@@ -149,6 +149,47 @@ describe("persistent community navigation", () => {
     expect(callsTo("/posts/getPosts")).toBe(1);
   });
 
+  it.each([
+    ["projects", "/posts/getPosts"],
+    ["events", "/events/getEvents"],
+  ])("retries the failed next page of %s without reloading the first page", async (feed, endpoint) => {
+    const pages: number[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), "https://community.example");
+      if (!url.pathname.endsWith(endpoint)) {
+        return new Response(JSON.stringify({ currentPage: 1, hasNextPage: false, items: [] }));
+      }
+      const page = Number(url.searchParams.get("page"));
+      pages.push(page);
+      if (page === 2 && pages.length === 2) {
+        return new Response(JSON.stringify({ message: "Next page unavailable" }), { status: 503 });
+      }
+      return new Response(JSON.stringify({
+        currentPage: page,
+        hasNextPage: page === 1,
+        items: [{
+          _id: `card-${page}`, name: `Card on page ${page}`, description: "A public project",
+          portfolio: "https://example.com", author: "creator", location: "Online",
+          theme: "Community", time: "Soon",
+        }],
+      }));
+    }));
+    renderAppAt("/");
+    fireEvent.click(screen.getByRole("button", { name: /browse as a guest/i }));
+    if (feed === "events") fireEvent.click(screen.getByRole("button", { name: "Events" }));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Load more" }));
+    expect(await screen.findByText("Next page unavailable")).toHaveAttribute("role", "alert");
+    expect(screen.getAllByText("Card on page 1").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/^(Projects|Events) unavailable$/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry loading more" }));
+    await waitFor(() => expect(screen.getAllByText("Card on page 2").length).toBeGreaterThan(0));
+    expect(screen.getAllByText("Card on page 1").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Next page unavailable")).not.toBeInTheDocument();
+    expect(pages).toEqual([1, 2, 2]);
+  });
+
   it("shows a real not-found view and lets guests return to the feed", async () => {
     vi.stubGlobal("fetch", vi.fn(async () =>
       new Response(JSON.stringify({ currentPage: 1, hasNextPage: false, items: [] })),

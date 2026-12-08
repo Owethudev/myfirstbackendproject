@@ -313,9 +313,7 @@ describe("usePaginatedFeed", () => {
     expect(result.current.currentPage).toBe(1);
     expect(result.current.hasNextPage).toBe(true);
     expect(result.current.loadingMore).toBe(false);
-    expect(result.current.requestState).toEqual({
-      status: "error",
-      message: "Next page unavailable",
-    });
+    expect(result.current.requestState).toEqual({ status: "ready" });
+    expect(result.current.loadMoreError).toBe("Next page unavailable");
   });
 });
