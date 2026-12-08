@@ -221,6 +221,32 @@ describe("persistent community navigation", () => {
     expect(screen.queryByText("Match from page three")).not.toBeInTheDocument();
   });
 
+  it("starts with an empty search after leaving guest mode and returning", async () => {
+    const queries: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const query = new URL(String(input), "https://community.example").searchParams.get("search");
+      if (query) queries.push(query);
+      return new Response(JSON.stringify({ currentPage: 1, hasNextPage: false, items: query
+        ? [{ _id: "guest-search-result", name: "Guest search result" }]
+        : [] }));
+    }));
+    renderAppAt("/");
+    fireEvent.click(screen.getByRole("button", { name: /browse as a guest/i }));
+    await screen.findByText(/no posts yet/i);
+    fireEvent.click(screen.getByRole("button", { name: "Toggle search" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Search query" }), { target: { value: "old query" } });
+    await screen.findByText("Guest search result");
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    fireEvent.click(await screen.findByRole("button", { name: /browse as a guest/i }));
+    await screen.findByText(/no posts yet/i);
+    fireEvent.click(screen.getByRole("button", { name: "Toggle search" }));
+    expect(screen.getByRole("textbox", { name: "Search query" })).toHaveValue("");
+    fireEvent.change(screen.getByRole("textbox", { name: "Search query" }), { target: { value: "fresh query" } });
+    await screen.findByText("Guest search result");
+    expect(queries).toEqual(["old query", "fresh query"]);
+  });
+
   it("closes search with Escape, clears its query and returns focus to the toggle", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const search = new URL(String(input), "https://community.example").searchParams.get("search");

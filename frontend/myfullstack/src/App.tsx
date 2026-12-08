@@ -173,7 +173,14 @@ function AppShell({
     setIsProfileMenuOpen(true);
   };
 
+  const clearSearch = () => {
+    setSearchTerm("");
+    setDebouncedSearch("");
+    setIsSearchOpen(false);
+  };
+
   const resetAuthState = (nextMessage = "", shouldResetForm = true) => {
+    clearSearch();
     setIsGuest(false);
     setMode("login");
     if (shouldResetForm) {
@@ -433,17 +440,16 @@ function AppShell({
         onSearchTermChange={setSearchTerm}
         onToggleSearch={() => {
           if (isSearchOpen) {
-            setSearchTerm("");
-            setDebouncedSearch("");
+            clearSearch();
           } else {
             setSearchScope(activeFeed);
+            setIsSearchOpen(true);
           }
-          setIsSearchOpen(!isSearchOpen);
         }}
         onOpenProfile={openProfileMenu}
         onLeaveGuest={() => {
           setIsGuest(false);
-          setIsSearchOpen(false);
+          clearSearch();
           setLocalMessage("");
         }}
       />
