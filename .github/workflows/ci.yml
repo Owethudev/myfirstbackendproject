@@ -39,8 +39,52 @@ jobs:
       - name: Run backend lint
         run: npm run lint --if-present
 
-      - name: Run backend tests
-        run: npm test --if-present
+      - name: Run backend tests with an isolated MongoDB replica set
+        timeout-minutes: 5
+        env:
+          TEST_MONGODB_URI: mongodb://127.0.0.1:27164/snpl_groups_test?replicaSet=snpl-fixture
+        run: |
+          container=$(docker run --detach --network host --tmpfs /data/db mongo:7.0 \
+            mongod --bind_ip 127.0.0.1 --port 27164 --replSet snpl-fixture)
+          trap 'docker rm -f "$container" >/dev/null' EXIT
+
+          node --input-type=module <<'JS'
+          import mongoose from "mongoose";
+          import { setTimeout } from "node:timers/promises";
+
+          const address = "127.0.0.1:27164";
+          const client = new mongoose.mongo.MongoClient(`mongodb://${address}/?directConnection=true`, {
+            serverSelectionTimeoutMS: 1000,
+          });
+          const admin = client.db("admin");
+
+          async function waitFor(check, message) {
+            for (let attempt = 0; attempt < 30; attempt++) {
+              try {
+                if (await check()) return;
+              } catch {
+                // MongoDB is still starting or electing a primary.
+              }
+              await setTimeout(500);
+            }
+            throw new Error(message);
+          }
+
+          try {
+            await waitFor(async () => (await admin.command({ ping: 1 })).ok, "MongoDB did not start.");
+            await admin.command({
+              replSetInitiate: { _id: "snpl-fixture", members: [{ _id: 0, host: address }] },
+            });
+            await waitFor(
+              async () => (await admin.command({ hello: 1 })).isWritablePrimary,
+              "MongoDB did not elect a primary.",
+            );
+          } finally {
+            await client.close();
+          }
+          JS
+
+          npm test
 
   frontend:
     name: Frontend CI
