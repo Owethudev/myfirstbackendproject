@@ -50,6 +50,7 @@ export function usePaginatedFeed<T extends { _id: string; canManage?: boolean }>
   const [currentPage, setCurrentPage] = useState(cachedFeed?.currentPage ?? 1);
   const [hasNextPage, setHasNextPage] = useState(cachedFeed?.hasNextPage ?? false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
   const [requestState, setRequestState] = useState<FeedRequestState>(
     cachedFeed ? { status: "ready" } : { status: "loading" },
   );
@@ -69,6 +70,7 @@ export function usePaginatedFeed<T extends { _id: string; canManage?: boolean }>
         page === 1 && !append && !hasDefaultFeed.current;
       const params = new URLSearchParams({ page: String(page), limit: String(pageSize) });
       if (search) params.set("search", search);
+      setLoadMoreError(null);
       if (append) {
         setLoadingMore(true);
       } else {
@@ -149,6 +151,15 @@ export function usePaginatedFeed<T extends { _id: string; canManage?: boolean }>
       } catch (error) {
         if (!isCurrent()) return;
 
+        const message = error instanceof Error
+          ? error.message
+          : "Unable to load community content. Please try again.";
+
+        if (append && resultSearchRef.current === search && resultViewerRef.current === viewerId) {
+          setLoadMoreError(message);
+          return;
+        }
+
         if (resultSearchRef.current !== search || resultViewerRef.current !== viewerId) {
           setItems([]);
           setHasNextPage(false);
@@ -158,13 +169,7 @@ export function usePaginatedFeed<T extends { _id: string; canManage?: boolean }>
           resultViewerRef.current = viewerId;
           setResultViewer(viewerId);
         }
-        setRequestState({
-          status: "error",
-          message:
-            error instanceof Error
-              ? error.message
-              : "Unable to load community content. Please try again.",
-        });
+        setRequestState({ status: "error", message });
       } finally {
         window.clearTimeout(startupNoticeTimer);
         if (append && isCurrent()) {
@@ -191,6 +196,7 @@ export function usePaginatedFeed<T extends { _id: string; canManage?: boolean }>
     currentPage: sameQuery ? currentPage : 1,
     hasNextPage: sameQuery && hasNextPage,
     loadingMore: sameQuery && loadingMore,
+    loadMoreError: sameQuery ? loadMoreError : null,
     requestState: sameQuery ? requestState : { status: "loading" as const },
     loadPage,
     removeItem,
