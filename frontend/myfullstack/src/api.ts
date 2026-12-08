@@ -49,10 +49,15 @@ export const COMMUNITY_REQUEST_TIMEOUT_MS = 15_000;
 
 export const withCommunityRequestDeadline = async <T>(
   request: (signal: AbortSignal) => Promise<T>,
+  timeoutMs = COMMUNITY_REQUEST_TIMEOUT_MS,
+  parentSignal?: AbortSignal,
 ): Promise<T> => {
   const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), COMMUNITY_REQUEST_TIMEOUT_MS);
+  const cancel = () => controller.abort(parentSignal?.reason);
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  parentSignal?.addEventListener("abort", cancel, { once: true });
   try {
+    parentSignal?.throwIfAborted();
     const result = await request(controller.signal);
     controller.signal.throwIfAborted();
     return result;
@@ -63,5 +68,6 @@ export const withCommunityRequestDeadline = async <T>(
     throw error;
   } finally {
     window.clearTimeout(timer);
+    parentSignal?.removeEventListener("abort", cancel);
   }
 };

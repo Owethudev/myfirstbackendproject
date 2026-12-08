@@ -87,7 +87,7 @@ export function Feed({
       ) : null}
 
       {requestState.status === "loading" && posts.length === 0 ? (
-        <StateSkeleton label="Loading posts…" layout={isGridView ? "grid" : "list"} count={isGridView ? 3 : 2} />
+        <StateSkeleton label={requestState.message ?? "Loading posts…"} layout={isGridView ? "grid" : "list"} count={isGridView ? 3 : 2} />
       ) : requestState.status === "ready" && posts.length === 0 ? (
         <StateNotice
           variant={isSearching ? "search" : "empty"}

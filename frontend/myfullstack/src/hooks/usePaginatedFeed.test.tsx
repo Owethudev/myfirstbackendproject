@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { COMMUNITY_REQUEST_TIMEOUT_MS } from "../api.ts";
-import { usePaginatedFeed } from "./usePaginatedFeed";
+import { GUEST_FEED_STARTUP_TIMEOUT_MS, usePaginatedFeed } from "./usePaginatedFeed";
 
 type TestPost = { _id: string; name: string; canManage?: boolean };
 
@@ -127,6 +127,83 @@ describe("usePaginatedFeed", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe("first unfiltered guest feed load", () => {
+    const endpoint = "/api/v1/posts/getPosts";
+    const payload = { currentPage: 1, hasNextPage: false, items: [{ _id: "warm", name: "Loaded" }] };
+    const waitForAbort = (_url: string, { signal }: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+      });
+
+    beforeEach(() => {
+      window.sessionStorage.clear();
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+      window.sessionStorage.clear();
+    });
+
+    it("shows slow-start feedback and accepts a response after the normal deadline without retrying", async () => {
+      const response = createDeferred<Response>();
+      const fetchMock = vi.fn().mockReturnValue(response.promise);
+      vi.stubGlobal("fetch", fetchMock);
+      const { result } = renderHook(() => usePaginatedFeed<TestPost>(endpoint, 6));
+      let pending!: Promise<void>;
+      act(() => { pending = result.current.loadPage(1, false, { initialGuest: true }); });
+      await act(() => vi.advanceTimersByTimeAsync(COMMUNITY_REQUEST_TIMEOUT_MS));
+      expect(result.current.requestState).toMatchObject({ status: "loading", message: expect.stringContaining("starting up") });
+      expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(false);
+      await act(async () => { response.resolve(createResponse(200, payload)); await pending; });
+      expect(result.current.requestState).toEqual({ status: "ready" });
+      expect(result.current.items).toEqual(payload.items);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("still offers manual retry when the extended deadline expires", async () => {
+      const fetchMock = vi.fn().mockImplementationOnce(waitForAbort).mockResolvedValueOnce(createResponse(200, payload));
+      vi.stubGlobal("fetch", fetchMock);
+      const { result } = renderHook(() => usePaginatedFeed<TestPost>(endpoint, 6));
+      let pending!: Promise<void>;
+      act(() => { pending = result.current.loadPage(1, false, { initialGuest: true }); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(GUEST_FEED_STARTUP_TIMEOUT_MS); await pending; });
+      expect(result.current.requestState).toMatchObject({ status: "error" });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      await act(async () => { await result.current.loadPage(); });
+      expect(result.current.items).toEqual(payload.items);
+    });
+
+    it("aborts an inactive feed's load without a stale timeout or error", async () => {
+      const fetchMock = vi.fn().mockImplementationOnce(waitForAbort);
+      vi.stubGlobal("fetch", fetchMock);
+      const { result } = renderHook(() => usePaginatedFeed<TestPost>(endpoint, 6));
+      const controller = new AbortController();
+      let pending!: Promise<void>;
+      act(() => { pending = result.current.loadPage(1, false, { initialGuest: true, signal: controller.signal }); });
+      await act(async () => { controller.abort(); await pending; });
+      expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true);
+      await act(() => vi.advanceTimersByTimeAsync(GUEST_FEED_STARTUP_TIMEOUT_MS));
+      expect(result.current.requestState).toEqual({ status: "loading" });
+    });
+
+    it.each([
+      { search: "react", viewerId: undefined, cached: false },
+      { search: "", viewerId: "member", cached: false },
+      { search: "", viewerId: undefined, cached: true },
+    ])("keeps the normal deadline outside an uncached public landing feed (%j)", async ({ search, viewerId, cached }) => {
+      if (cached) {
+        window.sessionStorage.setItem(`snpl:public-feed:v2:${endpoint}:limit:6`, JSON.stringify({ ...payload, savedAt: Date.now() }));
+      }
+      vi.stubGlobal("fetch", vi.fn().mockImplementationOnce(waitForAbort));
+      const { result } = renderHook(() => usePaginatedFeed<TestPost>(endpoint, 6, search, viewerId));
+      let pending!: Promise<void>;
+      act(() => { pending = result.current.loadPage(1, false, { initialGuest: true }); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(COMMUNITY_REQUEST_TIMEOUT_MS); await pending; });
+      expect(result.current.requestState).toMatchObject({ status: "error" });
+    });
   });
 
   it("keeps the newest page response when an older request resolves last", async () => {

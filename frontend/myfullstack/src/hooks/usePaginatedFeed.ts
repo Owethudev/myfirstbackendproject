@@ -1,9 +1,10 @@
 import { useCallback, useRef, useState } from "react";
-import { buildApiUrl, getApiErrorMessage, parseJsonResponse, withCommunityRequestDeadline } from "../api.ts";
+import { buildApiUrl, COMMUNITY_REQUEST_TIMEOUT_MS, getApiErrorMessage, parseJsonResponse, withCommunityRequestDeadline } from "../api.ts";
 import type { FeedRequestState } from "../types.ts";
 import { getStoredToken } from "../services/sessionManager.ts";
 
 const FEED_CACHE_TTL_MS = 2 * 60 * 1000;
+export const GUEST_FEED_STARTUP_TIMEOUT_MS = 60_000;
 const FEED_CACHE_PREFIX = "snpl:public-feed:v2:";
 
 type PaginatedResponse<T> = {
@@ -58,9 +59,14 @@ export function usePaginatedFeed<T extends { _id: string; canManage?: boolean }>
   const [resultViewer, setResultViewer] = useState(viewerId);
   const resultViewerRef = useRef(viewerId);
 
+  const hasDefaultFeed = useRef(Boolean(cachedFeed));
+
   const loadPage = useCallback(
-    async (page = 1, append = false) => {
+    async (page = 1, append = false, options?: { initialGuest?: boolean; signal?: AbortSignal }) => {
       const currentRequestId = ++requestId.current;
+      const isCurrent = () => currentRequestId === requestId.current && !options?.signal?.aborted;
+      const waitForStartup = options?.initialGuest && !viewerId && !search &&
+        page === 1 && !append && !hasDefaultFeed.current;
       const params = new URLSearchParams({ page: String(page), limit: String(pageSize) });
       if (search) params.set("search", search);
       if (append) {
@@ -69,6 +75,15 @@ export function usePaginatedFeed<T extends { _id: string; canManage?: boolean }>
         setLoadingMore(false);
         setRequestState({ status: "loading" });
       }
+
+      const startupNoticeTimer = waitForStartup ? window.setTimeout(() => {
+        if (isCurrent()) {
+          setRequestState({
+            status: "loading",
+            message: "Still loading. The server may be starting up after being idle.",
+          });
+        }
+      }, COMMUNITY_REQUEST_TIMEOUT_MS) : undefined;
 
       try {
         const { response, data } = await withCommunityRequestDeadline(async (signal) => {
@@ -82,7 +97,7 @@ export function usePaginatedFeed<T extends { _id: string; canManage?: boolean }>
             response,
           );
           return { response, data };
-        });
+        }, waitForStartup ? GUEST_FEED_STARTUP_TIMEOUT_MS : COMMUNITY_REQUEST_TIMEOUT_MS, options?.signal);
 
         if (!response.ok) {
           throw new Error(
@@ -98,7 +113,7 @@ export function usePaginatedFeed<T extends { _id: string; canManage?: boolean }>
           throw new Error("Unable to load community content. Please try again.");
         }
 
-        if (currentRequestId !== requestId.current) return;
+        if (!isCurrent()) return;
 
         const sameViewer = resultViewerRef.current === viewerId;
         resultViewerRef.current = viewerId;
@@ -112,6 +127,7 @@ export function usePaginatedFeed<T extends { _id: string; canManage?: boolean }>
         setHasNextPage(data.hasNextPage);
         setRequestState({ status: "ready" });
         if (page === 1 && !search) {
+          hasDefaultFeed.current = true;
           try {
             window.sessionStorage.setItem(
               cacheKey,
@@ -131,7 +147,7 @@ export function usePaginatedFeed<T extends { _id: string; canManage?: boolean }>
           }
         }
       } catch (error) {
-        if (currentRequestId !== requestId.current) return;
+        if (!isCurrent()) return;
 
         if (resultSearchRef.current !== search || resultViewerRef.current !== viewerId) {
           setItems([]);
@@ -150,7 +166,8 @@ export function usePaginatedFeed<T extends { _id: string; canManage?: boolean }>
               : "Unable to load community content. Please try again.",
         });
       } finally {
-        if (append && currentRequestId === requestId.current) {
+        window.clearTimeout(startupNoticeTimer);
+        if (append && isCurrent()) {
           setLoadingMore(false);
         }
       }

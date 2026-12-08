@@ -59,6 +59,6 @@ export type EventItem = {
 };
 
 export type FeedRequestState =
-  | { status: "loading" }
+  | { status: "loading"; message?: string }
   | { status: "ready" }
   | { status: "error"; message: string };
