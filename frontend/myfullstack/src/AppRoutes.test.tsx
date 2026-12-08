@@ -322,6 +322,38 @@ describe("persistent community navigation", () => {
     expect(screen.queryByText(/refreshing the feed/i)).not.toBeInTheDocument();
   });
 
+  it("does not refresh while pinching or panning a zoomed feed", async () => {
+    const fetchMock = vi.fn<(input: RequestInfo | URL) => Promise<Response>>()
+      .mockImplementation(async () => new Response(JSON.stringify({ currentPage: 1, hasNextPage: false, items: [] })));
+    vi.stubGlobal("fetch", fetchMock);
+    renderAppAt("/");
+    fireEvent.click(screen.getByRole("button", { name: /browse as a guest/i }));
+    await screen.findByText(/No posts yet/i);
+
+    const main = document.querySelector("main.app-main")!;
+    const countFeedRequests = () => fetchMock.mock.calls.filter(([url]) =>
+      String(url).includes("/api/v1/posts/getPosts"),
+    ).length;
+    const initialCount = countFeedRequests();
+    expect(initialCount).toBe(1);
+
+    // A second finger lands after the original pull has already crossed the threshold.
+    fireEvent.touchStart(main, { touches: [{ clientY: 100 }] });
+    fireEvent.touchMove(main, { touches: [{ clientY: 205 }] });
+    fireEvent.touchStart(main, { touches: [{ clientY: 205 }, { clientY: 145 }] });
+    fireEvent.touchMove(main, { touches: [{ clientY: 320 }, { clientY: 90 }] });
+    fireEvent.touchEnd(main, { touches: [{ clientY: 320 }] });
+    fireEvent.touchMove(main, { touches: [{ clientY: 430 }] });
+    fireEvent.touchEnd(main);
+    expect(countFeedRequests()).toBe(initialCount);
+
+    vi.stubGlobal("visualViewport", { scale: 1.5 });
+    fireEvent.touchStart(main, { touches: [{ clientY: 100 }] });
+    fireEvent.touchMove(main, { touches: [{ clientY: 225 }] });
+    fireEvent.touchEnd(main);
+    expect(countFeedRequests()).toBe(initialCount);
+  });
+
   it("offers the intro tour to each new guest tab session", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 200 })));
     const { unmount } = renderAppAt("/");
