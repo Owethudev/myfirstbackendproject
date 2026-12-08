@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowRight, X } from "lucide-react";
 import type { UserProfile } from "../types.ts";
@@ -63,6 +63,12 @@ export function AppTour({ user, onFinish }: AppTourProps) {
   const [stepIndex, setStepIndex] = useState(0);
   const [targetBounds, setTargetBounds] = useState<{ top: number; left: number; right: number; bottom: number } | null>(null);
   const step = TOUR_STEPS[stepIndex];
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const advanceButton = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    closeButton.current?.focus({ preventScroll: true });
+  }, []);
 
   useEffect(() => {
     const target = document.querySelector(step.target);
@@ -97,10 +103,30 @@ export function AppTour({ user, onFinish }: AppTourProps) {
   const finish = () => {
     markAppTourCompleted(user);
     onFinish();
+    document.querySelector<HTMLButtonElement>("[data-tour='header-tools'] .header-search-toggle")
+      ?.focus({ preventScroll: true });
+  };
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.defaultPrevented || event.nativeEvent.isComposing) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      finish();
+      return;
+    }
+    if (event.key !== "Tab") return;
+
+    if (event.shiftKey && event.target === closeButton.current) {
+      event.preventDefault();
+      advanceButton.current?.focus();
+    } else if (!event.shiftKey && event.target === advanceButton.current) {
+      event.preventDefault();
+      closeButton.current?.focus();
+    }
   };
 
   return createPortal(
-    <div className="app-tour-layer" role="dialog" aria-modal="true" aria-labelledby="app-tour-title" aria-describedby={step.sections ? "app-tour-description app-tour-group-explainer" : "app-tour-description"}>
+    <div className="app-tour-layer" role="dialog" onKeyDown={handleKeyDown} aria-modal="true" aria-labelledby="app-tour-title" aria-describedby={step.sections ? "app-tour-description app-tour-group-explainer" : "app-tour-description"}>
       {!targetBounds ? <div className="app-tour-scrim app-tour-scrim-full" /> : <>
         <div className="app-tour-scrim" data-testid="app-tour-scrim-top" style={{ top: 0, left: 0, right: 0, height: targetBounds.top }} />
         <div className="app-tour-scrim" data-testid="app-tour-scrim-left" style={{ top: targetBounds.top, left: 0, width: targetBounds.left, height: targetBounds.bottom - targetBounds.top }} />
@@ -110,7 +136,7 @@ export function AppTour({ user, onFinish }: AppTourProps) {
       <section className="app-tour-card">
         <div className="app-tour-heading">
           <p className="app-tour-eyebrow">{step.eyebrow}</p>
-          <button type="button" className="app-tour-close" aria-label="Close tour" onClick={finish}><X size={18} /></button>
+          <button type="button" className="app-tour-close" ref={closeButton} aria-label="Close tour" onClick={finish}><X size={18} /></button>
         </div>
         <h2 id="app-tour-title">{step.title}</h2>
         <p id="app-tour-description">{step.description}</p>
@@ -124,7 +150,7 @@ export function AppTour({ user, onFinish }: AppTourProps) {
           <span aria-live="polite">{stepIndex + 1} of {TOUR_STEPS.length}</span>
           <div>
             <button type="button" className="app-tour-skip" onClick={finish}>Skip intro</button>
-            <button type="button" className="app-tour-next" onClick={() => stepIndex === TOUR_STEPS.length - 1 ? finish() : setStepIndex((current) => current + 1)}>
+            <button type="button" className="app-tour-next" ref={advanceButton} onClick={() => stepIndex === TOUR_STEPS.length - 1 ? finish() : setStepIndex((current) => current + 1)}>
               {stepIndex === TOUR_STEPS.length - 1 ? "Done" : "Next"}<ArrowRight size={16} aria-hidden="true" />
             </button>
           </div>
