@@ -6,6 +6,7 @@ describe("AppTour desktop spotlight regression", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     localStorage.clear();
+    sessionStorage.clear();
   });
 
   it("cuts a transparent spotlight around a desktop target and tracks resize", async () => {
@@ -43,6 +44,28 @@ describe("AppTour desktop spotlight regression", () => {
     });
     expect(screen.getByTestId("app-tour-scrim-top")).toHaveStyle({ height: "232px" });
     expect(screen.getByTestId("app-tour-scrim-right")).toHaveStyle({ left: "1208px" });
+  });
+
+  it("places keyboard focus inside the tour, wraps Tab and restores focus on Escape", () => {
+    const onFinish = vi.fn();
+    render(<div data-tour="header-tools"><button className="header-search-toggle">Search</button></div>);
+    const { unmount } = render(<AppTour user={null} onFinish={onFinish} />);
+    const close = screen.getByRole("button", { name: "Close tour" });
+    const next = screen.getByRole("button", { name: "Next" });
+
+    expect(close).toHaveFocus();
+    expect(fireEvent.keyDown(close, { key: "Tab", shiftKey: true })).toBe(false);
+    expect(next).toHaveFocus();
+    expect(fireEvent.keyDown(next, { key: "Tab" })).toBe(false);
+    expect(close).toHaveFocus();
+
+    fireEvent.keyDown(close, { key: "Escape", isComposing: true });
+    expect(onFinish).not.toHaveBeenCalled();
+    fireEvent.keyDown(close, { key: "Escape" });
+    expect(onFinish).toHaveBeenCalledOnce();
+    expect(sessionStorage.getItem("snpl_tour_completed_guest")).toBe("1");
+    unmount();
+    expect(screen.getByRole("button", { name: "Search" })).toHaveFocus();
   });
 
   it("advances through the tour and restores highlighting to the current feature", async () => {
