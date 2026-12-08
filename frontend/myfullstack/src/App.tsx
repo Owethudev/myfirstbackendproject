@@ -193,9 +193,13 @@ function AppShell({
     }
   }, [user?.id]);
 
+  const browsingAsGuest = isGuest && !user && !hasSession;
   useEffect(() => {
-    if (canBrowse) void loadActivePage(1);
-  }, [canBrowse, loadActivePage]);
+    if (!canBrowse) return;
+    const controller = new AbortController();
+    void loadActivePage(1, false, { initialGuest: browsingAsGuest, signal: controller.signal });
+    return () => controller.abort();
+  }, [browsingAsGuest, canBrowse, loadActivePage]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();

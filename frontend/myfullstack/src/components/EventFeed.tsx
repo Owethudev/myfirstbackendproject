@@ -72,7 +72,7 @@ export function EventFeed({
       ) : null}
 
       {requestState.status === "loading" && events.length === 0 ? (
-        <StateSkeleton label="Loading events…" layout={isGridView ? "grid" : "list"} count={isGridView ? 3 : 2} cardHeight="roomy" />
+        <StateSkeleton label={requestState.message ?? "Loading events…"} layout={isGridView ? "grid" : "list"} count={isGridView ? 3 : 2} cardHeight="roomy" />
       ) : requestState.status === "ready" && events.length === 0 ? (
         <StateNotice
           variant={isSearching ? "search" : "empty"}
