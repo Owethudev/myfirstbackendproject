@@ -146,29 +146,28 @@ Audit logs retain actor IDs and request action metadata for 90 days. The applica
 
 ## Installation
 
-### 1. Install root dependencies
+### 1. Install root and backend dependencies
+
+From the repository root:
 
 ```bash
-npm install
+npm ci
 ```
 
-### 2. Install backend dependencies
+The root install also installs backend dependencies from the backend lockfile. Render uses the same install hook during its build; `npm start` only launches the server.
+
+### 2. Install frontend dependencies
 
 ```bash
-cd backend
-npm install
-```
-
-### 3. Install frontend dependencies
-
-```bash
-cd ../frontend/myfullstack
-npm install
+cd frontend/myfullstack
+npm ci
 ```
 
 ## Running the App
 
 ### Start the backend
+
+From the repository root:
 
 ```bash
 cd backend

@@ -31,9 +31,12 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: backend/package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            backend/package-lock.json
 
-      - name: Install dependencies
+      - name: Install root and backend build dependencies
+        working-directory: .
         run: npm ci
 
       - name: Run backend lint
@@ -46,7 +49,16 @@ jobs:
         run: |
           container=$(docker run --detach --network host --tmpfs /data/db mongo:7.0 \
             mongod --bind_ip 127.0.0.1 --port 27164 --replSet snpl-fixture)
-          trap 'docker rm -f "$container" >/dev/null' EXIT
+          app_pid=
+          app_log=$(mktemp)
+          finish() {
+            local status=$?
+            if [[ -n "$app_pid" ]]; then kill -- "-$app_pid" 2>/dev/null || true; fi
+            if [[ $status -ne 0 ]]; then cat "$app_log"; docker logs --tail 40 "$container" || true; fi
+            rm -f "$app_log"
+            docker rm -f "$container" >/dev/null
+          }
+          trap finish EXIT
 
           node --input-type=module <<'JS'
           import mongoose from "mongoose";
@@ -83,6 +95,24 @@ jobs:
             await client.close();
           }
           JS
+
+          # Exercise the same entry point as Render against the disposable database.
+          NODE_ENV=production JWT_SECRET=ci-fixture-only MONGODB_URI="$TEST_MONGODB_URI" \
+            PORT=18081 npm_config_offline=true setsid npm --prefix .. start >"$app_log" 2>&1 &
+          app_pid=$!
+          for attempt in {1..30}; do
+            if curl -fs --max-time 2 http://127.0.0.1:18081/api/v1/posts/getPosts >/dev/null; then break; fi
+            if ! kill -0 "$app_pid" 2>/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fs --max-time 2 http://127.0.0.1:18081/api/v1/posts/getPosts >/dev/null
+          if grep -Eq '^> .+ prestart|^> npm (install|ci)' "$app_log"; then
+            echo "Starting the built service must not run a package installation."
+            exit 1
+          fi
+          kill -- "-$app_pid"
+          wait "$app_pid" || true
+          app_pid=
 
           npm test
 
