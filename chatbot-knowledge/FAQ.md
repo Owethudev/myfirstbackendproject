@@ -1,14 +1,26 @@
 # SNPL PORT FAQ
 
-**Verification:** Answers checked against current application behavior on 4 December 2026. See linked pages for details.
+**Verification:** See linked pages for details. Support, saved projects, and Tech Jobs entries checked on 9 December 2026.
 
 ### Can I browse without an account?
 
-Yes. Guests can browse project posts, events, and public groups. You need an account to publish, comment, or use group membership features. [Authentication](AUTHENTICATION.md)
+Yes. Guests can browse project posts, events, public groups, and Tech Jobs. You need an account to publish, comment, or use group membership features. [Authentication](AUTHENTICATION.md)
 
 ### How do I create a project post?
 
 Register, verify your email, and sign in. Open the Feed's create action or account menu, then provide a project name, description, and portfolio URL. [Projects](PROJECTS.md)
+
+### Where are my saved projects?
+
+Sign in and select the bookmark button on a project card. Open **Saved projects** from the **Feed** to revisit or remove bookmarks. [Projects](PROJECTS.md)
+
+### Can I apply to jobs through SNPL PORT?
+
+[Tech Jobs](https://snplport.vercel.app/tech-jobs) is open to guests. Browse remote early-career listings, filter by hiring region and experience, and use **View on Jobicy** to open the original listing. Check its location and eligibility requirements before applying. SNPL PORT does not collect applications or CVs.
+
+### How do I contact support?
+
+Open [Support](https://snplport.vercel.app/support) from the site footer. No account is needed for Support, [FAQs](https://snplport.vercel.app/faq), or the [Blog](https://snplport.vercel.app/support/blog). To request a feature, report a bug, leave a review, or contact the team, use the email links on Support or write to jezvestptyltd@gmail.com. Do not include passwords or verification codes.
 
 ### Why can't I sign in after registering?
 
@@ -38,4 +50,4 @@ The account menu displays your username and email address. Although the backend 
 
 The backend has cleanup for events whose date has passed. The exact moment an item disappears can depend on cleanup and feed refresh timing. [Posts and comments](POSTS_AND_COMMENTS.md)
 
-If a question is not answered in this knowledge base, the chatbot should say it cannot verify the answer and direct the user to the site's support/contact option. Do not invent platform rules or report on a user's private account state.
+If a question is not answered in this knowledge base, the chatbot should say it cannot verify the answer and direct the user to [Support](https://snplport.vercel.app/support). Do not invent platform rules or report on a user's private account state.
