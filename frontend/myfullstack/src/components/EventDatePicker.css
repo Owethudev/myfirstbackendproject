@@ -1,0 +1,126 @@
+.event-date-picker { display: grid; gap: 7px; min-width: 0; }
+.event-date-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.event-date-pill { position: relative; }
+.event-date-trigger, .event-date-manual, .event-date-calendar button {
+  min-height: 44px;
+  font-size: 0.75rem;
+  cursor: pointer;
+  color: #e9eee4;
+}
+.event-date-trigger {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: #101511;
+  border: 1px solid rgba(var(--drawer-accent-rgb), 0.48);
+}
+.event-date-trigger svg { color: var(--drawer-accent); }
+.event-date-trigger[aria-expanded="true"], .event-date-trigger:hover {
+  background: rgba(var(--drawer-accent-rgb), 0.12);
+}
+.event-date-manual {
+  padding: 0 6px;
+  color: #c2cbbd;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.event-date-picker button:focus-visible {
+  outline: 2px solid var(--drawer-accent);
+  outline-offset: -2px;
+}
+.event-date-calendar {
+  min-width: 0;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #101511;
+  transform-origin: 18% 0;
+  animation: event-calendar-open 220ms cubic-bezier(.2,.75,.25,1) both;
+}
+.event-date-calendar-header {
+  display: grid;
+  grid-template-columns: minmax(40px, auto) minmax(0, 1fr) minmax(40px, auto);
+  margin-bottom: 4px;
+}
+.event-date-calendar-header button, .event-date-grid button {
+  display: grid;
+  min-width: 0;
+  align-content: center;
+  justify-items: center;
+  border-radius: 9px;
+  font-variant-numeric: tabular-nums;
+}
+.event-date-calendar button:disabled { opacity: .4; cursor: default; }
+.event-date-calendar button:not(:disabled):hover { background: rgba(var(--drawer-accent-rgb), 0.16); }
+.event-date-grid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); }
+.event-date-grid--months { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.event-date-grid > span {
+  text-align: center;
+  line-height: 22px;
+  font-size: 0.66rem;
+  color: #c2cbbd;
+}
+.event-date-grid button { animation: event-day-arrive 190ms ease-out both; }
+.event-date-grid button:nth-child(3n + 1) { animation-delay: 20ms; }
+.event-date-grid button:nth-child(3n + 2) { animation-delay: 40ms; }
+.event-date-grid button[aria-current="date"] { box-shadow: inset 0 0 0 1px var(--drawer-accent); }
+.event-date-grid button[aria-pressed="true"], .event-date-grid button[aria-pressed="true"]:hover {
+  background: var(--drawer-accent);
+  color: #101511;
+}
+.event-date-grid button[aria-pressed="true"]:focus-visible { outline-color: #101511; }
+.event-date-label--picked { display: inline-block; animation: event-day-arrive 210ms ease-out both; }
+.event-date-ripple {
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--drawer-accent);
+  border-radius: 999px;
+  pointer-events: none;
+  animation: event-date-confirm 340ms ease-out both;
+}
+.event-date-error { color: #fca5a5; font-size: 0.75rem; }
+@keyframes event-calendar-open {
+  from { opacity: 0; transform: translateY(-9px) scale(.94); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes event-day-arrive {
+  from { opacity: 0; transform: translateY(-5px) scale(.88); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes event-date-confirm {
+  from { opacity: .6; transform: scale(1); }
+  to { opacity: 0; transform: scale(1.12); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .event-date-calendar, .event-date-grid button,
+  .event-date-label--picked, .event-date-ripple { animation: none; }
+  .event-date-ripple { display: none; }
+}
+
+.event-date-confirmation { position: absolute; inset: 0; pointer-events: none; }
+.event-date-confirmation > i:not(.event-date-ripple) {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  background: var(--drawer-accent);
+  border-radius: 50%;
+  animation: event-date-spark 300ms ease-out both;
+}
+.event-date-confirmation > i:nth-child(2) { --spark-x: -28px; --spark-y: -25px; }
+.event-date-confirmation > i:nth-child(3) { --spark-x: 5px; --spark-y: -28px; animation-delay: 20ms; }
+.event-date-confirmation > i:nth-child(4) { --spark-x: 30px; --spark-y: -21px; animation-delay: 35ms; }
+@keyframes event-date-spark {
+  from { opacity: .8; transform: scale(.5); }
+  50% { opacity: .9; }
+  to { opacity: 0; transform: translate(var(--spark-x),var(--spark-y)) scale(.35); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .event-date-confirmation { display: none; }
+  .event-date-confirmation > i:not(.event-date-ripple) { animation: none; }
+}
