@@ -65,6 +65,46 @@ describe("Feed request states", () => {
   });
 });
 
+const event = {
+  _id: "test-event",
+  name: "Community Show and Tell",
+  author: "Community Host",
+  location: "Riverside Hall",
+  theme: "Creative projects",
+  time: "14:00",
+  canManage: true,
+};
+const eventViewer = { id: "viewer-id", username: "viewer", email: "viewer@example.test" };
+
+describe("event card actions", () => {
+  it.each(["current", "grid"] as const)("renders a footer only for events with an available action in %s view", (viewMode) => {
+    const onDeleteEvent = vi.fn();
+    const props = {
+      events: [event, { ...event, _id: "other-event", name: "Another event", canManage: false }],
+      viewMode,
+      requestState: { status: "ready" as const },
+      onRetry: vi.fn(),
+      onViewModeChange: vi.fn(),
+      onDeleteEvent,
+    };
+
+    const { rerender } = render(<EventFeed {...props} user={null} />);
+    const [first, second] = screen.getAllByRole("article");
+    expect(within(first).getByText("Location • Riverside Hall")).toBeInTheDocument();
+    expect(first.querySelector(".content-card-footer")).not.toBeInTheDocument();
+    expect(second.querySelector(".content-card-footer")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete event" })).not.toBeInTheDocument();
+
+    rerender(<EventFeed {...props} user={eventViewer} />);
+    expect(first.querySelector(".content-card-footer")).toContainElement(
+      within(first).getByRole("button", { name: "Delete event" }),
+    );
+    expect(second.querySelector(".content-card-footer")).not.toBeInTheDocument();
+    fireEvent.click(within(first).getByRole("button", { name: "Delete event" }));
+    expect(onDeleteEvent).toHaveBeenCalledExactlyOnceWith(event._id);
+  });
+});
+
 describe("Feed portfolio links", () => {
   it("does not render a link for an unsafe portfolio URL", () => {
     render(
