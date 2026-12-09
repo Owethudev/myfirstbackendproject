@@ -5,41 +5,59 @@
   min-height: 44px;
   font-size: 0.75rem;
   cursor: pointer;
-  color: #e9eee4;
+  color: var(--snpl-ink);
 }
 .event-date-trigger {
   position: relative;
-  z-index: 1;
   display: inline-flex;
   align-items: center;
   gap: 8px;
   padding: 0 14px;
   border-radius: 999px;
-  background: #101511;
-  border: 1px solid rgba(var(--drawer-accent-rgb), 0.48);
+  background: var(--snpl-input);
+  border: 1px solid var(--snpl-line);
 }
-.event-date-trigger svg { color: var(--drawer-accent); }
+.event-date-trigger svg { color: var(--snpl-accent-fill); }
 .event-date-trigger[aria-expanded="true"], .event-date-trigger:hover {
-  background: rgba(var(--drawer-accent-rgb), 0.12);
+  border-color: var(--snpl-accent-fill);
+  background: var(--snpl-soft);
 }
+.event-date-trigger:is([aria-expanded="true"], [data-closing])::after {
+  position: absolute;
+  z-index: 2;
+  left: calc(50% - 5px);
+  top: calc(100% - 4px);
+  width: 10px;
+  height: 9px;
+  border-radius: 45% 55% 62% 38%;
+  background: var(--snpl-accent-fill);
+  pointer-events: none;
+  content: "";
+  animation: event-date-neck 290ms ease-out both;
+}
+.event-date-trigger[data-closing]::after { animation-direction: reverse; animation-delay: 100ms; }
 .event-date-manual {
   padding: 0 6px;
-  color: #c2cbbd;
+  color: var(--snpl-secondary);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 .event-date-picker button:focus-visible {
-  outline: 2px solid var(--drawer-accent);
+  outline: 2px solid var(--snpl-accent-fill);
   outline-offset: -2px;
 }
+.profile-event-form-card input:is([type="date"], [type="time"]) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
 .event-date-calendar {
+  position: relative;
   min-width: 0;
   padding: 5px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--snpl-line);
   border-radius: 14px;
-  background: #101511;
-  transform-origin: 18% 0;
-  animation: event-calendar-open 220ms cubic-bezier(.2,.75,.25,1) both;
+  background: var(--snpl-input);
+  animation: event-calendar-open 360ms ease-out both;
 }
 .event-date-calendar-header {
   display: grid;
@@ -51,76 +69,115 @@
   min-width: 0;
   align-content: center;
   justify-items: center;
-  border-radius: 9px;
+  border-radius: 999px;
   font-variant-numeric: tabular-nums;
 }
-.event-date-calendar button:disabled { opacity: .4; cursor: default; }
-.event-date-calendar button:not(:disabled):hover { background: rgba(var(--drawer-accent-rgb), 0.16); }
+.event-date-calendar button:disabled { opacity: .48; cursor: default; }
+.event-date-calendar button:not(:disabled):hover { background: var(--snpl-soft); }
 .event-date-grid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); }
-.event-date-grid--months { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.event-date-grid[data-slide="back"] { --date-slide-x: -9px; }
+.event-date-grid[data-slide="forward"] { --date-slide-x: 9px; }
+.event-date-grid--months { grid-template-columns: repeat(4,minmax(0,1fr)); gap: 2px; }
+.event-date-grid--months button { min-height: 54px; gap: 3px; border-radius: 9px; font-size: 0.69rem; }
+.event-date-month-preview { width: 24px; max-width: 85%; height: auto; opacity: .65; }
 .event-date-grid > span {
   text-align: center;
   line-height: 22px;
   font-size: 0.66rem;
-  color: #c2cbbd;
+  color: var(--snpl-muted);
 }
-.event-date-grid button { animation: event-day-arrive 190ms ease-out both; }
-.event-date-grid button:nth-child(3n + 1) { animation-delay: 20ms; }
-.event-date-grid button:nth-child(3n + 2) { animation-delay: 40ms; }
-.event-date-grid button[aria-current="date"] { box-shadow: inset 0 0 0 1px var(--drawer-accent); }
-.event-date-grid button[aria-pressed="true"], .event-date-grid button[aria-pressed="true"]:hover {
-  background: var(--drawer-accent);
-  color: #101511;
+.event-date-grid button {
+  animation: event-day-arrive 240ms cubic-bezier(.2,.7,.2,1) var(--day-delay, 20ms) both;
 }
-.event-date-grid button[aria-pressed="true"]:focus-visible { outline-color: #101511; }
-.event-date-label--picked { display: inline-block; animation: event-day-arrive 210ms ease-out both; }
-.event-date-ripple {
+.event-date-grid:not(.event-date-grid--months) button > span {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(28px, 100%);
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+.event-date-grid button[aria-current="date"] > span::after {
   position: absolute;
-  inset: 0;
-  border: 1px solid var(--drawer-accent);
-  border-radius: 999px;
-  pointer-events: none;
-  animation: event-date-confirm 340ms ease-out both;
+  left: calc(50% - 1.5px);
+  bottom: 2px;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: currentColor;
+  content: "";
 }
-.event-date-error { color: #fca5a5; font-size: 0.75rem; }
+.event-date-grid:not(.event-date-grid--months) button[aria-pressed="true"] > span,
+.event-date-grid--months button[aria-pressed="true"],
+.event-date-grid--months button[aria-pressed="true"]:hover {
+  background: var(--snpl-accent-fill);
+  color: var(--snpl-on-accent);
+}
+.event-date-grid--months button[aria-pressed="true"]:focus-visible { outline-color: var(--snpl-on-accent); }
+.event-date-label--picked { display: inline-block; animation: event-date-label 220ms ease-out both; }
+.event-date-picked-day { animation: event-date-picked 330ms cubic-bezier(.18,.8,.35,1) both; }
+.event-date-error { color: var(--snpl-danger-ink); font-size: 0.75rem; }
+.event-date-drops {
+  position: absolute;
+  inset: 0 8px;
+  pointer-events: none;
+  z-index: 1;
+  color: var(--snpl-accent-fill);
+}
+.event-date-drops i {
+  position: absolute;
+  top: var(--drop-y);
+  left: var(--drop-x);
+  width: 8px;
+  height: 8px;
+  border-radius: 51% 49% 58% 42%;
+  background: currentColor;
+  animation: event-date-drop 315ms ease-out var(--drop-delay) both;
+}
+.event-date-drops--close i { animation-direction: reverse; }
+.event-date-exit {
+  position: relative;
+  pointer-events: none;
+  animation: event-calendar-exit 420ms ease-in-out both;
+}
+.event-date-exit .event-date-drops { height: var(--calendar-height); }
 @keyframes event-calendar-open {
-  from { opacity: 0; transform: translateY(-9px) scale(.94); }
+  from { opacity: 0; transform: translateY(-5px); }
+  32% { opacity: 1; }
   to { opacity: 1; transform: none; }
 }
 @keyframes event-day-arrive {
-  from { opacity: 0; transform: translateY(-5px) scale(.88); }
+  from { opacity: 0; transform: translate(var(--date-slide-x, 0px), -9px) scale(.62); }
   to { opacity: 1; transform: none; }
 }
-@keyframes event-date-confirm {
-  from { opacity: .6; transform: scale(1); }
-  to { opacity: 0; transform: scale(1.12); }
+@keyframes event-date-neck {
+  0% { opacity: 0; transform: scale(.5); }
+  23% { opacity: .8; transform: translateY(1px) scale(1,.8); }
+  54% { opacity: .8; transform: translateY(4px) scale(.48,1.55); }
+  100% { opacity: 0; transform: translateY(12px) scale(.24); }
+}
+@keyframes event-date-drop {
+  0% { opacity: 0; transform: translate(var(--drop-drift), -34px) scale(.35, 1.65); }
+  18% { opacity: .9; }
+  60% { opacity: .86; transform: translateY(1px) scale(.95); }
+  100% { opacity: 0; transform: translateY(5px) scale(.25); }
+}
+@keyframes event-calendar-exit {
+  0%, 42% { height: var(--calendar-height); }
+  100% { height: 0; }
+}
+@keyframes event-date-label {
+  from { opacity: .25; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes event-date-picked {
+  0% { transform: scale(.58); }
+  55% { transform: scale(1.25); }
+  100% { transform: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .event-date-calendar, .event-date-grid button,
-  .event-date-label--picked, .event-date-ripple { animation: none; }
-  .event-date-ripple { display: none; }
-}
-
-.event-date-confirmation { position: absolute; inset: 0; pointer-events: none; }
-.event-date-confirmation > i:not(.event-date-ripple) {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 4px;
-  height: 4px;
-  background: var(--drawer-accent);
-  border-radius: 50%;
-  animation: event-date-spark 300ms ease-out both;
-}
-.event-date-confirmation > i:nth-child(2) { --spark-x: -28px; --spark-y: -25px; }
-.event-date-confirmation > i:nth-child(3) { --spark-x: 5px; --spark-y: -28px; animation-delay: 20ms; }
-.event-date-confirmation > i:nth-child(4) { --spark-x: 30px; --spark-y: -21px; animation-delay: 35ms; }
-@keyframes event-date-spark {
-  from { opacity: .8; transform: scale(.5); }
-  50% { opacity: .9; }
-  to { opacity: 0; transform: translate(var(--spark-x),var(--spark-y)) scale(.35); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .event-date-confirmation { display: none; }
-  .event-date-confirmation > i:not(.event-date-ripple) { animation: none; }
+  .event-date-calendar, .event-date-grid button, .event-date-label--picked,
+  .event-date-picked-day, .event-date-drops i, .event-date-exit { animation: none; }
+  .event-date-trigger:is([aria-expanded="true"], [data-closing])::after { content: none; animation: none; }
+  .event-date-drops, .event-date-exit { display: none; }
 }
