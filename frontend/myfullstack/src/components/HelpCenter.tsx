@@ -36,14 +36,14 @@ const supportActions = [
   },
 ];
 
-const faqs = [
+const faqs: { question: string; answer: ReactNode }[] = [
   {
     question: "What is SNPL PORT?",
     answer: "SNPL PORT is a community for sharing projects and portfolios, finding events, and connecting through groups.",
   },
   {
     question: "Can I browse without an account?",
-    answer: "Yes. Choose Browse as a guest on the sign-in page to explore public projects and events. Sign in to post or save projects.",
+    answer: "Yes. Choose Browse as a guest on the sign-in page to explore public projects, events and Tech Jobs. Sign in to post or save projects.",
   },
   {
     question: "How do I share my project?",
@@ -52,6 +52,10 @@ const faqs = [
   {
     question: "Where can I find my saved projects?",
     answer: "When you’re signed in, use the bookmark button on a project card. Open Saved projects from the Feed to see your list.",
+  },
+  {
+    question: "How do I apply for a job?",
+    answer: <>Open <Link to="/tech-jobs">Tech Jobs</Link> and select View on Jobicy on a listing. Check its hiring region and requirements before applying. SNPL PORT does not collect applications.</>,
   },
   {
     question: "How do I reset my password?",

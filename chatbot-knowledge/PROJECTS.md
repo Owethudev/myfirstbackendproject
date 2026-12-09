@@ -1,6 +1,6 @@
 # Projects and the community feed
 
-**Verification:** VERIFIED against the current Feed, account menu, and post services on 4 December 2026.
+**Verification:** Feed, account menu, and post services checked on 4 December 2026; saved-project controls checked on 9 December 2026.
 
 Projects are shared as posts in the community **Feed**. A project post includes a name/title, description, and a link to a project or portfolio.
 
@@ -12,6 +12,14 @@ Projects are shared as posts in the community **Feed**. A project post includes 
 4. Open the comments control to read the post's comments.
 
 Guests can browse public project posts. Removed posts are not included in the public feed.
+
+## Save a project for later
+
+1. Sign in and select the bookmark button on a project card in the Feed.
+2. Open **Saved projects** from the Feed.
+3. To remove a bookmark from the list, select **Remove from saved**. This does not remove the original post.
+
+Guests can read the feed, but saving projects and opening the saved list require signing in.
 
 ## Publish a project
 

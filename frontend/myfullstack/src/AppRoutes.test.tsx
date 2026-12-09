@@ -208,6 +208,21 @@ describe("persistent community navigation", () => {
     if (path === "/faq") expect(screen.getByText("Can I browse without an account?").closest("details")).toHaveAttribute("open");
   });
 
+  it("lets a guest reach Tech Jobs from the public FAQ", async () => {
+    renderAppAt("/faq");
+
+    const question = await screen.findByText("How do I apply for a job?");
+    fireEvent.click(question);
+    expect(question.closest("details")).toHaveAttribute("open");
+    expect(screen.getByText(/does not collect applications/)).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: "Tech Jobs" });
+    expect(link).toHaveAttribute("href", "/tech-jobs");
+    fireEvent.click(link);
+
+    expect(await screen.findByRole("heading", { name: "Tech Jobs" })).toBeInTheDocument();
+    expect(screen.getByTestId("current-route")).toHaveTextContent("/tech-jobs");
+  });
+
   it("loads neither feed on sign-in, then loads only the selected feed", async () => {
     const requested: string[] = [];
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
