@@ -462,7 +462,6 @@ select:focus-visible {
 .profile-form-description { color: var(--snpl-muted); }
 .profile-account-email { color: var(--snpl-secondary); }
 .profile-form-card { --drawer-accent: var(--snpl-teal); --drawer-accent-rgb: 21, 150, 160; }
-.profile-event-form-card { --snpl-accent-fill: #8063a0; --drawer-accent: #8063a0; --drawer-accent-rgb: 128, 99, 160; }
 .profile-form-field { color: var(--snpl-secondary); }
 .profile-form-field input:focus,
 .profile-form-field textarea:focus { border-color: rgba(var(--drawer-accent-rgb), 0.6); box-shadow: 0 0 0 3px rgba(var(--drawer-accent-rgb), 0.13); }
@@ -858,7 +857,6 @@ select:focus-visible {
 :root[data-theme="dark"] .comment-error,
 :root[data-theme="dark"] .group-inline-error,
 :root[data-theme="dark"] .notification-error { color: var(--snpl-danger-ink); }
-:root[data-theme="dark"] .profile-event-form-card { --snpl-accent-fill: #d6b7f1; }
 
 :root[data-theme="dark"] .recovery-card p,
 :root[data-theme="dark"] .recovery-card .password-requirements { color: var(--snpl-body-text); }
