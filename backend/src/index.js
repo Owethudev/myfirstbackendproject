@@ -7,6 +7,8 @@ import { cleanupExpiredEventPosts } from "./services/eventpost.service.js";
 import { createEventPostCleanupJob } from "./jobs/eventPostCleanup.js";
 import { createGroupDeletionRefundJob } from "./jobs/groupDeletionRefundJob.js";
 import { processGroupDeletionRefunds } from "./services/group.service.js";
+import { createTechJobsSync } from "./services/techJobs.service.js";
+import { readTechJobs, saveTechJobs } from "./repositories/techJobs.repository.js";
 import app from "./app.js";
 
 // Get the current file path so we can resolve the backend .env file reliably.
@@ -26,9 +28,12 @@ let server;
 const eventPostCleanupJob = createEventPostCleanupJob({ cleanup: cleanupExpiredEventPosts });
 const groupDeletionRefundJob = createGroupDeletionRefundJob({ processRefunds: processGroupDeletionRefunds });
 
+const techJobsSync = createTechJobsSync({ read: readTechJobs, save: saveTechJobs });
+
 const shutdown = (signal) => {
     eventPostCleanupJob.stop();
     groupDeletionRefundJob.stop();
+    techJobsSync.stop();
     if (!server) {
         return;
     }
@@ -82,6 +87,7 @@ const startServer = async () => {
 
         const preferredPort = Number(process.env.PORT || 8000);
         server = await listenWithPortFallback(preferredPort);
+        if (isProduction && process.env.TECH_JOBS_SYNC_DISABLED !== "1") techJobsSync.start();
 
         process.on("SIGINT", () => shutdown("SIGINT"));
         process.on("SIGTERM", () => shutdown("SIGTERM"));

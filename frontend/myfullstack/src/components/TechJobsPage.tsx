@@ -1,0 +1,140 @@
+import { useEffect, useState } from "react";
+import { ArrowUpRight, BriefcaseBusiness, MapPin } from "lucide-react";
+import { buildApiUrl, withCommunityRequestDeadline } from "../api.ts";
+import { StateNotice, StateSkeleton } from "./PageStates.tsx";
+import "./tech-jobs.css";
+
+type Job = {
+  id: number;
+  title: string;
+  company: string;
+  location: string;
+  level: string;
+  arrangement: string;
+  source: "Jobicy";
+  url: string;
+  category: string;
+  publishedAt: string;
+};
+type Feed = { jobs: Job[]; status: "ready" | "stale"; checkedAt: string };
+
+export function TechJobsPage() {
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<{ attempt: number; feed: Feed | null } | null>(null);
+  const [search, setSearch] = useState("");
+  const [location, setLocation] = useState("");
+  const [level, setLevel] = useState("");
+  const feed = result?.attempt === attempt ? result.feed : undefined;
+  const query = search.trim().toLowerCase();
+  const matching = feed?.jobs.filter((job) => (
+    (!query || [job.title, job.company, job.category].some((value) => value.toLowerCase().includes(query)))
+    && (!location || location === job.location) && (!level || level === job.level)
+  )) ?? [];
+
+  useEffect(() => {
+    const previous = document.title;
+    document.title = "Tech Jobs · SNPL PORT";
+    return () => { document.title = previous; };
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void withCommunityRequestDeadline(async (signal) => {
+      const response = await fetch(buildApiUrl("/api/v1/tech-jobs"), { signal, credentials: "omit" });
+      if (!response.ok) throw new Error("Jobs unavailable");
+      const value: Feed = await response.json();
+      if (!Array.isArray(value.jobs) || !["ready", "stale"].includes(value.status)
+        || !Number.isFinite(Date.parse(value.checkedAt))) throw new Error("Invalid jobs response");
+      return value;
+    }, undefined, controller.signal).then(
+      (value) => { if (!controller.signal.aborted) setResult({ attempt, feed: value }); },
+      () => { if (!controller.signal.aborted) setResult({ attempt, feed: null }); },
+    );
+    return () => controller.abort();
+  }, [attempt]);
+
+  return (
+    <main className="group-page-shell">
+      <div className="group-discovery-content tech-jobs">
+        <header className="group-discovery-heading">
+          <p className="eyebrow"><BriefcaseBusiness size={16} aria-hidden="true" /> Opportunities</p>
+          <h1>Tech Jobs</h1>
+          <p>Browse early-career tech roles and internships. The first feed focuses on remote listings marked South Africa, Anywhere, or EMEA.</p>
+        </header>
+        {feed === undefined ? <StateSkeleton label="Loading tech jobs…" layout="list" count={2} /> : null}
+        {feed === null ? (
+          <StateNotice title="Jobs feed unavailable" message="The listings couldn’t load right now. Try again in a moment." variant="error">
+            <button className="group-filter-button" type="button" onClick={() => setAttempt((value) => value + 1)}>Try again</button>
+          </StateNotice>
+        ) : null}
+        {feed ? (
+          <>
+            <div className="tech-jobs-filters">
+              <label>Search roles
+                <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Role, company or category" />
+              </label>
+              <label>Hiring region
+                <select value={location} onChange={(event) => setLocation(event.target.value)}>
+                  <option value="">All hiring regions</option>
+                  <option>South Africa</option>
+                  <option>Anywhere</option>
+                  <option>EMEA</option>
+                </select>
+              </label>
+              <label>Experience
+                <select value={level} onChange={(event) => setLevel(event.target.value)}>
+                  <option value="">All experience levels</option>
+                  <option>Internship</option>
+                  <option>Entry-level</option>
+                  <option>Junior</option>
+                </select>
+              </label>
+            </div>
+            {feed.status === "stale" ? <p className="tech-jobs-note" role="status">The latest refresh is delayed. Check each listing before applying.</p> : null}
+            <p className="tech-jobs-meta" role="status">
+              {matching.length === 1 ? "1 listing" : `${matching.length} listings`} · Feed checked{" "}
+              <time dateTime={feed.checkedAt}>{new Intl.DateTimeFormat("en-ZA", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Johannesburg" }).format(new Date(feed.checkedAt))} SAST</time>
+            </p>
+            {matching.length ? (
+              <ul className="tech-jobs-list" aria-label="Job listings">
+                {matching.map((job) => (
+                  <li className="content-card tech-job" key={job.id}>
+                    <div>
+                      <p className="tech-job-category">{job.category}</p>
+                      <h2>{job.title}</h2>
+                      <p>{job.company}</p>
+                      <ul className="tech-job-tags" aria-label="Role details">
+                        <li><MapPin size={14} aria-hidden="true" /> {job.location}</li>
+                        <li>{job.arrangement}</li>
+                        <li>{job.level}</li>
+                      </ul>
+                    </div>
+                    <div className="tech-job-actions">
+                      <a href={job.url} target="_blank" rel="noopener noreferrer" aria-label={`View ${job.title} on Jobicy (opens in a new tab)`}>
+                        View on Jobicy <ArrowUpRight size={16} aria-hidden="true" />
+                      </a>
+                      <span>Source: Jobicy</span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <StateNotice
+                title={feed.jobs.length ? "No matching jobs" : "No matching openings yet"}
+                message={feed.jobs.length ? "Try another search or clear your filters." : "This feed updates automatically. Check back for new listings."}
+                variant={feed.jobs.length ? "search" : "empty"}
+              >
+                {search || location || level ? (
+                  <button className="group-filter-button" type="button" onClick={() => { setSearch(""); setLocation(""); setLevel(""); }}>Clear filters</button>
+                ) : null}
+              </StateNotice>
+            )}
+            <p className="tech-jobs-note">
+              Check the original listing for country and time-zone requirements. SNPL PORT does not collect applications.
+            </p>
+          </>
+        ) : null}
+      </div>
+    </main>
+  );
+}

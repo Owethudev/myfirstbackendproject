@@ -71,6 +71,7 @@ import groupRouter from "./routes/group.route.js";
 import notificationRouter from "./routes/notification.route.js";
 import siteVisitRouter from "./routes/siteVisit.route.js";
 import bookmarkRouter from "./routes/bookmark.route.js";
+import techJobsRouter from "./routes/techJobs.route.js";
 
 // The IP budget does not depend on session identity. Enforce it before
 // parsing request bodies or doing session/database work.
@@ -99,6 +100,7 @@ app.use("/api/v1/groups", groupRouter);
 app.use("/api/v1/notifications", notificationRouter);
 app.use("/api/v1/analytics", siteVisitRouter);
 app.use("/api/v1/bookmarks", bookmarkRouter);
+app.use("/api/v1/tech-jobs", techJobsRouter);
 
 app.use((req, res) => {
     res.status(404).json({

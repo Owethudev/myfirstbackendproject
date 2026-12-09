@@ -1,0 +1,50 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { AppRoutes } from "../App.tsx";
+
+const list = [
+  { id: 1, title: "Frontend Developer", company: "First employer", location: "Anywhere", level: "Junior", arrangement: "Remote", source: "Jobicy", url: "https://jobicy.com/jobs/first", category: "Engineering" },
+  { id: 2, title: "Engineering Intern", company: "Other employer", location: "EMEA", level: "Internship", arrangement: "Remote", source: "Jobicy", url: "https://jobicy.com/jobs/second", category: "Engineering" },
+];
+const reply = (jobs = list, status = "ready") => Response.json({ jobs, status, checkedAt: "2026-12-09T20:00:00Z" });
+const visit = () => render(<MemoryRouter initialEntries={["/tech-jobs"]}><AppRoutes /></MemoryRouter>);
+afterEach(() => vi.unstubAllGlobals());
+
+describe("public Tech Jobs page", () => {
+  it("shows attributed links, navigates as a guest, and combines and clears filters", async () => {
+    const fetcher = vi.fn().mockImplementation(async (url: string) => url.endsWith("/tech-jobs") ? reply() : Response.json({ success: true, data: [] }));
+    vi.stubGlobal("fetch", fetcher);
+    visit();
+    const nav = await screen.findByRole("button", { name: "Tech Jobs" });
+    expect(nav).toHaveAttribute("aria-current", "page");
+    expect(await screen.findByRole("link", { name: /view frontend developer on jobicy/i })).toHaveAttribute("href", list[0].url);
+    expect(screen.getAllByText("Source: Jobicy")).toHaveLength(2);
+    fireEvent.change(screen.getByLabelText("Hiring region"), { target: { value: "EMEA" } });
+    expect(screen.queryByRole("heading", { name: "Frontend Developer" })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Experience"), { target: { value: "Junior" } });
+    expect(screen.getByRole("heading", { name: "No matching jobs" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "first employer" } });
+    expect(screen.queryByRole("heading", { name: "Engineering Intern" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Frontend Developer" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Events" }));
+    expect(await screen.findByRole("heading", { name: /find your next room/i })).toBeInTheDocument();
+  });
+
+  it("retries an unavailable feed and distinguishes an empty, successful refresh", async () => {
+    const jobsFetch = vi.fn().mockResolvedValueOnce(new Response("", { status: 503 })).mockImplementationOnce(async () => reply([]));
+    vi.stubGlobal("fetch", vi.fn((url: string) => url.endsWith("/tech-jobs") ? jobsFetch() : Promise.resolve(Response.json({}))));
+    visit();
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("heading", { name: "No matching openings yet" })).toBeInTheDocument();
+    expect(jobsFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps results visible with a stale-feed warning", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(async () => reply(list, "stale")));
+    visit();
+    expect(await screen.findByText(/latest refresh is delayed/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Engineering Intern" })).toBeInTheDocument();
+  });
+});
