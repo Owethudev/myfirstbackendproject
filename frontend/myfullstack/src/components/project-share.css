@@ -1,0 +1,150 @@
+.project-share {
+  width: min(100%, 31rem);
+  min-width: 0;
+  margin-block-start: 12px;
+}
+.project-share-row {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--snpl-line-strong);
+  border-radius: var(--snpl-radius-control);
+  background: var(--snpl-soft);
+}
+.project-share-preview, .project-share-url {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  border-radius: 9px;
+  padding: 0 10px;
+  font: 0.75rem/1.4 ui-monospace, SFMono-Regular, Consolas, monospace;
+  color: var(--snpl-ink);
+  background: var(--snpl-input);
+}
+.project-share-preview { display: flex; align-items: center; }
+.project-share-url { font-size: 16px; }
+.project-share-text {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  min-width: 0;
+  isolation: isolate;
+}
+.project-share-value {
+  position: relative;
+  z-index: 1;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.project-share-button {
+  position: relative;
+  flex: none;
+  width: 84px;
+  min-height: 44px;
+  border-radius: 9px;
+  background: var(--snpl-tertiary);
+  color: var(--snpl-ink);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition: width 210ms ease, transform 130ms ease, background-color 130ms ease;
+}
+.project-share-button:hover { background: var(--snpl-aqua); }
+.project-share-button:active { transform: scale(.955); }
+.project-share-button:focus-visible, .project-share-url:focus-visible {
+  outline: 2px solid var(--snpl-accent-fill);
+  outline-offset: -2px;
+}
+.project-share-button:focus-visible { z-index: 2; outline-offset: 2px; }
+.project-share-label, .project-share-fill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+.project-share[data-phase="copied"] .project-share-button { width: 72px; }
+.project-share-fill {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  color: var(--snpl-on-accent);
+  background: var(--snpl-accent-fill);
+  animation: project-share-liquid 2.65s linear both;
+}
+.project-share-status {
+  min-height: 1.15rem;
+  margin: 5px 0 0;
+  color: var(--snpl-secondary);
+  text-align: center;
+  font-size: 0.75rem;
+}
+.project-share[data-phase="copied"] .project-share-status { animation: project-share-status-in 160ms ease-out both; }
+.project-share[data-phase="settling"] .project-share-status { animation: project-share-status-out 430ms ease-in both; }
+.project-share[data-phase="settling"] .project-share-fill { animation: project-share-release 240ms ease-out both; }
+.project-share[data-phase="settling"] .project-share-mark { animation: project-share-status-out 240ms ease-out both; }
+.project-share-mark {
+  position: absolute;
+  inset: -1px -2px;
+  pointer-events: none;
+}
+.project-share-selection {
+  position: absolute;
+  inset: 0;
+  border-radius: 3px;
+  background: var(--snpl-aqua);
+  animation: project-share-select 410ms ease-out 1.62s both;
+}
+.project-share-pointer {
+  position: absolute;
+  z-index: 2;
+  display: block;
+  width: 12px;
+  height: 15px;
+  background: var(--snpl-secondary);
+  clip-path: polygon(7% 3%, 99% 47%, 61% 54%, 48% 91%);
+  pointer-events: none;
+}
+.project-share-arc { top: 51%; animation: project-share-arc 730ms cubic-bezier(.31,.18,.38,1) both; }
+.project-share-sweep { top: 76%; animation: project-share-sweep 2.22s linear both; }
+@keyframes project-share-liquid {
+  0%   { clip-path: polygon(0 0, 0 0, 0 25%, 0 45%, 0 63%, 0 83%, 0 100%, 0 100%); }
+  4%   { clip-path: polygon(0 0, 8% 0, 12% 25%, 7% 45%, 1% 63%, 3% 83%, 8% 100%, 0 100%); }
+  18%  { clip-path: polygon(0 0, 13% 0, 16% 25%, 9% 45%, 13% 63%, 16% 83%, 14% 100%, 0 100%); }
+  39%  { clip-path: polygon(0 0, 33% 0, 35% 25%, 29% 45%, 34% 63%, 36% 83%, 33% 100%, 0 100%); }
+  65%  { clip-path: polygon(0 0, 59% 0, 60% 25%, 56% 45%, 61% 63%, 63% 83%, 59% 100%, 0 100%); }
+  89%  { clip-path: polygon(0 0, 91% 0, 92% 25%, 89% 45%, 96% 63%, 98% 83%, 91% 100%, 0 100%); }
+  100% { clip-path: polygon(0 0, 100% 0, 100% 25%, 100% 45%, 100% 63%, 100% 83%, 100% 100%, 0 100%); }
+}
+@keyframes project-share-arc {
+  0% { left: 100%; opacity: .7; transform: translate(-2px, 1px) rotate(-38deg); }
+  28% { left: 68%; opacity: .8; transform: translate(-6px, -20px) rotate(-25deg); }
+  70% { left: 14%; opacity: .8; transform: translate(0, -6px) rotate(-8deg); }
+  95% { left: 7px; opacity: .8; transform: translateY(7px); }
+  100% { left: 7px; opacity: 0; transform: translateY(8px); }
+}
+@keyframes project-share-sweep {
+  0%, 32% { left: 0; opacity: 0; }
+  33%, 73% { left: 0; opacity: .8; }
+  91% { left: 100%; opacity: .8; }
+  100% { left: 100%; opacity: 0; }
+}
+@keyframes project-share-select {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0); }
+}
+@keyframes project-share-release { from { opacity: .9; } to { opacity: 0; } }
+@keyframes project-share-status-in { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; } }
+@keyframes project-share-status-out { from { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .project-share .project-share-button { transition: none; transform: none; }
+  .project-share .project-share-arc, .project-share .project-share-mark,
+  .project-share[data-phase="settling"] .project-share-fill { display: none; }
+  .project-share .project-share-fill, .project-share .project-share-status {
+    animation: none;
+    clip-path: none;
+  }
+}
