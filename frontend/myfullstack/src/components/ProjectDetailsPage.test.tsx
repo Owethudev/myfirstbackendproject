@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppRoutes } from "../App.tsx";
@@ -16,7 +16,11 @@ const renderLink = (projectId = id) => render(
 );
 const reply = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 describe("public project permalink", () => {
   it("opens directly as a guest, shows the portfolio and offers its share link", async () => {
@@ -33,6 +37,55 @@ describe("public project permalink", () => {
     expect(await screen.findByRole("textbox", { name: "Copy this project link" })).toHaveValue(
       new URL(`/projects/${id}`, window.location.origin).href,
     );
+  });
+
+  it("animates only a successful permalink copy, keeps focus and restores the control for reuse", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reply({ post: project })));
+    let finishCopy!: () => void;
+    const writeText = vi.fn()
+      .mockImplementationOnce(() => new Promise<void>((resolve) => { finishCopy = resolve; }))
+      .mockResolvedValue(undefined);
+    vi.spyOn(window, "navigator", "get").mockReturnValue({ clipboard: { writeText } } as unknown as Navigator);
+    renderLink();
+    await screen.findByRole("heading", { name: project.name });
+    const button = screen.getByRole("button", { name: "Copy project link" });
+    button.focus();
+    vi.useFakeTimers();
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(new URL(`/projects/${id}`, window.location.origin).href);
+    expect(screen.getByText("Copy", { exact: true })).toBeVisible();
+    expect(screen.queryByText("Copied to clipboard")).not.toBeInTheDocument();
+
+    await act(async () => finishCopy());
+    expect(screen.getByText("Copied to clipboard")).toBeVisible();
+    expect(button).toHaveFocus();
+    const firstFill = button.querySelector(".project-share-fill");
+    expect(firstFill).toHaveTextContent("Copied");
+    await act(async () => fireEvent.click(button));
+    expect(writeText).toHaveBeenCalledTimes(2);
+    expect(button.querySelector(".project-share-fill")).not.toBe(firstFill);
+
+    act(() => vi.advanceTimersByTime(2850));
+    expect(screen.getByText("Copy", { exact: true })).toBeVisible();
+    expect(screen.getByText("Copied to clipboard")).toBeVisible();
+    act(() => vi.advanceTimersByTime(430));
+    expect(screen.queryByText("Copied to clipboard")).not.toBeInTheDocument();
+    expect(button).toHaveFocus();
+  });
+
+  it("keeps the full link selectable when clipboard permission is denied", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reply({ post: project })));
+    const writeText = vi.fn().mockRejectedValue(new DOMException("Denied", "NotAllowedError"));
+    vi.spyOn(window, "navigator", "get").mockReturnValue({ clipboard: { writeText } } as unknown as Navigator);
+    renderLink();
+    fireEvent.click(await screen.findByRole("button", { name: "Copy project link" }));
+    const field = await screen.findByRole<HTMLInputElement>("textbox", { name: "Copy this project link" });
+    field.focus();
+    expect(field).toHaveAttribute("readonly");
+    expect(field.selectionStart).toBe(0);
+    expect(field.selectionEnd).toBe(field.value.length);
+    expect(screen.queryByText("Copied to clipboard")).not.toBeInTheDocument();
   });
 
   it("shows a not-found view for a missing project", async () => {

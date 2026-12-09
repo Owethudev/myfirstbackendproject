@@ -1,10 +1,12 @@
-import { useEffect, useState } from "react";
+import { Copy } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { buildApiUrl, parseJsonResponse, withCommunityRequestDeadline } from "../api.ts";
 import { getSafeExternalUrl } from "../utils.ts";
 import type { PostItem, UserProfile } from "../types.ts";
 import { CommentSection } from "./CommentSection.tsx";
 import { StateNotice, StateSkeleton } from "./PageStates.tsx";
+import "./project-share.css";
 
 type ProjectResult =
   | { kind: "missing" }
@@ -77,18 +79,8 @@ export function ProjectDetailsPage({ user, onBrowseFeed }: {
 
 function ProjectContent({ post, user }: { post: PostItem; user: UserProfile | null }) {
   const [commentCount, setCommentCount] = useState(post.commentCount ?? 0);
-  const [shareState, setShareState] = useState<"idle" | "copied" | "manual">("idle");
   const portfolioUrl = getSafeExternalUrl(typeof post.portfolio === "string" ? post.portfolio : null);
   const shareUrl = new URL(`/projects/${encodeURIComponent(post._id)}`, window.location.origin).href;
-
-  const copyShareLink = async () => {
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      setShareState("copied");
-    } catch {
-      setShareState("manual");
-    }
-  };
 
   return (
     <article className="content-card">
@@ -102,18 +94,77 @@ function ProjectContent({ post, user }: { post: PostItem; user: UserProfile | nu
         {portfolioUrl ? (
           <a className="content-card-link" href={portfolioUrl} target="_blank" rel="noreferrer">View project / portfolio</a>
         ) : null}
-        <div>
-          <button type="button" className="group-filter-button" onClick={() => void copyShareLink()}>Copy project link</button>
-          {shareState === "copied" ? <p role="status">Project link copied.</p> : null}
-          {shareState === "manual" ? (
-            <label className="block">
-              Copy this project link
-              <input className="block w-full" readOnly value={shareUrl} onFocus={(event) => event.currentTarget.select()} />
-            </label>
-          ) : null}
-        </div>
+        <ProjectShare url={shareUrl} />
       </div>
       <CommentSection postId={post._id} commentCount={commentCount} user={user} onCountChange={(_, count) => setCommentCount(count)} />
     </article>
+  );
+}
+
+const COPY_HOLD_MS = 2_850;
+const COPY_SETTLE_MS = 430;
+type SharePhase = "idle" | "copied" | "settling" | "manual";
+
+function ProjectShare({ url }: { url: string }) {
+  const [feedback, setFeedback] = useState<{ phase: SharePhase; version: number }>({ phase: "idle", version: 0 });
+  const copying = useRef(false);
+  const { phase, version } = feedback;
+  const copied = phase === "copied" || phase === "settling";
+
+  useEffect(() => {
+    if (phase !== "copied" && phase !== "settling") return;
+    const next = phase === "copied" ? "settling" : "idle";
+    const timer = window.setTimeout(
+      () => setFeedback({ phase: next, version }),
+      phase === "copied" ? COPY_HOLD_MS : COPY_SETTLE_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [phase, version]);
+
+  const copyLink = async () => {
+    if (copying.current) return;
+    copying.current = true;
+    try {
+      await navigator.clipboard.writeText(url);
+      setFeedback((previous) => ({ phase: "copied", version: previous.version + 1 }));
+    } catch {
+      setFeedback((previous) => ({ ...previous, phase: "manual" }));
+    } finally {
+      copying.current = false;
+    }
+  };
+
+  return (
+    <div className="project-share" data-phase={phase}>
+      <div className="project-share-row">
+        {phase === "manual" ? (
+          <input className="project-share-url" aria-label="Copy this project link" readOnly value={url}
+            onFocus={(event) => event.currentTarget.select()} />
+        ) : (
+          <div className="project-share-preview">
+            <span className="project-share-text">
+              <span className="project-share-value" title={url}>{url}</span>
+              {copied ? (
+                <span key={version} className="project-share-mark" aria-hidden="true">
+                  <span className="project-share-selection" />
+                  <span className="project-share-pointer project-share-sweep" />
+                </span>
+              ) : null}
+            </span>
+            {copied ? <span key={version} className="project-share-pointer project-share-arc" aria-hidden="true" /> : null}
+          </div>
+        )}
+        <button type="button" className="project-share-button" aria-label="Copy project link"
+          onClick={() => void copyLink()}>
+          <span className="project-share-label" aria-hidden="true">
+            {phase === "copied" ? "Copied" : <><Copy size={15} strokeWidth={2} />Copy</>}
+          </span>
+          {copied ? <span key={version} className="project-share-fill" aria-hidden="true">{phase === "copied" ? "Copied" : null}</span> : null}
+        </button>
+      </div>
+      <p className="project-share-status" role="status">
+        {copied ? "Copied to clipboard" : phase === "manual" ? "Select the link to copy it manually." : ""}
+      </p>
+    </div>
   );
 }
