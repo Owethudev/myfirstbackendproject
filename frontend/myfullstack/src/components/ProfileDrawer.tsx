@@ -1,7 +1,9 @@
-import { type FormEvent, type Dispatch, type SetStateAction } from "react";
+import { type FormEvent, type Dispatch, type SetStateAction, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { LogOut, Send, X } from "lucide-react";
 import type { EventForm, PostForm, UserProfile } from "../types.ts";
+import { EventDatePicker } from "./EventDatePicker.tsx";
+import { parseEventDate } from "./eventDate.ts";
 
 type ProfileDrawerProps = {
   user: UserProfile;
@@ -36,6 +38,27 @@ export function ProfileDrawer({
 }: ProfileDrawerProps) {
   const showProjectCard = activeFeed === "projects";
   const showEventCard = activeFeed === "events";
+  const [dateRequired, setDateRequired] = useState(false);
+  const dateTrigger = useRef<HTMLButtonElement>(null);
+  const [eventDate = "", eventClock = ""] = eventForm.time.split("T");
+  const updateDateTime = (part: 0 | 1, value: string) => {
+    setDateRequired(false);
+    onEventFormChange((previous) => {
+      const [date = "", time = ""] = previous.time.split("T");
+      const nextDate = part === 0 ? value : date;
+      const nextTime = part === 1 ? value : time;
+      return { ...previous, time: nextDate || nextTime ? `${nextDate}T${nextTime}` : "" };
+    });
+  };
+  const submitEvent = (event: FormEvent<HTMLFormElement>) => {
+    if (!parseEventDate(eventDate)) {
+      event.preventDefault();
+      setDateRequired(true);
+      dateTrigger.current?.focus();
+      return;
+    }
+    onEventSubmit(event);
+  };
 
   return (
     <>
@@ -147,7 +170,7 @@ export function ProfileDrawer({
                   Bring the community together around an idea.
                 </p>
               </div>
-              <form onSubmit={onEventSubmit} className="profile-form">
+              <form onSubmit={submitEvent} className="profile-form">
                 <label className="profile-form-field">
                   Event name
                   <input
@@ -190,17 +213,19 @@ export function ProfileDrawer({
                     required
                   />
                 </label>
+                <EventDatePicker
+                  key={isOpen ? "open" : "closed"}
+                  value={eventDate}
+                  onChange={(date) => updateDateTime(0, date)}
+                  error={dateRequired && !parseEventDate(eventDate)}
+                  triggerRef={dateTrigger}
+                />
                 <label className="profile-form-field">
                   Event time
                   <input
-                    type="datetime-local"
-                    value={eventForm.time}
-                    onChange={(event) =>
-                      onEventFormChange({
-                        ...eventForm,
-                        time: event.target.value,
-                      })
-                    }
+                    type="time"
+                    value={eventClock}
+                    onChange={(event) => updateDateTime(1, event.currentTarget.value)}
                     required
                   />
                 </label>
