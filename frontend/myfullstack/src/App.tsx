@@ -677,10 +677,12 @@ export function AppRoutes() {
   const showCommunityNav = hasEnteredApp && !isHelpRoute;
 
   useEffect(() => {
+    // Public help works even after a request from the previous page expires.
+    if (isHelpRoute) return;
     const redirectToLogin = () => navigate("/", { replace: true });
     window.addEventListener("auth:session-expired", redirectToLogin);
     return () => window.removeEventListener("auth:session-expired", redirectToLogin);
-  }, [navigate]);
+  }, [isHelpRoute, navigate]);
 
   useEffect(() => {
     if (trackedPage) void recordSiteVisit(trackedPage);

@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppRoutes } from "./App.tsx";
 import { handleSessionExpired } from "./services/sessionManager.ts";
@@ -44,9 +44,14 @@ const signInLocallyAs = (role: "user" | "admin") => {
   window.localStorage.setItem("snpl_cookie_session", "1");
 };
 
+function CurrentRoute() {
+  return <span data-testid="current-route" hidden>{useLocation().pathname}</span>;
+}
+
 const renderAppAt = (path = "/groups") => render(
   <MemoryRouter initialEntries={[path]}>
     <AppRoutes />
+    <CurrentRoute />
   </MemoryRouter>,
 );
 
@@ -182,6 +187,25 @@ describe("persistent community navigation", () => {
 
     expect(await screen.findAllByRole("button", { name: "Login" })).toHaveLength(2);
     expect(screen.queryByText(/session has expired/i)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["/support", "Support"],
+    ["/faq", "FAQs"],
+    ["/support/blog", "Blog"],
+  ])("keeps %s open when a session expires", async (path, title) => {
+    signInLocallyAs("user");
+    renderAppAt(path);
+    await screen.findByRole("heading", { name: title });
+    if (path === "/faq") fireEvent.click(screen.getByText("Can I browse without an account?"));
+
+    act(() => handleSessionExpired());
+
+    expect(screen.getByTestId("current-route")).toHaveTextContent(path);
+    expect(screen.getByRole("heading", { name: title })).toBeInTheDocument();
+    expect(window.localStorage.getItem("snpl_user")).toBeNull();
+    expect(window.localStorage.getItem("snpl_cookie_session")).toBeNull();
+    if (path === "/faq") expect(screen.getByText("Can I browse without an account?").closest("details")).toHaveAttribute("open");
   });
 
   it("loads neither feed on sign-in, then loads only the selected feed", async () => {
