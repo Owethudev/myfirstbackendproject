@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 const designSystem = readFileSync("src/design-system.css", "utf8").replace(/\r\n/g, "\n");
 const appStyles = readFileSync("src/App.css", "utf8").replace(/\r\n/g, "\n");
+const datePickerStyles = readFileSync("src/components/EventDatePicker.css", "utf8");
 const documentShell = readFileSync("index.html", "utf8");
 
 describe("SNPL PORT visual design system", () => {
@@ -74,6 +75,18 @@ describe("SNPL PORT visual design system", () => {
     expect(designSystem).toContain("@media (max-width: 700px)");
     expect(designSystem).toContain("@media (max-width: 430px)");
     expect(designSystem).toContain("@media (hover: none)");
+  });
+
+  it("keeps the event form and animated picker on the shared theme accents", () => {
+    const eventFormRules = [appStyles, designSystem, datePickerStyles]
+      .flatMap((sheet) => [...sheet.matchAll(/[^{}]*\.profile-event-form-card[^{}]*\{([^{}]*)\}/g)])
+      .map((rule) => rule[1]);
+    for (const rule of eventFormRules) {
+      expect(rule).not.toMatch(/--(?:drawer-accent|snpl-accent-fill)[\w-]*\s*:/);
+    }
+    expect(designSystem).toContain(".profile-form-submit { color: var(--snpl-on-accent); background: var(--snpl-accent-fill); }");
+    expect(datePickerStyles).toContain(".event-date-trigger svg { color: var(--snpl-accent-fill); }");
+    expect(datePickerStyles).toMatch(/\.event-date-drops\s*\{[^}]*color:\s*var\(--snpl-accent-fill\)/);
   });
 
   it("lets only the Events heading card shrink to its content", () => {
