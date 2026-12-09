@@ -506,6 +506,12 @@ select:focus-visible {
   border-radius: var(--snpl-radius-surface);
   box-shadow: none;
 }
+/* Keep the Events intro content-sized without changing the Projects heading. */
+.event-feed > .feed-heading {
+  min-height: 0;
+  padding-block: 10px;
+}
+.event-feed > .feed-heading h2 { margin-block-start: 4px; }
 .feed-heading .eyebrow { font-size: 0.68rem; letter-spacing: 0.12em; }
 .feed-heading h2 { font-size: clamp(1.35rem, 2.6vw, 1.8rem); letter-spacing: -0.045em; }
 .view-switch { padding: 3px; }
