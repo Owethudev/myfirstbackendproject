@@ -62,6 +62,7 @@ const ForgotPasswordPage = lazy(() => import("./components/ForgotPasswordPage.ts
 const ResetPasswordPage = lazy(() => import("./components/ResetPasswordPage.tsx").then((module) => ({ default: module.ResetPasswordPage })));
 const GroupCreationPage = lazy(() => import("./components/GroupCreationPage.tsx").then((module) => ({ default: module.GroupCreationPage })));
 const GroupDetailsPage = lazy(() => import("./components/GroupDetailsPage.tsx").then((module) => ({ default: module.GroupDetailsPage })));
+const TechJobsPage = lazy(() => import("./components/TechJobsPage.tsx").then((module) => ({ default: module.TechJobsPage })));
 const ProjectDetailsPage = lazy(() => import("./components/ProjectDetailsPage.tsx").then((module) => ({ default: module.ProjectDetailsPage })));
 const GroupInvitationPage = lazy(() => import("./components/GroupInvitationPage.tsx").then((module) => ({ default: module.GroupInvitationPage })));
 const GroupDiscoveryPage = lazy(() => import("./components/GroupDiscoveryPage.tsx").then((module) => ({ default: module.GroupDiscoveryPage })));
@@ -671,18 +672,19 @@ export function AppRoutes() {
   const [isGuest, setIsGuest] = useState(false);
   const { user } = useAuth();
   const isPublicGroupsRoute = location.pathname.startsWith("/groups");
+  const isTechJobsRoute = /^\/tech-jobs\/?$/.test(location.pathname);
   const isPublicProjectRoute = location.pathname.startsWith("/projects/");
-  const hasEnteredApp = Boolean(user || isGuest || isPublicGroupsRoute || isPublicProjectRoute || location.pathname === "/admin");
+  const hasEnteredApp = Boolean(user || isGuest || isPublicGroupsRoute || isPublicProjectRoute || isTechJobsRoute || location.pathname === "/admin");
 
   const showCommunityNav = hasEnteredApp && !isHelpRoute;
 
   useEffect(() => {
-    // Public help works even after a request from the previous page expires.
-    if (isHelpRoute) return;
+    // Public help and jobs work even after a request from the previous page expires.
+    if (isHelpRoute || isTechJobsRoute) return;
     const redirectToLogin = () => navigate("/", { replace: true });
     window.addEventListener("auth:session-expired", redirectToLogin);
     return () => window.removeEventListener("auth:session-expired", redirectToLogin);
-  }, [isHelpRoute, navigate]);
+  }, [isHelpRoute, isTechJobsRoute, navigate]);
 
   useEffect(() => {
     if (trackedPage) void recordSiteVisit(trackedPage);
@@ -714,6 +716,7 @@ export function AppRoutes() {
               <Routes location={location}>
                 <Route path="/" element={<AppShell isGuest={isGuest} setIsGuest={setIsGuest} />} />
                 <Route path="/events" element={<AppShell isGuest={isGuest} setIsGuest={setIsGuest} initialFeed="events" />} />
+                <Route path="/tech-jobs" element={<TechJobsPage />} />
                 <Route path="/support" element={<SupportPage />} />
                 <Route path="/support/blog" element={<BlogPage />} />
                 <Route path="/faq" element={<FaqPage />} />
@@ -744,7 +747,7 @@ export function AppRoutes() {
         </motion.div>
       </AnimatePresence>
       <SiteFooter hasBottomNavigation={showCommunityNav} />
-      {showCommunityNav ? <CommunityNav user={user} /> : null}
+      {showCommunityNav ? <CommunityNav user={user} onBrowseFeeds={isTechJobsRoute ? () => setIsGuest(true) : undefined} /> : null}
     </>
   );
 }

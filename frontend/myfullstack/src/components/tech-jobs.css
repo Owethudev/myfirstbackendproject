@@ -1,0 +1,63 @@
+.tech-jobs { display: grid; gap: 14px; }
+.tech-jobs .group-discovery-heading { margin: 0; }
+.tech-jobs .eyebrow { display: inline-flex; align-items: center; gap: 6px; }
+.tech-jobs-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.tech-jobs-filters label { display: grid; gap: 5px; font-size: .8rem; color: var(--snpl-secondary); }
+.tech-jobs-filters input, .tech-jobs-filters select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding-inline: 10px;
+  border: 1px solid var(--snpl-line-strong);
+  border-radius: 9px;
+  color: var(--snpl-ink);
+  background: var(--snpl-input);
+  font-size: 1rem;
+}
+.tech-jobs :is(a, button, input, select):focus-visible { outline: 2px solid var(--snpl-accent-fill); outline-offset: 2px; }
+.tech-jobs-list { display: grid; gap: 10px; }
+.tech-job {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 18px;
+  padding: 16px;
+}
+.tech-job h2 { font-size: 1.05rem; font-weight: 750; overflow-wrap: anywhere; }
+.tech-job p { color: var(--snpl-secondary); font-size: .83rem; }
+.tech-job .tech-job-category { color: var(--snpl-teal-dark); font-size: .72rem; font-weight: 700; }
+.tech-job-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+.tech-job-tags li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  color: var(--snpl-secondary);
+  background: var(--snpl-soft);
+  font-size: .72rem;
+}
+.tech-job-actions { display: grid; justify-items: start; gap: 4px; flex: none; }
+.tech-job-actions a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  padding-inline: 12px;
+  border-radius: 9px;
+  background: var(--snpl-accent-fill);
+  color: var(--snpl-on-accent);
+  font-size: .82rem;
+  font-weight: 700;
+}
+.tech-job-actions a:hover { background: var(--snpl-accent-hover); }
+.tech-job-actions span, .tech-jobs-meta, .tech-jobs-note { color: var(--snpl-secondary); font-size: .78rem; }
+@media (max-width: 540px) {
+  .tech-jobs-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tech-jobs-filters label:first-child { grid-column: 1 / -1; }
+  .tech-job { flex-direction: column; align-items: flex-start; }
+}
