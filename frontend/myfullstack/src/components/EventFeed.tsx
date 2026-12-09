@@ -116,8 +116,8 @@ export function EventFeed({
                   <p>Host • {event.author ?? "Unknown"}</p>
                 </div>
 
-                <div className="content-card-footer">
-                  {user && event.canManage === true ? (
+                {user && event.canManage === true ? (
+                  <div className="content-card-footer">
                     <button
                       type="button"
                       className="delete-content-button"
@@ -126,8 +126,8 @@ export function EventFeed({
                     >
                       <Trash2 size={16} />
                     </button>
-                  ) : null}
-                </div>
+                  </div>
+                ) : null}
               </div>
             </motion.article>
           ))}
