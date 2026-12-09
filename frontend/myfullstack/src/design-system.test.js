@@ -76,6 +76,14 @@ describe("SNPL PORT visual design system", () => {
     expect(designSystem).toContain("@media (hover: none)");
   });
 
+  it("lets only the Events heading card shrink to its content", () => {
+    expect(designSystem).toMatch(
+      /\.event-feed > \.feed-heading\s*\{\s*min-height: 0;\s*padding-block: 10px;\s*\}/,
+    );
+    expect(designSystem).toContain(".feed-heading { min-height: 82px; padding: 15px 16px; }");
+    expect(designSystem).toContain(".view-switch button { min-height: 40px;");
+  });
+
   it("uses a grey-to-white surface with dark text for project and event covers", () => {
     expect(designSystem).toContain(".project-card-cover,\n.event-card-cover {");
     expect(designSystem).toContain("background: linear-gradient(135deg, var(--snpl-tertiary) 0%, var(--snpl-card) 100%);");
