@@ -110,10 +110,14 @@ describe("Event date selection", () => {
     expect(focused).toHaveTextContent("1");
     expect(focused).toHaveAccessibleName(/2027/);
     fireEvent.click(focused);
+    expect(calendar).toBeVisible();
+    expect(within(calendar).getByRole("button", { pressed: true })).toHaveFocus();
+    expect(trigger).toHaveAccessibleName(/2027/);
+    expect(screen.getByLabelText("Event time")).toHaveValue("13:45");
+    expect(container.querySelector(".event-date-picked-day")).toHaveTextContent("1");
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     expect(calendar).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
-    expect(screen.getByLabelText("Event time")).toHaveValue("13:45");
-    expect(container.querySelector(".event-date-confirmation")).toHaveAttribute("aria-hidden", "true");
     fireEvent.click(screen.getByRole("button", { name: "Publish event" }));
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ time: "2027-01-01T13:45" }));
   });
@@ -128,10 +132,26 @@ describe("Event date selection", () => {
     fireEvent.click(screen.getByRole("button", { name: "May 2027" }));
     const calendar = screen.getByRole("group", { name: "Event calendar" });
     expect(within(calendar).getByRole("group", { name: "May 2027" })).toBeVisible();
+    expect(calendar.querySelector(".event-date-grid > span")).toHaveAttribute("title", "Monday");
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     expect(calendar).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
     expect(trigger).toHaveAccessibleName(originalName!);
+  });
+
+  it("shows miniature months and dismisses on an outside click without changing the date", () => {
+    setupEventComposer("2026-11-06T08:15");
+    const trigger = screen.getByRole("button", { name: /change event date/i });
+    fireEvent.click(trigger);
+    const calendar = screen.getByRole("group", { name: "Event calendar" });
+    fireEvent.click(within(calendar).getByRole("button", { name: /choose month/i }));
+    const year = within(calendar).getByRole("group", { name: "2026" });
+    expect(within(year).getAllByRole("button")).toHaveLength(12);
+    expect(year.querySelectorAll(".event-date-month-preview")).toHaveLength(12);
+    expect(calendar.querySelector(".event-date-drops")).toHaveAttribute("aria-hidden", "true");
+    fireEvent.click(screen.getByLabelText("Event time"));
+    expect(calendar).not.toBeInTheDocument();
+    expect(trigger).toHaveAccessibleName(/2026/);
   });
 
   it("requires both date and time and accepts a manually entered date without setting a time", () => {
