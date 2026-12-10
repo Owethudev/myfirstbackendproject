@@ -1,7 +1,7 @@
 import { Component, type ReactNode } from "react";
 import { PageError } from "./PageStates.tsx";
 
-export class RouteErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+export class RouteErrorBoundary extends Component<{ children: ReactNode; fallback?: ReactNode }, { failed: boolean }> {
   state = { failed: false };
 
   static getDerivedStateFromError() {
@@ -10,6 +10,7 @@ export class RouteErrorBoundary extends Component<{ children: ReactNode }, { fai
 
   render() {
     if (!this.state.failed) return this.props.children;
+    if (this.props.fallback !== undefined) return this.props.fallback;
 
     return (
       <PageError

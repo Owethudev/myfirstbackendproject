@@ -21,6 +21,7 @@ import {
 } from "react-router-dom";
 import "./App.css";
 import "./design-system.css";
+import { AppTour } from "./components/AppTour.tsx";
 import { AuthView } from "./components/AuthView.tsx";
 import { EventFeed } from "./components/EventFeed.tsx";
 import { Feed } from "./components/Feed.tsx";
@@ -68,7 +69,6 @@ const GroupInvitationPage = lazy(() => import("./components/GroupInvitationPage.
 const GroupDiscoveryPage = lazy(() => import("./components/GroupDiscoveryPage.tsx").then((module) => ({ default: module.GroupDiscoveryPage })));
 const NotificationsPage = lazy(() => import("./components/NotificationsPage.tsx").then((module) => ({ default: module.NotificationsPage })));
 const AdminDashboard = lazy(() => import("./components/AdminDashboard.tsx").then((module) => ({ default: module.AdminDashboard })));
-const AppTour = lazy(() => import("./components/AppTour.tsx").then((module) => ({ default: module.AppTour })));
 const ProfileDrawer = lazy(() => import("./components/ProfileDrawer.tsx").then((module) => ({ default: module.ProfileDrawer })));
 
 const EMPTY_AUTH_FORM: AuthForm = {
@@ -638,9 +638,10 @@ function AppShell({
       ) : null}
 
       {isTourActive ? (
-        <Suspense fallback={null}>
+        // First entry must not depend on a second download for the optional tour.
+        <RouteErrorBoundary key={tourIdentity} fallback={null}>
           <AppTour user={user} onFinish={() => setDismissedTourFor(tourIdentity)} />
-        </Suspense>
+        </RouteErrorBoundary>
       ) : null}
 
     </div>
