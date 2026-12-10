@@ -21,7 +21,7 @@ import {
 } from "react-router-dom";
 import "./App.css";
 import "./design-system.css";
-import { AppTour } from "./components/AppTour.tsx";
+import { AppTour, type TourResult } from "./components/AppTour.tsx";
 import { AuthView } from "./components/AuthView.tsx";
 import { EventFeed } from "./components/EventFeed.tsx";
 import { Feed } from "./components/Feed.tsx";
@@ -110,6 +110,8 @@ function AppShell({
   setIsGuest: (value: boolean) => void;
   initialFeed?: "projects" | "events";
 }) {
+  const location = useLocation();
+  const navigate = useNavigate();
   const [mode, setMode] = useState<AuthMode>("login");
   const [form, setForm] = useState<AuthForm>(EMPTY_AUTH_FORM);
   const { user, hasSession, message, signOut, setMessage } = useAuth();
@@ -151,10 +153,9 @@ function AppShell({
   const { items: events } = eventFeed;
   const [dismissedTourFor, setDismissedTourFor] = useState<string | null>(null);
   const tourIdentity = user ? `user:${user.id || user.username}` : "guest";
-  const isTourActive = dismissedTourFor !== tourIdentity &&
-    (user
-      ? hasSession && !hasCompletedAppTour(user)
-      : isGuest && !hasCompletedAppTour(null));
+  const replayTour = new URLSearchParams(location.search).get("tour") === "1";
+  const isTourActive = (user ? hasSession : isGuest)
+    && (replayTour || (dismissedTourFor !== tourIdentity && !hasCompletedAppTour(user)));
 
   useSessionTimeout(Boolean(user && hasSession), () => {
     signOut();
@@ -166,6 +167,28 @@ function AppShell({
       window.localStorage.setItem(FEED_LAYOUT_KEY, layout);
     } catch {
       // The layout still changes for this visit when storage is blocked.
+    }
+  };
+
+  const finishTour = (result?: TourResult) => {
+    setDismissedTourFor(tourIdentity);
+    if (result) selectFeedLayout(result.layout);
+
+    const target = result?.destination;
+    if (target && target !== location.pathname) {
+      const labels = { "/": "Feed", "/events": "Events", "/tech-jobs": "Tech Jobs", "/groups": "Groups" };
+      document.querySelector<HTMLButtonElement>(`[data-tour='community-nav'] button[aria-label="${labels[target]}"]`)
+        ?.focus({ preventScroll: true });
+      navigate(target, { replace: replayTour });
+    } else {
+      if (replayTour) {
+        const query = new URLSearchParams(location.search);
+        query.delete("tour");
+        const search = query.toString();
+        navigate({ pathname: location.pathname, search: search ? `?${search}` : "", hash: location.hash }, { replace: true });
+      }
+      document.querySelector<HTMLButtonElement>("[data-tour='header-tools'] .header-search-toggle")
+        ?.focus({ preventScroll: true });
     }
   };
 
@@ -640,7 +663,7 @@ function AppShell({
       {isTourActive ? (
         // First entry must not depend on a second download for the optional tour.
         <RouteErrorBoundary key={tourIdentity} fallback={null}>
-          <AppTour user={user} onFinish={() => setDismissedTourFor(tourIdentity)} />
+          <AppTour user={user} initialLayout={feedLayout} initialDestination={initialFeed} onFinish={finishTour} />
         </RouteErrorBoundary>
       ) : null}
 

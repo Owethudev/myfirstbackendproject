@@ -1,113 +1,147 @@
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowRight, X } from "lucide-react";
+import {
+  ArrowLeft, ArrowRight, BriefcaseBusiness, Check, Compass, FolderOpen, LayoutGrid,
+  List, PartyPopper, Search, Users, X,
+} from "lucide-react";
 import type { UserProfile } from "../types.ts";
 import { markAppTourCompleted } from "../services/appTour.ts";
+import "./onboarding.css";
 
-type TourStep = {
-  target: string;
-  eyebrow: string;
-  title: string;
-  description: string;
-  sections?: { heading: string; text: string }[];
+const destinations = [
+  { key: "projects", label: "Projects", route: "/", icon: FolderOpen, description: "Explore portfolios and projects shared by the community." },
+  { key: "events", label: "Events", route: "/events", icon: PartyPopper, description: "Find upcoming tech events and meetups." },
+  { key: "jobs", label: "Tech Jobs", route: "/tech-jobs", icon: BriefcaseBusiness, description: "Browse early-career roles and internships." },
+  { key: "groups", label: "Groups", route: "/groups", icon: Users, description: "Discover people working toward a shared goal." },
+] as const;
+
+type Destination = (typeof destinations)[number];
+type DestinationKey = Destination["key"];
+type Layout = "grid" | "current";
+type Step = "welcome" | "overview" | "interests" | "start" | "layout" | "review" | "ready";
+type EditableStep = "interests" | "start" | "layout";
+export type TourResult = { layout: Layout; destination?: Destination["route"] };
+type AppTourProps = {
+  user: UserProfile | null;
+  initialLayout: Layout;
+  initialDestination: "projects" | "events";
+  onFinish: (result?: TourResult) => void;
 };
 
-const TOUR_STEPS: TourStep[] = [
-  {
-    target: "[data-tour='feed']",
-    eyebrow: "01 / YOUR COMMUNITY",
-    title: "Start with the feed",
-    description: "Browse projects shared by SNPL members. Open a post’s details or comments to learn more and join the conversation.",
-  },
-  {
-    target: "[data-tour='post-layout']",
-    eyebrow: "02 / FIND YOUR VIEW",
-    title: "Choose grid or list",
-    description: "Grid is the default. Switch to List when you want more of each project’s description visible at once.",
-  },
-  {
-    target: "[data-tour='community-nav']",
-    eyebrow: "03 / EXPLORE",
-    title: "Build a group and share the cost",
-    description: "SNPL Groups are for developers who want to team up to buy useful tech tools at a lower cost per person. For example, developers can organize around an AI subscription and work together toward its target. The celebration icon opens events; the Groups icon opens group discovery.",
-    sections: [
-      {
-        heading: "How collaboration works",
-        text: "Discover a group or create one with a target and member limit. Ask to join; the owner reviews your request. Approved members can contribute toward the shared target and see the group’s progress.",
-      },
-      {
-        heading: "Practice the real payment flow safely",
-        text: "Contributions use Paystack’s hosted TEST checkout. The app initializes a test transaction, verifies its result with Paystack, then updates the group’s virtual balance and progress after successful verification. This lets you practice the real integration sequence using sandbox transactions.",
-      },
-      {
-        heading: "Test amounts are not real funds",
-        text: "Paystack TEST mode does not debit a real account or move real money. The group account is a virtual record in SNPL’s database, not a bank account or wallet. Balances and target progress shown during testing are sandbox figures only.",
-      },
-      {
-        heading: "What happens after reaching the target",
-        text: "Groups are designed to coordinate group purchases, such as developer tools and AI subscriptions. This app does not yet buy a subscription, pay a supplier, or connect real accounts. The current payment flow ends with a verified test transaction and a sandbox balance update.",
-      },
-    ],
-  },
-  {
-    target: "[data-tour='header-tools']",
-    eyebrow: "04 / MAKE IT YOURS",
-    title: "Search and your account",
-    description: "Search projects or events from the header. Sign in to publish, comment, manage your profile, and use member features.",
-  },
-];
+const steps: Step[] = ["welcome", "overview", "interests", "start", "layout", "review", "ready"];
+const headings: Record<Step, [string, string]> = {
+  welcome: ["Make your next move in tech", "Share what you’re building, find your people, and see what’s next."],
+  overview: ["Your tech community, in one place", "Explore what you can do on SNPL PORT."],
+  interests: ["What brings you here?", "Pick any interests. We’ll suggest where to start."],
+  start: ["Where do you want to start?", "Pick the page you’d like to open after this tour."],
+  layout: ["Choose your project view", "See more at a glance with Grid, or read more detail with List."],
+  review: ["Here’s your starting plan", "Check your choices before you head into the app."],
+  ready: ["You’re all set", "Your community is ready when you are."],
+};
 
-type AppTourProps = { user: UserProfile | null; onFinish: () => void };
+function WelcomeArt() {
+  return (
+    <div className="snpl-onboard-art" aria-hidden="true">
+      <span className="snpl-onboard-orbit" />
+      <span className="snpl-onboard-art-chip snpl-onboard-art-chip--top"><PartyPopper size={14} /> Upcoming events</span>
+      <div className="snpl-onboard-art-main">
+        <span><FolderOpen size={16} /> Community projects</span>
+        <strong>What are you building?</strong>
+        <span className="snpl-onboard-art-lines"><i /><i /><i /></span>
+      </div>
+      <span className="snpl-onboard-art-chip snpl-onboard-art-chip--bottom"><BriefcaseBusiness size={14} /> Tech Jobs</span>
+    </div>
+  );
+}
 
-export function AppTour({ user, onFinish }: AppTourProps) {
-  const [stepIndex, setStepIndex] = useState(0);
-  const [targetBounds, setTargetBounds] = useState<{ top: number; left: number; right: number; bottom: number } | null>(null);
-  const step = TOUR_STEPS[stepIndex];
-  const closeButton = useRef<HTMLButtonElement>(null);
-  const advanceButton = useRef<HTMLButtonElement>(null);
+function OptionRow({ option, kind, group, checked, choose }: {
+  option: Destination;
+  kind: "checkbox" | "radio";
+  group: string;
+  checked: boolean;
+  choose: () => void;
+}) {
+  const Icon = option.icon;
+  return (
+    <label className="snpl-onboard-choice" data-selected={checked}>
+      <input name={group} type={kind} checked={checked} onChange={choose} />
+      <span className="snpl-onboard-icon" aria-hidden="true"><Icon size={17} /></span>
+      <span className="snpl-onboard-choice-copy"><strong>{option.label}</strong><small>{option.description}</small></span>
+      <span className={`snpl-onboard-indicator snpl-onboard-indicator--${kind}`} aria-hidden="true">{checked ? <Check size={13} /> : null}</span>
+    </label>
+  );
+}
 
-  useEffect(() => {
-    closeButton.current?.focus({ preventScroll: true });
+function LayoutPreview({ layout }: { layout: Layout }) {
+  return <span aria-hidden="true" className={`snpl-onboard-mini-layout snpl-onboard-mini-layout--${layout}`}><i /><i /><i /><i /></span>;
+}
+
+export function AppTour({ user, initialLayout, initialDestination, onFinish }: AppTourProps) {
+  const [step, setStep] = useState<Step>("welcome");
+  const [interests, setInterests] = useState<DestinationKey[]>([]);
+  const [chosenDestination, setChosenDestination] = useState<DestinationKey | null>(null);
+  const [layout, setLayout] = useState<Layout>(initialLayout);
+  const [editing, setEditing] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const id = useId();
+  const selected = destinations.filter(({ key }) => interests.includes(key));
+  const destination = destinations.find(({ key }) => key === (chosenDestination ?? interests[0] ?? initialDestination))!;
+  const DestinationIcon = destination.icon;
+  const hasProgress = ["interests", "start", "layout", "review"].includes(step);
+  const progress = Math.max(0, Math.min(4, steps.indexOf(step) - 1));
+  const [title, description] = headings[step];
+  const thanks = user ? "Use the + button on the Feed to share your first project." : "You can browse as a guest and sign in when you’re ready to post or save projects.";
+
+  useLayoutEffect(() => {
+    const element = dialog.current;
+    if (!element) return;
+    if (typeof element.showModal === "function") element.showModal();
+    else element.setAttribute("open", "");
+    return () => {
+      if (element.open && typeof element.close === "function") element.close();
+      else element.removeAttribute("open");
+    };
   }, []);
 
-  useEffect(() => {
-    const target = document.querySelector(step.target);
-    target?.classList.add("app-tour-highlight");
-    target?.scrollIntoView?.({ behavior: "smooth", block: "center" });
-    const measureTarget = () => {
-      if (!target) {
-        setTargetBounds(null);
-        return;
-      }
-      const rect = target.getBoundingClientRect();
-      setTargetBounds({
-        top: Math.max(0, Math.min(window.innerHeight, rect.top - 8)),
-        left: Math.max(0, Math.min(window.innerWidth, rect.left - 8)),
-        right: Math.max(0, Math.min(window.innerWidth, rect.right + 8)),
-        bottom: Math.max(0, Math.min(window.innerHeight, rect.bottom + 8)),
-      });
-    };
-    const animationFrame = window.requestAnimationFrame(measureTarget);
-    const settleTimer = window.setTimeout(measureTarget, 350);
-    window.addEventListener("resize", measureTarget);
-    window.addEventListener("scroll", measureTarget, true);
-    return () => {
-      window.cancelAnimationFrame(animationFrame);
-      window.clearTimeout(settleTimer);
-      window.removeEventListener("resize", measureTarget);
-      window.removeEventListener("scroll", measureTarget, true);
-      target?.classList.remove("app-tour-highlight");
-    };
+  useLayoutEffect(() => {
+    if (body.current) body.current.scrollTop = 0;
+    heading.current?.focus({ preventScroll: true });
   }, [step]);
 
-  const finish = () => {
+  const finish = (result?: TourResult) => {
+    const element = dialog.current;
+    if (element?.open && typeof element.close === "function") element.close();
+    else element?.removeAttribute("open");
     markAppTourCompleted(user);
-    onFinish();
-    document.querySelector<HTMLButtonElement>("[data-tour='header-tools'] .header-search-toggle")
-      ?.focus({ preventScroll: true });
+    onFinish(result);
   };
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+  const next = () => {
+    if (editing) {
+      setEditing(false);
+      setStep("review");
+    } else {
+      setStep(steps[steps.indexOf(step) + 1]);
+    }
+  };
+
+  const back = () => {
+    if (editing) {
+      setEditing(false);
+      setStep("review");
+    } else {
+      setStep(steps[steps.indexOf(step) - 1]);
+    }
+  };
+
+  const edit = (target: EditableStep) => {
+    setEditing(true);
+    setStep(target);
+  };
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLDialogElement>) => {
     if (event.defaultPrevented || event.nativeEvent.isComposing) return;
     if (event.key === "Escape") {
       event.preventDefault();
@@ -115,48 +149,129 @@ export function AppTour({ user, onFinish }: AppTourProps) {
       return;
     }
     if (event.key !== "Tab") return;
-
-    if (event.shiftKey && event.target === closeButton.current) {
+    const tabbable = [...event.currentTarget.querySelectorAll<HTMLElement>(
+      "button:not([disabled]), summary, input:not([type=radio]), input[type=radio]:checked",
+    )].filter((item) => !item.closest("details:not([open])") || item.tagName === "SUMMARY");
+    const first = tabbable[0];
+    const last = tabbable.at(-1);
+    if (event.shiftKey && (event.target === first || event.target === heading.current)) {
       event.preventDefault();
-      advanceButton.current?.focus();
-    } else if (!event.shiftKey && event.target === advanceButton.current) {
+      last?.focus();
+    } else if (!event.shiftKey && event.target === last) {
       event.preventDefault();
-      closeButton.current?.focus();
+      first?.focus();
     }
   };
 
   return createPortal(
-    <div className="app-tour-layer" role="dialog" onKeyDown={handleKeyDown} aria-modal="true" aria-labelledby="app-tour-title" aria-describedby={step.sections ? "app-tour-description app-tour-group-explainer" : "app-tour-description"}>
-      {!targetBounds ? <div className="app-tour-scrim app-tour-scrim-full" /> : <>
-        <div className="app-tour-scrim" data-testid="app-tour-scrim-top" style={{ top: 0, left: 0, right: 0, height: targetBounds.top }} />
-        <div className="app-tour-scrim" data-testid="app-tour-scrim-left" style={{ top: targetBounds.top, left: 0, width: targetBounds.left, height: targetBounds.bottom - targetBounds.top }} />
-        <div className="app-tour-scrim" data-testid="app-tour-scrim-right" style={{ top: targetBounds.top, left: targetBounds.right, right: 0, height: targetBounds.bottom - targetBounds.top }} />
-        <div className="app-tour-scrim" data-testid="app-tour-scrim-bottom" style={{ top: targetBounds.bottom, right: 0, bottom: 0, left: 0 }} />
-      </>}
-      <section className="app-tour-card">
-        <div className="app-tour-heading">
-          <p className="app-tour-eyebrow">{step.eyebrow}</p>
-          <button type="button" className="app-tour-close" ref={closeButton} aria-label="Close tour" onClick={finish}><X size={18} /></button>
-        </div>
-        <h2 id="app-tour-title">{step.title}</h2>
-        <p id="app-tour-description">{step.description}</p>
-        {step.sections ? <div className="app-tour-group-explainer" id="app-tour-group-explainer">
-          {step.sections.map((section) => <section key={section.heading}>
-            <h3>{section.heading}</h3>
-            <p>{section.text}</p>
-          </section>)}
-        </div> : null}
-        <div className="app-tour-footer">
-          <span aria-live="polite">{stepIndex + 1} of {TOUR_STEPS.length}</span>
-          <div>
-            <button type="button" className="app-tour-skip" onClick={finish}>Skip intro</button>
-            <button type="button" className="app-tour-next" ref={advanceButton} onClick={() => stepIndex === TOUR_STEPS.length - 1 ? finish() : setStepIndex((current) => current + 1)}>
-              {stepIndex === TOUR_STEPS.length - 1 ? "Done" : "Next"}<ArrowRight size={16} aria-hidden="true" />
-            </button>
+    <dialog
+      ref={dialog}
+      className="snpl-onboard"
+      data-step={step}
+      aria-modal="true"
+      aria-labelledby={`${id}-title`}
+      aria-describedby={`${id}-description`}
+      onKeyDown={handleKeyDown}
+      onCancel={(event) => { event.preventDefault(); finish(); }}
+    >
+      <div className="snpl-onboard-shell">
+        <header className="snpl-onboard-top">
+          {step !== "welcome" && step !== "ready" ? (
+            <button type="button" className="snpl-onboard-icon-button" aria-label="Back" onClick={back}><ArrowLeft size={18} /></button>
+          ) : <span aria-hidden="true" />}
+          <div className="snpl-onboard-top-center">
+            {(hasProgress || step === "ready") ? (
+              <div className="snpl-onboard-progress" role="progressbar" aria-label="Onboarding progress" aria-valuemin={0} aria-valuemax={4} aria-valuenow={progress} aria-valuetext={`Step ${progress} of 4`}>
+                <span><i style={{ width: `${progress * 25}%` }} /></span>
+                <small aria-hidden="true">{progress}/4</small>
+              </div>
+            ) : <span className="snpl-onboard-brand">{step === "overview" ? "How it works" : "SNPL PORT"}</span>}
+          </div>
+          <button type="button" className="snpl-onboard-icon-button" aria-label="Close tour" onClick={() => step === "ready" ? finish({ layout }) : finish()}><X size={18} /></button>
+        </header>
+
+        <div className="snpl-onboard-scroll" ref={body}>
+          <div key={step} className="snpl-onboard-panel">
+            {step === "welcome" && <WelcomeArt />}
+            {step === "ready" && <span className="snpl-onboard-success" aria-hidden="true"><Check size={28} /></span>}
+            <div className="snpl-onboard-heading">
+              {step === "welcome" && <span className="snpl-onboard-kicker">Projects · Events · Jobs · Groups</span>}
+              <h2 id={`${id}-title`} tabIndex={-1} ref={heading}>{title}</h2>
+              <p id={`${id}-description`}>{description}</p>
+            </div>
+
+            {step === "overview" && <div className="snpl-onboard-stack">
+              {destinations.map(({ key, label, icon: Icon, description: detail }) => (
+                <div className="snpl-onboard-row" key={key}>
+                  <span className="snpl-onboard-icon" aria-hidden="true"><Icon size={17} /></span>
+                  <div><strong>{label}</strong><small>{detail}</small></div>
+                </div>
+              ))}
+              <p className="snpl-onboard-note"><Search size={15} aria-hidden="true" /> Use the header search to find projects and events. Sign in to publish, comment, or save projects.</p>
+              <details className="snpl-onboard-details">
+                <summary>How Groups work</summary>
+                <p>Set a shared target for a tool, or ask an owner to join an existing group. Approved members can try contributions through a Paystack test checkout. No real money moves, and SNPL PORT doesn’t buy subscriptions or pay suppliers.</p>
+              </details>
+            </div>}
+
+            {step === "interests" && <fieldset className="snpl-onboard-stack">
+              <legend className="snpl-onboard-sr">Your interests</legend>
+              {destinations.map((option) => <OptionRow key={option.key} option={option} kind="checkbox" group={`${id}-interests`} checked={interests.includes(option.key)} choose={() => setInterests((current) => current.includes(option.key) ? current.filter((key) => key !== option.key) : [...current, option.key])} />)}
+              {interests.length > 0 && <p className="snpl-onboard-note" role="status"><Compass size={15} aria-hidden="true" /> Suggested start: {destinations.find(({ key }) => key === interests[0])?.label}. You can change it next.</p>}
+            </fieldset>}
+
+            {step === "start" && <fieldset className="snpl-onboard-stack">
+              <legend className="snpl-onboard-sr">Starting page</legend>
+              {destinations.map((option) => <OptionRow key={option.key} option={option} kind="radio" group={`${id}-start`} checked={destination.key === option.key} choose={() => setChosenDestination(option.key)} />)}
+            </fieldset>}
+
+            {step === "layout" && <fieldset className="snpl-onboard-layouts">
+              <legend className="snpl-onboard-sr">Project layout</legend>
+              {(["grid", "current"] as const).map((value) => {
+                const Icon = value === "grid" ? LayoutGrid : List;
+                return <label key={value} className="snpl-onboard-choice snpl-onboard-layout" data-selected={layout === value}>
+                  <input name={`${id}-layout`} type="radio" checked={layout === value} onChange={() => setLayout(value)} />
+                  <LayoutPreview layout={value} />
+                  <span><Icon size={17} aria-hidden="true" /> <strong>{value === "grid" ? "Grid" : "List"}</strong></span>
+                  <span className="snpl-onboard-indicator snpl-onboard-indicator--radio" aria-hidden="true">{layout === value ? <Check size={13} /> : null}</span>
+                </label>;
+              })}
+            </fieldset>}
+
+            {step === "review" && <div className="snpl-onboard-stack snpl-onboard-review">
+              <section>
+                <div><h3>Interests</h3><button type="button" aria-label="Edit interests" onClick={() => edit("interests")}>Edit</button></div>
+                {selected.length ? <ul aria-label="Selected interests">{selected.map(({ key, icon: Icon, label }) => <li key={key}><Icon size={14} aria-hidden="true" /> {label}</li>)}</ul> : <p>No interests selected</p>}
+              </section>
+              <section>
+                <div><h3>Starting page</h3><button type="button" aria-label="Edit starting page" onClick={() => edit("start")}>Edit</button></div>
+                <p><DestinationIcon size={16} aria-hidden="true" /> {destination.label}</p>
+              </section>
+              <section>
+                <div><h3>Project view</h3><button type="button" aria-label="Edit project view" onClick={() => edit("layout")}>Edit</button></div>
+                <p>{layout === "grid" ? "Grid" : "List"}</p>
+              </section>
+            </div>}
+
+            {step === "ready" && <ul className="snpl-onboard-stack snpl-onboard-checklist" aria-label="Your first steps">
+              <li><span aria-hidden="true"><Check size={15} /></span><div><strong>Starting page: {destination.label}</strong><small>{destination.description}</small></div></li>
+              <li><span aria-hidden="true"><Check size={15} /></span><div><strong>Project view: {layout === "grid" ? "Grid" : "List"}</strong><small>Switch views anytime on the Feed.</small></div></li>
+              <li><span aria-hidden="true"><ArrowRight size={15} /></span><div><strong>{user ? "Share your work" : "Explore at your own pace"}</strong><small>{thanks}</small></div></li>
+            </ul>}
           </div>
         </div>
-      </section>
-    </div>,
+
+        <footer className="snpl-onboard-actions" data-welcome={step === "welcome"}>
+          <button type="button" className="snpl-onboard-primary" onClick={step === "ready" ? () => finish({ layout, destination: destination.route }) : next}>
+            {step === "welcome" ? "Get started" : step === "ready" ? `Open ${destination.label}` : step === "review" ? "Confirm plan" : editing ? "Save and review" : "Continue"}
+            <ArrowRight size={16} aria-hidden="true" />
+          </button>
+          <button type="button" className="snpl-onboard-secondary" onClick={() => step === "ready" ? finish({ layout }) : finish()}>
+            {step === "ready" ? "Keep browsing here" : "Skip intro"}
+          </button>
+        </footer>
+      </div>
+    </dialog>,
     document.body,
   );
 }
