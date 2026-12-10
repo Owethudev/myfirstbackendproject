@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, BriefcaseBusiness, MapPin } from "lucide-react";
 import { buildApiUrl, withCommunityRequestDeadline } from "../api.ts";
 import { StateNotice, StateSkeleton } from "./PageStates.tsx";
@@ -24,12 +24,20 @@ export function TechJobsPage() {
   const [search, setSearch] = useState("");
   const [location, setLocation] = useState("");
   const [level, setLevel] = useState("");
+  const searchInput = useRef<HTMLInputElement>(null);
   const feed = result?.attempt === attempt ? result.feed : undefined;
   const query = search.trim().toLowerCase();
   const matching = feed?.jobs.filter((job) => (
     (!query || [job.title, job.company, job.category].some((value) => value.toLowerCase().includes(query)))
     && (!location || location === job.location) && (!level || level === job.level)
   )) ?? [];
+
+  const clearFilters = () => {
+    setSearch("");
+    setLocation("");
+    setLevel("");
+    searchInput.current?.focus();
+  };
 
   useEffect(() => {
     const previous = document.title;
@@ -71,7 +79,7 @@ export function TechJobsPage() {
           <>
             <div className="tech-jobs-filters">
               <label>Search roles
-                <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Role, company or category" />
+                <input ref={searchInput} type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Role, company or category" />
               </label>
               <label>Hiring region
                 <select value={location} onChange={(event) => setLocation(event.target.value)}>
@@ -125,7 +133,7 @@ export function TechJobsPage() {
                 variant={feed.jobs.length ? "search" : "empty"}
               >
                 {search || location || level ? (
-                  <button className="group-filter-button" type="button" onClick={() => { setSearch(""); setLocation(""); setLevel(""); }}>Clear filters</button>
+                  <button className="group-filter-button" type="button" onClick={clearFilters}>Clear filters</button>
                 ) : null}
               </StateNotice>
             )}
