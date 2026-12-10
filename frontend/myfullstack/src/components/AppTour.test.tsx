@@ -1,91 +1,109 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppTour } from "./AppTour";
+import type { UserProfile } from "../types";
 
-describe("AppTour desktop spotlight regression", () => {
+const user = { id: "tour-member", username: "Tester", email: "tester@example.test" } as UserProfile;
+const click = (label: string) => fireEvent.click(screen.getByRole("button", { name: label }));
+const show = (member: UserProfile | null = null) => {
+  const onFinish = vi.fn();
+  render(<AppTour user={member} initialLayout="grid" initialDestination="projects" onFinish={onFinish} />);
+  return onFinish;
+};
+const start = () => {
+  click("Get started");
+  click("Continue");
+};
+
+describe("SNPL PORT onboarding", () => {
   afterEach(() => {
-    vi.restoreAllMocks();
     localStorage.clear();
     sessionStorage.clear();
   });
 
-  it("cuts a transparent spotlight around a desktop target and tracks resize", async () => {
-    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1440 });
-    Object.defineProperty(window, "innerHeight", { configurable: true, value: 900 });
-    const feed = document.createElement("section");
-    feed.dataset.tour = "feed";
-    feed.getBoundingClientRect = () => ({
-      x: 120, y: 180, top: 180, left: 120, right: 1320, bottom: 460,
-      width: 1200, height: 280, toJSON: () => ({}),
-    });
-    feed.scrollIntoView = vi.fn();
-    document.body.append(feed);
-    render(<AppTour user={null} onFinish={() => {}} />);
-
-    await act(async () => {
-      window.dispatchEvent(new Event("resize"));
-      await new Promise((resolve) => window.setTimeout(resolve, 0));
-    });
-
-    expect(feed).toHaveClass("app-tour-highlight");
-    expect(screen.getByTestId("app-tour-scrim-top")).toHaveStyle({ height: "172px" });
-    expect(screen.getByTestId("app-tour-scrim-left")).toHaveStyle({ width: "112px" });
-    expect(screen.getByTestId("app-tour-scrim-right")).toHaveStyle({ left: "1328px" });
-    expect(screen.getByTestId("app-tour-scrim-bottom")).toHaveStyle({ top: "468px" });
-    expect(feed.scrollIntoView).toHaveBeenCalledWith({ behavior: "smooth", block: "center" });
-
-    feed.getBoundingClientRect = () => ({
-      x: 200, y: 240, top: 240, left: 200, right: 1200, bottom: 500,
-      width: 1000, height: 260, toJSON: () => ({}),
-    });
-    await act(async () => {
-      window.dispatchEvent(new Event("resize"));
-      await new Promise((resolve) => window.setTimeout(resolve, 0));
-    });
-    expect(screen.getByTestId("app-tour-scrim-top")).toHaveStyle({ height: "232px" });
-    expect(screen.getByTestId("app-tour-scrim-right")).toHaveStyle({ left: "1208px" });
-  });
-
-  it("places keyboard focus inside the tour, wraps Tab and restores focus on Escape", () => {
-    const onFinish = vi.fn();
-    render(<div data-tour="header-tools"><button className="header-search-toggle">Search</button></div>);
-    const { unmount } = render(<AppTour user={null} onFinish={onFinish} />);
+  it("starts on the welcome screen with keyboard focus, traps Tab and skips on Escape", () => {
+    const onFinish = show();
+    const welcome = screen.getByRole("heading", { name: "Make your next move in tech" });
     const close = screen.getByRole("button", { name: "Close tour" });
-    const next = screen.getByRole("button", { name: "Next" });
-
+    const skip = screen.getByRole("button", { name: "Skip intro" });
+    expect(welcome).toHaveFocus();
+    expect(fireEvent.keyDown(welcome, { key: "Tab", shiftKey: true })).toBe(false);
+    expect(skip).toHaveFocus();
+    expect(fireEvent.keyDown(skip, { key: "Tab" })).toBe(false);
     expect(close).toHaveFocus();
-    expect(fireEvent.keyDown(close, { key: "Tab", shiftKey: true })).toBe(false);
-    expect(next).toHaveFocus();
-    expect(fireEvent.keyDown(next, { key: "Tab" })).toBe(false);
-    expect(close).toHaveFocus();
-
     fireEvent.keyDown(close, { key: "Escape", isComposing: true });
     expect(onFinish).not.toHaveBeenCalled();
     fireEvent.keyDown(close, { key: "Escape" });
     expect(onFinish).toHaveBeenCalledOnce();
+    expect(onFinish).toHaveBeenCalledWith(undefined);
     expect(sessionStorage.getItem("snpl_tour_completed_guest")).toBe("1");
-    unmount();
-    expect(screen.getByRole("button", { name: "Search" })).toHaveFocus();
   });
 
-  it("advances through the tour and restores highlighting to the current feature", async () => {
-    const layout = document.createElement("div");
-    layout.dataset.tour = "post-layout";
-    layout.getBoundingClientRect = () => ({ x: 0, y: 0, top: 0, left: 0, right: 300, bottom: 50, width: 300, height: 50, toJSON: () => ({}) });
-    layout.scrollIntoView = vi.fn();
-    document.body.append(layout);
-    render(<AppTour user={null} onFinish={() => {}} />);
+  it("keeps existing product guidance, including the Groups test-only boundary", () => {
+    show();
+    click("Get started");
+    expect(screen.getByRole("heading", { name: "Your tech community, in one place" })).toHaveFocus();
+    expect(screen.getByText("Tech Jobs")).toBeInTheDocument();
+    expect(screen.getByText(/Sign in to publish, comment, or save projects/)).toBeInTheDocument();
+    const details = screen.getByText("How Groups work").closest("details")!;
+    fireEvent.click(screen.getByText("How Groups work"));
+    expect(details).toHaveAttribute("open");
+    expect(within(details).getByText(/Paystack test checkout. No real money moves/)).toBeVisible();
+    click("Back");
+    expect(screen.getByRole("heading", { name: "Make your next move in tech" })).toHaveFocus();
+  });
 
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    expect(await screen.findByRole("heading", { name: "Choose grid or list" })).toBeInTheDocument();
-    expect(layout).toHaveClass("app-tour-highlight");
+  it("suggests a start, keeps an explicit choice, supports review edits and finishes to the selected page", () => {
+    const onFinish = show();
+    start();
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "1");
+    fireEvent.click(screen.getByRole("checkbox", { name: /Tech Jobs/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Events/ }));
+    expect(screen.getByRole("status")).toHaveTextContent("Suggested start: Tech Jobs");
+    click("Continue");
+    expect(screen.getByRole("radio", { name: /Tech Jobs/ })).toBeChecked();
+    fireEvent.click(screen.getByRole("radio", { name: /Groups/ }));
+    click("Continue");
+    fireEvent.click(screen.getByRole("radio", { name: "List" }));
+    click("Continue");
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "4");
+    click("Edit interests");
+    fireEvent.click(screen.getByRole("checkbox", { name: /Tech Jobs/ }));
+    click("Save and review");
+    expect(within(screen.getByRole("list", { name: "Selected interests" })).getByText("Events")).toBeInTheDocument();
+    expect(screen.getByText("Groups")).toBeInTheDocument();
+    click("Edit project view");
+    expect(screen.getByRole("radio", { name: "List" })).toBeChecked();
+    click("Back");
+    expect(screen.getByRole("heading", { name: "Here’s your starting plan" })).toHaveFocus();
+    click("Confirm plan");
+    expect(screen.getByRole("heading", { name: "You’re all set" })).toHaveFocus();
+    expect(screen.getByRole("list", { name: "Your first steps" })).toHaveTextContent("Starting page: Groups");
+    click("Open Groups");
+    expect(onFinish).toHaveBeenCalledWith({ layout: "current", destination: "/groups" });
+  });
 
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    expect(await screen.findByRole("heading", { name: "Build a group and share the cost" })).toBeInTheDocument();
-    expect(screen.getByText(/team up to buy useful tech tools at a lower cost per person/i)).toBeInTheDocument();
-    expect(screen.getByText(/hosted TEST checkout/i)).toBeInTheDocument();
-    expect(screen.getByText(/does not debit a real account or move real money/i)).toBeInTheDocument();
-    expect(screen.getByText(/does not yet buy a subscription, pay a supplier, or connect real accounts/i)).toBeInTheDocument();
-    expect(screen.queryByText(/Live payment keys are rejected by the server/i)).not.toBeInTheDocument();
+  it("does not change choices if skipped and uses account-specific completion for members", () => {
+    const onFinish = show(user);
+    start();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Events/ }));
+    click("Skip intro");
+    expect(onFinish).toHaveBeenCalledWith(undefined);
+    expect(localStorage.getItem("snpl_tour_completed_user_tour-member")).toBe("1");
+    expect(sessionStorage.getItem("snpl_tour_completed_guest")).toBeNull();
+  });
+
+  it("supports a member completing the setup with defaults and staying on the same page", () => {
+    const onFinish = show(user);
+    start();
+    click("Continue");
+    expect(screen.getByRole("radio", { name: /Projects/ })).toBeChecked();
+    click("Continue");
+    expect(screen.getByRole("radio", { name: "Grid" })).toBeChecked();
+    click("Continue");
+    click("Confirm plan");
+    expect(screen.getByText(/Use the \+ button on the Feed/)).toBeInTheDocument();
+    click("Keep browsing here");
+    expect(onFinish).toHaveBeenCalledWith({ layout: "grid" });
   });
 });

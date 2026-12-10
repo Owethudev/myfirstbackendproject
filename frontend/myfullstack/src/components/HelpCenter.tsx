@@ -46,6 +46,10 @@ const faqs: { question: string; answer: ReactNode }[] = [
     answer: "Yes. Choose Browse as a guest on the sign-in page to explore public projects, events and Tech Jobs. Sign in to post or save projects.",
   },
   {
+    question: "Can I take the welcome tour again?",
+    answer: <>Yes. <Link to="/?tour=1">Replay the welcome tour</Link>. If you’re signed out, sign in or choose Browse as a guest to start.</>,
+  },
+  {
     question: "How do I share my project?",
     answer: "Sign in, open the Feed, and select the plus button. Add your project’s name, description and portfolio link, then submit it.",
   },

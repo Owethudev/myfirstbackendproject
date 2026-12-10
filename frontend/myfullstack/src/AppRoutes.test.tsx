@@ -520,7 +520,7 @@ describe("persistent community navigation", () => {
     const { unmount } = renderAppAt("/");
     fireEvent.click(screen.getByRole("button", { name: /browse as a guest/i }));
 
-    expect(await screen.findByRole("dialog", { name: "Start with the feed" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Make your next move in tech" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Skip intro" }));
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -531,14 +531,55 @@ describe("persistent community navigation", () => {
     window.sessionStorage.clear(); // Represents closing the tab and browsing again later.
     renderAppAt("/");
     fireEvent.click(screen.getByRole("button", { name: /browse as a guest/i }));
-    expect(await screen.findByRole("dialog", { name: "Start with the feed" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Make your next move in tech" })).toBeInTheDocument();
+  });
+
+  it("opens the selected guest destination and persists the chosen project view", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) =>
+      Response.json(String(input).includes("/tech-jobs")
+        ? { jobs: [], status: "ready", checkedAt: "2026-12-10T07:00:00Z" }
+        : { items: [], currentPage: 1, hasNextPage: false }),
+    ));
+    renderAppAt("/");
+    fireEvent.click(screen.getByRole("button", { name: /browse as a guest/i }));
+    const tour = await screen.findByRole("dialog", { name: "Make your next move in tech" });
+    const button = (name: string) => within(tour).getByRole("button", { name });
+    fireEvent.click(button("Get started"));
+    fireEvent.click(button("Continue"));
+    fireEvent.click(within(tour).getByRole("checkbox", { name: /Tech Jobs/ }));
+    fireEvent.click(button("Continue"));
+    fireEvent.click(button("Continue"));
+    fireEvent.click(within(tour).getByRole("radio", { name: "List" }));
+    fireEvent.click(button("Continue"));
+    fireEvent.click(button("Confirm plan"));
+    fireEvent.click(button("Open Tech Jobs"));
+    expect(await screen.findByRole("heading", { name: "Tech Jobs" })).toBeInTheDocument();
+    expect(screen.getByTestId("current-route")).toHaveTextContent("/tech-jobs");
+    expect(localStorage.getItem("snpl:feed-layout")).toBe("current");
+    fireEvent.click(screen.getByRole("button", { name: "Feed" }));
+    expect(await screen.findByRole("button", { name: "List" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("can replay the onboarding from FAQs after completion without forcing it again", async () => {
+    sessionStorage.setItem("snpl_tour_completed_guest", "1");
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ items: [] })));
+    renderAppAt("/faq");
+    fireEvent.click(await screen.findByText("Can I take the welcome tour again?"));
+    fireEvent.click(screen.getByRole("link", { name: "Replay the welcome tour" }));
+    fireEvent.click(await screen.findByRole("button", { name: /browse as a guest/i }));
+    expect(await screen.findByRole("dialog", { name: "Make your next move in tech" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Skip intro" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Toggle search" })).toHaveFocus();
+    expect(screen.getByTestId("current-route")).toHaveTextContent("/");
   });
 
   it("shows the tour on a new account's first sign-in and not after signing in again", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 200 })));
     signInLocallyAs("user");
     const { unmount } = renderAppAt("/");
-    expect(await screen.findByRole("dialog", { name: "Start with the feed" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Make your next move in tech" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Skip intro" }));
     expect(window.localStorage.getItem("snpl_tour_completed_user_507f1f77bcf86cd799439012")).toBe("1");
     unmount();

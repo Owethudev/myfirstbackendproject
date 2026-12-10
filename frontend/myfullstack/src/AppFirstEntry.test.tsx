@@ -48,7 +48,7 @@ describe("first entry to the community", () => {
 
   it.each(["guest", "member"] as const)("lets a fresh %s see and dismiss the intro", async (mode) => {
     enter(mode);
-    const heading = await screen.findByRole("heading", { name: "Start with the feed" });
+    const heading = await screen.findByRole("heading", { name: "Make your next move in tech" });
     expect(heading).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Skip intro" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
