@@ -24,8 +24,15 @@ describe("public Tech Jobs page", () => {
     expect(screen.queryByRole("heading", { name: "Frontend Developer" })).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Experience"), { target: { value: "Junior" } });
     expect(screen.getByRole("heading", { name: "No matching jobs" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
-    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "first employer" } });
+    const clearFilters = screen.getByRole("button", { name: "Clear filters" });
+    clearFilters.focus();
+    fireEvent.click(clearFilters);
+    const search = screen.getByRole("searchbox", { name: "Search roles" });
+    expect(search).toHaveFocus();
+    expect(screen.getByLabelText("Hiring region")).toHaveValue("");
+    expect(screen.getByLabelText("Experience")).toHaveValue("");
+    expect(screen.getByRole("heading", { name: "Engineering Intern" })).toBeInTheDocument();
+    fireEvent.change(search, { target: { value: "first employer" } });
     expect(screen.queryByRole("heading", { name: "Engineering Intern" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Frontend Developer" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Events" }));
