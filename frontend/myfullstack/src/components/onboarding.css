@@ -49,6 +49,7 @@ html:has(.snpl-onboard[open]) { overflow: hidden; }
 .snpl-onboard-progress { display: flex; align-items: center; gap: 10px; }
 .snpl-onboard-progress > span { flex: 1; height: 5px; overflow: hidden; border-radius: 999px; background: var(--snpl-tertiary); }
 .snpl-onboard-progress i { display: block; height: 100%; border-radius: inherit; background: var(--snpl-accent-fill); transition: width 350ms var(--onboard-ease); }
+@starting-style { .snpl-onboard-progress i { width: 0 !important; } }
 .snpl-onboard-progress small { color: var(--snpl-body-text); font-weight: 750; font-size: 0.75rem; font-variant-numeric: tabular-nums; }
 .snpl-onboard-scroll { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .snpl-onboard-panel { padding: 14px 22px 12px; }
@@ -175,6 +176,12 @@ html:has(.snpl-onboard[open]) { overflow: hidden; }
 }
 @media (max-width: 360px) {
   .snpl-onboard-panel, .snpl-onboard-actions { padding-inline: 15px; }
+  .snpl-onboard-panel { padding-block: 10px 8px; }
+  .snpl-onboard-heading { margin-bottom: 13px; }
+  .snpl-onboard-stack { gap: 6px; }
+  .snpl-onboard-row, .snpl-onboard-choice:not(.snpl-onboard-layout) { padding: 6px 8px; gap: 7px; }
+  .snpl-onboard-icon { flex-basis: 29px; block-size: 29px; }
+  .snpl-onboard-row small, .snpl-onboard-choice small { font-size: 0.72rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .snpl-onboard[open], .snpl-onboard *, .snpl-onboard *::before, .snpl-onboard *::after { animation: none !important; transition: none !important; }
