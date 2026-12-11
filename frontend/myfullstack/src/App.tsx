@@ -698,7 +698,8 @@ export function AppRoutes() {
   const isPublicGroupsRoute = location.pathname.startsWith("/groups");
   const isTechJobsRoute = /^\/tech-jobs\/?$/.test(location.pathname);
   const isPublicProjectRoute = location.pathname.startsWith("/projects/");
-  const hasEnteredApp = Boolean(user || isGuest || isPublicGroupsRoute || isPublicProjectRoute || isTechJobsRoute || location.pathname === "/admin");
+  const isPublicCommunityRoute = isPublicGroupsRoute || isPublicProjectRoute || isTechJobsRoute;
+  const hasEnteredApp = Boolean(user || isGuest || isPublicCommunityRoute || location.pathname === "/admin");
 
   const showCommunityNav = hasEnteredApp && !isHelpRoute;
 
@@ -771,7 +772,7 @@ export function AppRoutes() {
         </motion.div>
       </AnimatePresence>
       <SiteFooter hasBottomNavigation={showCommunityNav} />
-      {showCommunityNav ? <CommunityNav user={user} onBrowseFeeds={isTechJobsRoute ? () => setIsGuest(true) : undefined} /> : null}
+      {showCommunityNav ? <CommunityNav user={user} onBrowseFeeds={!user && !isGuest && isPublicCommunityRoute ? () => setIsGuest(true) : undefined} /> : null}
     </>
   );
 }

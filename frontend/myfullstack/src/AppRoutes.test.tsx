@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppRoutes } from "./App.tsx";
+import { markAppTourCompleted } from "./services/appTour.ts";
 import { handleSessionExpired } from "./services/sessionManager.ts";
 
 vi.mock("./components/OrbitalScene.tsx", () => ({
@@ -170,6 +171,29 @@ describe("persistent community navigation", () => {
     expect(screen.getByRole("button", { name: "Groups" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Create group" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Dash" })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["/groups", "Feed", "/", "SHOW US YOUR WORK"],
+    ["/groups", "Events", "/events", "FIND YOUR NEXT ROOM"],
+    ["/projects/507f1f77bcf86cd799439012", "Feed", "/", "SHOW US YOUR WORK"],
+    ["/projects/507f1f77bcf86cd799439012", "Events", "/events", "FIND YOUR NEXT ROOM"],
+  ])("takes a guest from %s to %s without asking them to enter again", async (start, tab, target, heading) => {
+    markAppTourCompleted(null);
+    vi.stubGlobal("fetch", vi.fn(async (url: string) =>
+      url.includes("/posts/public/")
+        ? Response.json({ post: { _id: "507f1f77bcf86cd799439012", name: "Public project", description: "A shared project" } })
+        : Response.json({ currentPage: 1, hasNextPage: false, items: [] }),
+    ));
+    renderAppAt(start);
+    if (start.startsWith("/projects/")) await screen.findByRole("heading", { name: "Public project" });
+    const nav = screen.getByRole("navigation", { name: "Primary navigation" });
+    fireEvent.click(within(nav).getByRole("button", { name: tab }));
+
+    expect(await screen.findByRole("heading", { name: heading })).toBeInTheDocument();
+    expect(screen.getByTestId("current-route").textContent).toBe(target);
+    expect(within(nav).getByRole("button", { name: tab })).toHaveAttribute("aria-current", "page");
+    expect(screen.queryByRole("button", { name: /browse as a guest/i })).not.toBeInTheDocument();
   });
 
   it("hides the community navigation on the sign-in screen until the user enters the app", () => {
