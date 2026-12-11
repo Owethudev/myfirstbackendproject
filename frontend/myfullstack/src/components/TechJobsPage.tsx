@@ -25,6 +25,7 @@ export function TechJobsPage() {
   const [location, setLocation] = useState("");
   const [level, setLevel] = useState("");
   const searchInput = useRef<HTMLInputElement>(null);
+  const pageHeading = useRef<HTMLHeadingElement>(null);
   const feed = result?.attempt === attempt ? result.feed : undefined;
   const query = search.trim().toLowerCase();
   const matching = feed?.jobs.filter((job) => (
@@ -37,6 +38,11 @@ export function TechJobsPage() {
     setLocation("");
     setLevel("");
     searchInput.current?.focus();
+  };
+
+  const retry = () => {
+    pageHeading.current?.focus();
+    setAttempt((value) => value + 1);
   };
 
   useEffect(() => {
@@ -66,13 +72,13 @@ export function TechJobsPage() {
       <div className="group-discovery-content tech-jobs">
         <header className="group-discovery-heading">
           <p className="eyebrow"><BriefcaseBusiness size={16} aria-hidden="true" /> Opportunities</p>
-          <h1>Tech Jobs</h1>
+          <h1 ref={pageHeading} tabIndex={-1}>Tech Jobs</h1>
           <p>Browse early-career tech roles and internships. The first feed focuses on remote listings marked South Africa, Anywhere, or EMEA.</p>
         </header>
         {feed === undefined ? <StateSkeleton label="Loading tech jobs…" layout="list" count={2} /> : null}
         {feed === null ? (
           <StateNotice title="Jobs feed unavailable" message="The listings couldn’t load right now. Try again in a moment." variant="error">
-            <button className="group-filter-button" type="button" onClick={() => setAttempt((value) => value + 1)}>Try again</button>
+            <button className="group-filter-button" type="button" onClick={retry}>Try again</button>
           </StateNotice>
         ) : null}
         {feed ? (

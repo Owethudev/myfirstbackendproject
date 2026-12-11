@@ -39,12 +39,25 @@ describe("public Tech Jobs page", () => {
     expect(await screen.findByRole("heading", { name: /find your next room/i })).toBeInTheDocument();
   });
 
-  it("retries an unavailable feed and distinguishes an empty, successful refresh", async () => {
-    const jobsFetch = vi.fn().mockResolvedValueOnce(new Response("", { status: 503 })).mockImplementationOnce(async () => reply([]));
+  it("keeps focus during a retry and distinguishes an empty, successful refresh", async () => {
+    let finishRetry: (response: Response) => void = () => {};
+    const retryResponse = new Promise<Response>((resolve) => { finishRetry = resolve; });
+    const jobsFetch = vi.fn()
+      .mockResolvedValueOnce(new Response("", { status: 503 }))
+      .mockReturnValueOnce(retryResponse);
     vi.stubGlobal("fetch", vi.fn((url: string) => url.endsWith("/tech-jobs") ? jobsFetch() : Promise.resolve(Response.json({}))));
     visit();
-    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    const heading = screen.getByRole("heading", { name: "Tech Jobs", level: 1 });
+    expect(heading).not.toHaveFocus();
+    retry.focus();
+    fireEvent.click(retry);
+    expect(screen.getByText("Loading tech jobs…")).toBeInTheDocument();
+    expect(heading).toHaveFocus();
+    expect(screen.queryByRole("heading", { name: "No matching openings yet" })).not.toBeInTheDocument();
+    finishRetry(reply([]));
     expect(await screen.findByRole("heading", { name: "No matching openings yet" })).toBeInTheDocument();
+    expect(heading).toHaveFocus();
     expect(jobsFetch).toHaveBeenCalledTimes(2);
   });
 
