@@ -107,6 +107,29 @@ describe("GroupDiscoveryPage", () => {
     expect(await screen.findByRole("heading", { name: "Weekend hikers" })).toBeInTheDocument();
   });
 
+  it.each([
+    ["/groups", "Discover groups", "/api/v1/groups", "Loading groups"],
+    ["/groups?view=mine", "My groups", "/api/v1/groups/mine", "Loading your groups"],
+  ])("keeps focus on the page heading while retrying %s", async (path, title, endpoint, loadingLabel) => {
+    if (path.includes("mine")) {
+      window.localStorage.setItem("snpl_user", JSON.stringify({ id: "user-1", username: "maya", email: "maya@example.test", role: "user" }));
+    }
+    let resolveRetry!: (result: ReturnType<typeof pageResponse>) => void;
+    const pendingRetry = new Promise<ReturnType<typeof pageResponse>>((resolve) => { resolveRetry = resolve; });
+    vi.mocked(apiClient.get).mockRejectedValueOnce(new Error("Groups are unavailable.")).mockReturnValueOnce(pendingRetry);
+    renderPage(path);
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    const heading = screen.getByRole("heading", { name: title, level: 1 });
+    retry.focus();
+    fireEvent.click(retry);
+    expect(screen.getByRole("status")).toHaveTextContent(loadingLabel);
+    expect(heading).toHaveFocus();
+    resolveRetry(pageResponse());
+    expect(await screen.findByRole("heading", { name: "Weekend hikers" })).toBeInTheDocument();
+    expect(heading).toHaveFocus();
+    expect(apiClient.get).toHaveBeenLastCalledWith(`${endpoint}?page=1&limit=12`, { signal: expect.any(AbortSignal) });
+  });
+
   it("shows API errors and retries the backend request", async () => {
     vi.mocked(apiClient.get).mockRejectedValueOnce(new Error("Groups are unavailable.")).mockResolvedValueOnce(pageResponse());
     renderPage();
