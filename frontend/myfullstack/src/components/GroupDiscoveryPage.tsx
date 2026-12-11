@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, Plus, Search, Users } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { withCommunityRequestDeadline } from "../api.ts";
@@ -36,6 +36,7 @@ export function GroupDiscoveryPage() {
   const [page, setPage] = useState(1);
   const [loaded, setLoaded] = useState<{ key: string; result?: DiscoveryResponse; error?: string } | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const pageHeading = useRef<HTMLHeadingElement>(null);
   const requestKey = JSON.stringify({ page, search, category, refreshKey, view });
   const loading = loaded?.key !== requestKey;
   const result = loaded?.key === requestKey ? loaded.result ?? null : null;
@@ -63,6 +64,11 @@ export function GroupDiscoveryPage() {
       });
     return () => { isMounted = false; };
   }, [page, search, category, refreshKey, requestKey, view]);
+
+  const retry = () => {
+    pageHeading.current?.focus();
+    setRefreshKey((value) => value + 1);
+  };
 
   const selectView = (nextView: "discover" | "mine") => {
     setPage(1);
@@ -93,7 +99,7 @@ export function GroupDiscoveryPage() {
       <section className="group-discovery-content" aria-labelledby="group-discovery-title">
         <div className="group-discovery-heading">
           <p className="group-form-eyebrow">Find your people</p>
-          <h1 id="group-discovery-title">{view === "mine" ? "My groups" : "Discover groups"}</h1>
+          <h1 id="group-discovery-title" ref={pageHeading} tabIndex={-1}>{view === "mine" ? "My groups" : "Discover groups"}</h1>
           <p>{view === "mine" ? "See the groups where you are an approved member." : "Explore public groups and request to join one that fits your plans."}</p>
           {user ? (
             <div className="group-discovery-actions">
@@ -118,7 +124,7 @@ export function GroupDiscoveryPage() {
 
         {error ? (
           <StateNotice variant="error" title="Groups unavailable" message={error}>
-            <button className="group-filter-button" type="button" onClick={() => setRefreshKey((value) => value + 1)}>Try again</button>
+            <button className="group-filter-button" type="button" onClick={retry}>Try again</button>
           </StateNotice>
         ) : null}
         {loading ? <StateSkeleton label={view === "mine" ? "Loading your groups…" : "Loading groups…"} layout="groups" count={3} /> : null}
