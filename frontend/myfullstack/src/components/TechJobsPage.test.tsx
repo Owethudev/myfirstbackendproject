@@ -20,6 +20,8 @@ describe("public Tech Jobs page", () => {
     expect(nav).toHaveAttribute("aria-current", "page");
     expect(await screen.findByRole("link", { name: /view frontend developer on jobicy/i })).toHaveAttribute("href", list[0].url);
     expect(screen.getAllByText("Source: Jobicy")).toHaveLength(2);
+    expect(screen.getByText(/no dedicated south africa or gauteng feed/i)).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "South Africa" })).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Hiring region"), { target: { value: "EMEA" } });
     expect(screen.queryByRole("heading", { name: "Frontend Developer" })).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Experience"), { target: { value: "Junior" } });
@@ -37,6 +39,24 @@ describe("public Tech Jobs page", () => {
     expect(screen.getByRole("heading", { name: "Frontend Developer" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Events" }));
     expect(await screen.findByRole("heading", { name: /find your next room/i })).toBeInTheDocument();
+  });
+
+  it("offers South Africa when the snapshot includes it and retains the region while searching", async () => {
+    const local = { ...list[0], id: 3, title: "QA Intern", location: "South Africa", level: "Internship" };
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(async () => reply([...list, local])));
+    visit();
+    const region = await screen.findByLabelText("Hiring region");
+    expect(screen.getAllByRole("option").slice(0, 4).map((option) => option.textContent))
+      .toEqual(["All hiring regions", "Anywhere", "EMEA", "South Africa"]);
+    fireEvent.change(region, { target: { value: "South Africa" } });
+    expect(screen.getByRole("heading", { name: local.title })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: list[0].title })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search roles" }), { target: { value: "no-such-role" } });
+    expect(screen.getByRole("heading", { name: "No matching jobs" })).toBeInTheDocument();
+    expect(region).toHaveValue("South Africa");
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(region).toHaveValue("");
+    expect(screen.getByRole("heading", { name: list[0].title })).toBeInTheDocument();
   });
 
   it("keeps focus during a retry and distinguishes an empty, successful refresh", async () => {
@@ -58,6 +78,7 @@ describe("public Tech Jobs page", () => {
     finishRetry(reply([]));
     expect(await screen.findByRole("heading", { name: "No matching openings yet" })).toBeInTheDocument();
     expect(heading).toHaveFocus();
+    expect(screen.getByLabelText("Hiring region").querySelectorAll("option")).toHaveLength(1);
     expect(jobsFetch).toHaveBeenCalledTimes(2);
   });
 
