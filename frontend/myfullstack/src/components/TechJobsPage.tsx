@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, BriefcaseBusiness, MapPin } from "lucide-react";
-import { buildApiUrl, withCommunityRequestDeadline } from "../api.ts";
+import { buildApiUrl, COMMUNITY_REQUEST_TIMEOUT_MS, withCommunityRequestDeadline } from "../api.ts";
 import { StateNotice, StateSkeleton } from "./PageStates.tsx";
 import "./tech-jobs.css";
 
@@ -18,9 +18,12 @@ type Job = {
 };
 type Feed = { jobs: Job[]; status: "ready" | "stale"; checkedAt: string };
 
+const TECH_JOBS_STARTUP_TIMEOUT_MS = 60_000;
+
 export function TechJobsPage() {
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ attempt: number; feed: Feed | null } | null>(null);
+  const [showStartupNotice, setShowStartupNotice] = useState(false);
   const [search, setSearch] = useState("");
   const [location, setLocation] = useState("");
   const [level, setLevel] = useState("");
@@ -54,6 +57,10 @@ export function TechJobsPage() {
 
   useEffect(() => {
     const controller = new AbortController();
+    // The first request may need to wake the backend after inactivity.
+    const startupTimer = attempt === 0
+      ? window.setTimeout(() => setShowStartupNotice(true), COMMUNITY_REQUEST_TIMEOUT_MS)
+      : undefined;
     void withCommunityRequestDeadline(async (signal) => {
       const response = await fetch(buildApiUrl("/api/v1/tech-jobs"), { signal, credentials: "omit" });
       if (!response.ok) throw new Error("Jobs unavailable");
@@ -61,15 +68,18 @@ export function TechJobsPage() {
       if (!Array.isArray(value.jobs) || !["ready", "stale"].includes(value.status)
         || !Number.isFinite(Date.parse(value.checkedAt))) throw new Error("Invalid jobs response");
       return value;
-    }, undefined, controller.signal).then(
+    }, attempt === 0 ? TECH_JOBS_STARTUP_TIMEOUT_MS : COMMUNITY_REQUEST_TIMEOUT_MS, controller.signal).then(
       (value) => {
         if (controller.signal.aborted) return;
         setLocation((current) => value.jobs.some((job) => job.location === current) ? current : "");
         setResult({ attempt, feed: value });
       },
       () => { if (!controller.signal.aborted) setResult({ attempt, feed: null }); },
-    );
-    return () => controller.abort();
+    ).finally(() => window.clearTimeout(startupTimer));
+    return () => {
+      window.clearTimeout(startupTimer);
+      controller.abort();
+    };
   }, [attempt]);
 
   return (
@@ -80,7 +90,15 @@ export function TechJobsPage() {
           <h1 ref={pageHeading} tabIndex={-1}>Tech Jobs</h1>
           <p>Browse early-career remote jobs and internships from Jobicy’s Anywhere and EMEA searches. There’s no dedicated South Africa or Gauteng feed.</p>
         </header>
-        {feed === undefined ? <StateSkeleton label="Loading tech jobs…" layout="list" count={2} /> : null}
+        {feed === undefined ? (
+          <StateSkeleton
+            label={attempt === 0 && showStartupNotice
+              ? "Still loading tech jobs. The server may be starting up after being idle."
+              : "Loading tech jobs…"}
+            layout="list"
+            count={2}
+          />
+        ) : null}
         {feed === null ? (
           <StateNotice title="Jobs feed unavailable" message="The listings couldn’t load right now. Try again in a moment." variant="error">
             <button className="group-filter-button" type="button" onClick={retry}>Try again</button>

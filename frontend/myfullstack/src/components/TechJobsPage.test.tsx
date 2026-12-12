@@ -1,7 +1,8 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppRoutes } from "../App.tsx";
+import { TechJobsPage } from "./TechJobsPage.tsx";
 
 const list = [
   { id: 1, title: "Frontend Developer", company: "First employer", location: "Anywhere", level: "Junior", arrangement: "Remote", source: "Jobicy", url: "https://jobicy.com/jobs/first", category: "Engineering" },
@@ -9,7 +10,7 @@ const list = [
 ];
 const reply = (jobs = list, status = "ready") => Response.json({ jobs, status, checkedAt: "2026-12-09T20:00:00Z" });
 const visit = () => render(<MemoryRouter initialEntries={["/tech-jobs"]}><AppRoutes /></MemoryRouter>);
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe("public Tech Jobs page", () => {
   it("shows attributed links, navigates as a guest, and combines and clears filters", async () => {
@@ -80,6 +81,45 @@ describe("public Tech Jobs page", () => {
     expect(heading).toHaveFocus();
     expect(screen.getByLabelText("Hiring region").querySelectorAll("option")).toHaveLength(1);
     expect(jobsFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps a slow first request alive and explains the wait without sending it again", async () => {
+    vi.useFakeTimers();
+    let finish: (response: Response) => void = () => {};
+    const fetcher = vi.fn((_url: string, options: RequestInit) => new Promise<Response>((resolve, reject) => {
+      finish = resolve;
+      options.signal?.addEventListener("abort", () => reject(options.signal?.reason), { once: true });
+    }));
+    vi.stubGlobal("fetch", fetcher);
+    render(<TechJobsPage />);
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(fetcher.mock.calls[0][1].signal?.aborted).toBe(false);
+    expect(screen.getByRole("status")).toHaveTextContent(/still loading tech jobs/i);
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+    await act(async () => { finish(reply()); });
+    expect(screen.getByRole("heading", { name: "Frontend Developer" })).toBeInTheDocument();
+    expect(screen.queryByText(/still loading tech jobs/i)).not.toBeInTheDocument();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("still bounds a stalled first request and cancels it when leaving the page", async () => {
+    vi.useFakeTimers();
+    const fetcher = vi.fn((_url: string, options: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      options.signal?.addEventListener("abort", () => reject(options.signal?.reason), { once: true });
+    }));
+    vi.stubGlobal("fetch", fetcher);
+    const first = render(<TechJobsPage />);
+    await act(() => vi.advanceTimersByTimeAsync(59_999));
+    expect(fetcher.mock.calls[0][1].signal?.aborted).toBe(false);
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(fetcher.mock.calls[0][1].signal?.aborted).toBe(true);
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    first.unmount();
+    const second = render(<TechJobsPage />);
+    second.unmount();
+    expect(fetcher.mock.calls[1][1].signal?.aborted).toBe(true);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("keeps results visible with a stale-feed warning", async () => {
