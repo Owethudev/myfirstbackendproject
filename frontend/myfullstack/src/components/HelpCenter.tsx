@@ -4,6 +4,7 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { AppearanceToggle } from "./AppearanceToggle.tsx";
+import { SupportChat } from "./SupportChat.tsx";
 
 const SUPPORT_EMAIL = "jezvestptyltd@gmail.com";
 const supportMailto = (subject?: string, body?: string) =>
@@ -95,6 +96,7 @@ function HelpLayout({ title, description, children }: { title: string; descripti
 export function SupportPage() {
   return (
     <HelpLayout title="Support" description="Get help with SNPL PORT or tell us how we can improve it.">
+      <SupportChat />
       <ul className="snpl-help-list" aria-label="Support options">
         <li>
           <Link className="snpl-help-row" to="/faq">
