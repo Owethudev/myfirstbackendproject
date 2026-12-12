@@ -27,6 +27,7 @@ export function TechJobsPage() {
   const searchInput = useRef<HTMLInputElement>(null);
   const pageHeading = useRef<HTMLHeadingElement>(null);
   const feed = result?.attempt === attempt ? result.feed : undefined;
+  const regions = [...new Set(feed?.jobs.map((job) => job.location))].sort();
   const query = search.trim().toLowerCase();
   const matching = feed?.jobs.filter((job) => (
     (!query || [job.title, job.company, job.category].some((value) => value.toLowerCase().includes(query)))
@@ -61,7 +62,11 @@ export function TechJobsPage() {
         || !Number.isFinite(Date.parse(value.checkedAt))) throw new Error("Invalid jobs response");
       return value;
     }, undefined, controller.signal).then(
-      (value) => { if (!controller.signal.aborted) setResult({ attempt, feed: value }); },
+      (value) => {
+        if (controller.signal.aborted) return;
+        setLocation((current) => value.jobs.some((job) => job.location === current) ? current : "");
+        setResult({ attempt, feed: value });
+      },
       () => { if (!controller.signal.aborted) setResult({ attempt, feed: null }); },
     );
     return () => controller.abort();
@@ -73,7 +78,7 @@ export function TechJobsPage() {
         <header className="group-discovery-heading">
           <p className="eyebrow"><BriefcaseBusiness size={16} aria-hidden="true" /> Opportunities</p>
           <h1 ref={pageHeading} tabIndex={-1}>Tech Jobs</h1>
-          <p>Browse early-career tech roles and internships. The first feed focuses on remote listings marked South Africa, Anywhere, or EMEA.</p>
+          <p>Browse early-career remote jobs and internships from Jobicy’s Anywhere and EMEA searches. There’s no dedicated South Africa or Gauteng feed.</p>
         </header>
         {feed === undefined ? <StateSkeleton label="Loading tech jobs…" layout="list" count={2} /> : null}
         {feed === null ? (
@@ -90,9 +95,7 @@ export function TechJobsPage() {
               <label>Hiring region
                 <select value={location} onChange={(event) => setLocation(event.target.value)}>
                   <option value="">All hiring regions</option>
-                  <option>South Africa</option>
-                  <option>Anywhere</option>
-                  <option>EMEA</option>
+                  {regions.map((region) => <option key={region}>{region}</option>)}
                 </select>
               </label>
               <label>Experience

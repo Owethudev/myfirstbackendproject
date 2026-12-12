@@ -2,7 +2,7 @@
 
 The public `/tech-jobs` page reads `GET /api/v1/tech-jobs`. It does not need an account, collect applications, or scrape LinkedIn. Initial coverage is remote early-career software engineering, data science, and cybersecurity. Location tags are provider metadata, not a guarantee of eligibility. Keep the original Jobicy credit and source link on each card; the free feed does not provide direct ATS links.
 
-The [Jobicy public feed](https://jobicy.com/jobs-rss-feed#fair-use) explicitly permits attributed display by community websites. Add Gauteng employer boards or local sources only when the specific feed permits this use. No local employer boards are connected yet.
+The [Jobicy public feed](https://jobicy.com/jobs-rss-feed#fair-use) explicitly permits attributed display by community websites. Add Gauteng employer boards or local sources only when the specific feed permits this use. No local employer boards are connected yet. Both discovery queries target Jobicy’s Anywhere and EMEA tags; there is no dedicated South Africa or Gauteng search. The region filter lists tags present in the full snapshot, including South Africa if a returned job carries that tag.
 
 ## Refresh and failure behavior
 
