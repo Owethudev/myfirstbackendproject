@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { motion } from "framer-motion";
 import { CalendarDays, Trash2 } from "lucide-react";
 import { StateNotice, StateSkeleton } from "./PageStates.tsx";
@@ -26,6 +27,7 @@ export function EventFeed({
 }: EventFeedProps) {
   // This part shows events separately from project posts.
   const isGridView = viewMode === "grid";
+  const feedHeading = useRef<HTMLHeadingElement>(null);
 
   return (
     <motion.section
@@ -40,7 +42,7 @@ export function EventFeed({
           <p className="eyebrow">
             Community events
           </p>
-          <h2>
+          <h2 ref={feedHeading} tabIndex={-1}>
             FIND YOUR NEXT ROOM
           </h2>
         </div>
@@ -67,7 +69,7 @@ export function EventFeed({
 
       {requestState.status === "error" ? (
         <StateNotice variant="error" title="Events unavailable" message={requestState.message}>
-          <button className="group-filter-button" type="button" onClick={onRetry}>Retry loading events</button>
+          <button className="group-filter-button" type="button" onClick={() => { feedHeading.current?.focus(); onRetry(); }}>Retry loading events</button>
         </StateNotice>
       ) : null}
 

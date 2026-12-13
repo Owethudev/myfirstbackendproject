@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { Link } from "react-router-dom";
 import { useProjectBookmarks } from "../hooks/useProjectBookmarks.ts";
 import { motion } from "framer-motion";
@@ -32,6 +33,7 @@ export function Feed({
 }: FeedProps) {
   // This part shows project posts and the buttons that belong to each post.
   const isGridView = viewMode === "grid";
+  const feedHeading = useRef<HTMLHeadingElement>(null);
   const bookmarks = useProjectBookmarks(user?.id, posts);
 
   return (
@@ -48,7 +50,7 @@ export function Feed({
           <p className="eyebrow">
             Community feed
           </p>
-          <h2>
+          <h2 ref={feedHeading} tabIndex={-1}>
             SHOW US YOUR WORK
           </h2>
           {user ? <Link className="content-card-link" to="/saved-projects">Saved projects</Link> : null}
@@ -82,7 +84,7 @@ export function Feed({
 
       {requestState.status === "error" ? (
         <StateNotice variant="error" title="Projects unavailable" message={requestState.message}>
-          <button className="group-filter-button" type="button" onClick={onRetry}>Retry loading posts</button>
+          <button className="group-filter-button" type="button" onClick={() => { feedHeading.current?.focus(); onRetry(); }}>Retry loading posts</button>
         </StateNotice>
       ) : null}
 
