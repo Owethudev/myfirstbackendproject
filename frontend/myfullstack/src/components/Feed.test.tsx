@@ -34,8 +34,16 @@ describe("Feed request states", () => {
     );
     expect(screen.getByRole("alert")).toHaveTextContent("Posts could not load");
     expect(screen.queryByText(/No posts yet/i)).not.toBeInTheDocument();
+    const heading = screen.getByRole("heading", { name: "SHOW US YOUR WORK" });
+    expect(heading).not.toHaveFocus();
     fireEvent.click(screen.getByRole("button", { name: "Retry loading posts" }));
     expect(onRetry).toHaveBeenCalledOnce();
+    expect(heading).toHaveFocus();
+    rerender(<Feed {...props} requestState={{ status: "loading" }} />);
+    expect(heading).toHaveFocus();
+    rerender(<Feed {...props} requestState={{ status: "ready" }} />);
+    expect(screen.getByText(/No posts yet/i)).toBeInTheDocument();
+    expect(heading).toHaveFocus();
   });
 
   it("shows event failures separately from a successful empty result", () => {
@@ -62,6 +70,16 @@ describe("Feed request states", () => {
     );
     expect(screen.getByRole("alert")).toHaveTextContent("Events could not load");
     expect(screen.queryByText(/No events yet/i)).not.toBeInTheDocument();
+    const heading = screen.getByRole("heading", { name: "FIND YOUR NEXT ROOM" });
+    expect(heading).not.toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Retry loading events" }));
+    expect(onRetry).toHaveBeenCalledOnce();
+    expect(heading).toHaveFocus();
+    rerender(<EventFeed {...props} requestState={{ status: "loading" }} />);
+    expect(heading).toHaveFocus();
+    rerender(<EventFeed {...props} requestState={{ status: "ready" }} />);
+    expect(screen.getByText(/No events yet/i)).toBeInTheDocument();
+    expect(heading).toHaveFocus();
   });
 });
 
