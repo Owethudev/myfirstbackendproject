@@ -32,6 +32,7 @@ export function ProjectDetailsPage({ user, onBrowseFeed }: {
   onBrowseFeed: () => void;
 }) {
   const { projectId = "" } = useParams();
+  const detailsRegion = useRef<HTMLElement>(null);
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ key: string; result: ProjectResult } | null>(null);
   const requestKey = `${projectId}:${attempt}`;
@@ -61,14 +62,17 @@ export function ProjectDetailsPage({ user, onBrowseFeed }: {
       <div className="group-page-topbar">
         <Link to="/" onClick={() => { if (!user) onBrowseFeed(); }}>← Back to the feed</Link>
       </div>
-      <section className="group-discovery-content" aria-label="Project details">
+      <section ref={detailsRegion} className="group-discovery-content" aria-label="Project details" tabIndex={-1}>
         {view === null ? <StateSkeleton label="Loading project…" /> : null}
         {view?.kind === "missing" ? (
           <StateNotice title="Project not found" message="This project may have been removed or the link may be incorrect." variant="missing" heading="h1" />
         ) : null}
         {view?.kind === "error" ? (
           <StateNotice title="Project unavailable" message="This project couldn’t load. Please try again." variant="error" heading="h1">
-            <button type="button" className="group-filter-button" onClick={() => setAttempt((value) => value + 1)}>Try again</button>
+            <button type="button" className="group-filter-button" onClick={() => {
+              detailsRegion.current?.focus({ preventScroll: true });
+              setAttempt((value) => value + 1);
+            }}>Try again</button>
           </StateNotice>
         ) : null}
         {view?.kind === "ready" ? <ProjectContent key={view.post._id} post={view.post} user={user} /> : null}

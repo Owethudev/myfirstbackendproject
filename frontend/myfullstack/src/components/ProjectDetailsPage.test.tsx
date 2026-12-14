@@ -95,6 +95,26 @@ describe("public project permalink", () => {
     expect(screen.getByRole("link", { name: /back to the feed/i })).toHaveAttribute("href", "/");
   });
 
+  it("keeps keyboard focus in project details while a shared link is retried", async () => {
+    let finish!: (response: Response) => void;
+    const secondResponse = new Promise<Response>((resolve) => { finish = resolve; });
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(reply({}, 503))
+      .mockReturnValueOnce(secondResponse));
+    renderLink();
+
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    const details = screen.getByRole("region", { name: "Project details" });
+    retry.focus();
+    fireEvent.click(retry);
+    expect(screen.getByText("Loading project…")).toBeVisible();
+    expect(details).toHaveFocus();
+
+    finish(reply({ post: project }));
+    expect(await screen.findByRole("heading", { name: project.name })).toBeVisible();
+    expect(details).toHaveFocus();
+  });
+
   it("avoids requests for malformed project IDs and lets users retry transient failures", async () => {
     const fetcher = vi.fn()
       .mockResolvedValueOnce(reply({}, 503))
