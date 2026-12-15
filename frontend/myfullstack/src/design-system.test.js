@@ -152,6 +152,16 @@ describe("appearance palette contrast", () => {
     expect(placeholderRule).toContain("color: var(--snpl-placeholder); opacity: 1;");
   });
 
+  it("keeps the admin heading label readable on the page in both modes", () => {
+    const adminStyles = readFileSync("src/components/AdminDashboard.tsx", "utf8");
+    expect(adminStyles).toContain('className="admin-eyebrow ');
+    expect(designSystem).toContain(".admin-shell .admin-eyebrow { color: var(--snpl-teal-dark); }");
+    for (const palette of palettes) {
+      const values = ["teal-dark", "mint"].map((token) => luminance(palette, token));
+      expect((Math.max(...values) + 0.05) / (Math.min(...values) + 0.05)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it("pairs recovery text and requirements with the shared palette", () => {
     expect(designSystem).toContain(".recovery-card .recovery-eyebrow,\n.recovery-card .recovery-back,");
     expect(designSystem).toContain(".recovery-card .password-requirements strong { color: var(--snpl-teal-dark); }");
