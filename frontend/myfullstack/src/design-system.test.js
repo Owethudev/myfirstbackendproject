@@ -118,11 +118,52 @@ describe("appearance palette contrast", () => {
     }, 0);
   };
 
+  it("switches the welcome surface along with its text and keeps both gradient stops readable", () => {
+    const story = designSystem.match(/\.auth-story\s*\{([^}]+)\}/)?.[1];
+    expect(story).toContain("linear-gradient(145deg, var(--snpl-auth-story-start), var(--snpl-auth-story-end) 72%)");
+    for (const palette of palettes) {
+      for (const background of ["auth-story-start", "auth-story-end"]) {
+        for (const foreground of ["ink", "body-text", "teal-dark"]) {
+          const values = [foreground, background].map((token) => luminance(palette, token));
+          expect((Math.max(...values) + 0.05) / (Math.min(...values) + 0.05), `${foreground} on ${background}`)
+            .toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
+  });
+
+  it("uses a readable text token for inactive sign-in and feed view controls", () => {
+    expect(designSystem).toMatch(/\.auth-mode-switch button \{ color: var\(--snpl-body-text\); \}/);
+    expect(designSystem).toMatch(/\.view-switch button \{ color: var\(--snpl-body-text\); \}/);
+    for (const palette of palettes) {
+      const values = ["body-text", "tertiary"].map((token) => luminance(palette, token));
+      expect((Math.max(...values) + 0.05) / (Math.min(...values) + 0.05)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("keeps text hints in themed auth, recovery, profile, and comment inputs", () => {
+    const placeholderRule = designSystem.match(/\.auth-field input::placeholder,[^{}]+\{[^{}]+\}/)?.[0];
+    for (const selector of [
+      ".auth-field input", ".recovery-card input", ".profile-form-field input",
+      ".profile-form-field textarea", ".comment-form textarea", ".comment-edit-form textarea",
+    ]) {
+      expect(placeholderRule).toContain(`${selector}::placeholder`);
+    }
+    expect(placeholderRule).toContain("color: var(--snpl-placeholder); opacity: 1;");
+  });
+
+  it("pairs recovery text and requirements with the shared palette", () => {
+    expect(designSystem).toContain(".recovery-card .recovery-eyebrow,\n.recovery-card .recovery-back,");
+    expect(designSystem).toContain(".recovery-card .password-requirements strong { color: var(--snpl-teal-dark); }");
+    expect(designSystem).toMatch(/\.recovery-card \.password-requirements \{[^}]*background: var\(--snpl-soft\)/);
+    expect(designSystem).toMatch(/\.recovery-card \[role="alert"\] \{[^}]*color: var\(--snpl-danger-ink\); background: var\(--snpl-danger-surface\)/);
+  });
+
   it("keeps key foreground and background combinations readable in both modes", () => {
     for (const palette of palettes) {
       for (const [foreground, background] of [
         ["ink", "mint"], ["ink", "card"], ["muted", "card"], ["body-text", "soft"],
-        ["ink", "input"], ["placeholder", "input"], ["teal-dark", "card"],
+        ["ink", "input"], ["placeholder", "input"], ["teal-dark", "card"], ["teal-dark", "soft"],
         ["on-accent", "accent-fill"], ["on-accent", "accent-hover"], ["danger-ink", "danger-surface"],
       ]) {
         const values = [foreground, background].map((token) => luminance(palette, token));
