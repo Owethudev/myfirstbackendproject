@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Bookmark } from "lucide-react";
 import { listSavedProjects, setProjectSaved, type SavedProjectsResult } from "../services/bookmarkService.ts";
@@ -11,6 +11,7 @@ export function SavedProjectsPage() {
   const [loaded, setLoaded] = useState<{ key: string; result?: SavedProjectsResult; error?: string }>();
   const [removing, setRemoving] = useState<string>();
   const [actionError, setActionError] = useState("");
+  const heading = useRef<HTMLHeadingElement>(null);
   const key = `${page}:${revision}`;
   const retry = () => setRevision((value) => value + 1);
 
@@ -52,13 +53,13 @@ export function SavedProjectsPage() {
       </div>
       <section className="group-discovery-content" aria-labelledby="saved-projects-title">
         <div className="group-discovery-heading">
-          <h1 id="saved-projects-title">Saved projects</h1>
+          <h1 id="saved-projects-title" ref={heading} tabIndex={-1}>Saved projects</h1>
           <p>Only you can see these projects.</p>
         </div>
         {!current ? <StateSkeleton label="Loading saved projects…" layout="groups" count={3} /> : null}
         {current?.error ? (
           <StateNotice variant="error" title="Saved projects unavailable" message={current.error}>
-            <button className="group-filter-button" type="button" onClick={retry}>Try again</button>
+            <button className="group-filter-button" type="button" onClick={() => { heading.current?.focus(); retry(); }}>Try again</button>
           </StateNotice>
         ) : null}
         {actionError ? <p role="alert">{actionError}</p> : null}
