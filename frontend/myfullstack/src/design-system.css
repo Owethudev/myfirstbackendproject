@@ -485,6 +485,7 @@ select:focus-visible {
 .profile-drawer-backdrop { background: rgba(25, 49, 47, 0.34); }
 
 .admin-shell { color: var(--snpl-ink); background: var(--snpl-mint); }
+.admin-shell .admin-eyebrow { color: var(--snpl-teal-dark); }
 .admin-shell [class*="bg-white"],
 .admin-shell [class*="bg-[#FFF8F0]"] {
   border-color: var(--snpl-line);
@@ -837,8 +838,7 @@ select:focus-visible {
   background: var(--snpl-accent-fill);
 }
 :root[data-theme="dark"] .admin-shell [class*="border-[#2D1E2F]"] { border-color: var(--snpl-line); }
-:root[data-theme="dark"] .admin-shell [class*="text-red-"],
-:root[data-theme="dark"] .admin-shell [class*="text-[#EF476F]"] { color: var(--snpl-danger-ink); }
+:root[data-theme="dark"] .admin-shell [class*="text-red-"] { color: var(--snpl-danger-ink); }
 
 @media (forced-colors: active) {
   .header-theme-toggle { border-color: ButtonText; }

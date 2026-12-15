@@ -541,7 +541,7 @@ export function AdminDashboard() {
       <div className="mx-auto max-w-6xl">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-sm font-semibold uppercase tracking-[0.3em] text-[#EF476F]">
+            <p className="admin-eyebrow text-sm font-semibold uppercase tracking-[0.3em]">
               Admin
             </p>
             <h1 className="text-3xl font-semibold">Dashboard Home</h1>
