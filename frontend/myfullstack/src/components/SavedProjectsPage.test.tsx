@@ -103,3 +103,23 @@ it("returns to the previous page after removing the final saved project on a lat
   expect(vi.mocked(listSavedProjects).mock.calls.map(([page]) => page)).toEqual([1, 2, 2, 1]);
   expect(setProjectSaved).toHaveBeenCalledWith(laterProject._id, false);
 });
+
+it("keeps keyboard focus on Saved projects when retry removes the error button", async () => {
+  vi.mocked(listSavedProjects)
+    .mockRejectedValueOnce(new Error("Temporary connection failure"))
+    .mockResolvedValueOnce({ items: [project], hasNextPage: false });
+  render(<MemoryRouter><SavedProjectsPage /></MemoryRouter>);
+
+  const retry = await screen.findByRole("button", { name: "Try again" });
+  const heading = screen.getByRole("heading", { name: "Saved projects" });
+  retry.focus();
+  expect(retry).toHaveFocus();
+  fireEvent.click(retry);
+
+  expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+  expect(heading).toHaveFocus();
+  expect(await screen.findByRole("heading", { name: project.name })).toBeInTheDocument();
+  expect(heading).toHaveFocus();
+  expect(vi.mocked(listSavedProjects).mock.calls).toEqual([[1], [1]]);
+  expect(setProjectSaved).not.toHaveBeenCalled();
+});
