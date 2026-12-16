@@ -1,8 +1,18 @@
 # SNPLPORT
 
+**Live app:** [snplport.vercel.app](https://snplport.vercel.app/)
+
 SNPLPORT is a full-stack community platform built with React, TypeScript, Node.js, Express, and MongoDB. It allows users to register, verify their email, sign in, create and discover community projects, share upcoming events, manage profiles, and interact with an admin moderation dashboard.
 
 This project was built by Owethu Jezile as a full-stack learning and portfolio application that combines authentication, real-world API design, email workflows, and a polished frontend experience.
+
+## Try it without an account
+
+1. Open the [live app](https://snplport.vercel.app/) and select **Browse as a guest** on the sign-in screen. You can skip the welcome tour.
+2. Browse Projects and Events in the feed, explore [Groups](https://snplport.vercel.app/groups), or open [Tech Jobs](https://snplport.vercel.app/tech-jobs). Shared project links also open for guests. Posting, commenting, and saving projects require signing in; saved projects are private to your account.
+3. Visit [Support](https://snplport.vercel.app/support) or [FAQs](https://snplport.vercel.app/faq) for help.
+
+The public Tech Jobs feed uses Jobicy and links back to its listings. It does not scrape LinkedIn or collect applications. See [feed coverage and refresh behavior](docs/operations/tech-jobs.md).
 
 ## Overview
 
@@ -113,10 +123,10 @@ myfirstbackendproject/
 
 ## Environment Variables
 
-Create a `.env` file in the backend directory with the following values:
+Create a `.env` file in the backend directory with values for local development:
 
 ```env
-MONGO_URI=your_mongodb_connection_string
+MONGODB_URI=your_mongodb_connection_string
 JWT_SECRET=your_jwt_secret
 BACKEND_URL=http://localhost:8000
 FRONTEND_URL=http://localhost:5173
@@ -125,10 +135,12 @@ BREVO_API_URL=https://api.brevo.com/v3/smtp/email
 EMAIL_FROM="SNPL PORT <verified-sender@example.com>"
 EMAIL_API_TIMEOUT_MS=60000
 EMAIL_LOGO_URL=https://example.com/snpl-logo.png
-REDIS_URL=redis://localhost:6379
+# REDIS_URL=redis://localhost:6379
 PUBLIC_FEED_CACHE_TTL_SECONDS=60
-CORS_ORIGINS=https://snplport.netlify.app
+CORS_ORIGINS=http://localhost:5173
 ```
+
+Vite forwards local `/api` requests to `http://localhost:8000`. On Render, set `FRONTEND_URL=https://snplport.vercel.app` and `CORS_ORIGINS=https://snplport.vercel.app` for the production frontend. Do not copy the localhost allowlist into production. The Vercel deployment forwards `/api` to the Render API using its rewrite.
 
 > If your mail provider is not configured, the app will still run, but email delivery features may be limited.
 
