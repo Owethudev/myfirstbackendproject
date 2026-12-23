@@ -84,6 +84,33 @@ describe("GroupDiscoveryPage", () => {
     await waitFor(() => expect(apiClient.get).toHaveBeenLastCalledWith("/api/v1/groups?page=1&limit=12&search=weekend+walk&category=Outdoors", { signal: expect.any(AbortSignal) }));
   });
 
+  it("returns focus to the search field when clearing filters and keeps it through the refreshed results", async () => {
+    let finishClear!: (value: ReturnType<typeof pageResponse>) => void;
+    const pendingClear = new Promise<ReturnType<typeof pageResponse>>((resolve) => { finishClear = resolve; });
+    vi.mocked(apiClient.get)
+      .mockResolvedValueOnce(pageResponse())
+      .mockResolvedValueOnce(pageResponse(1, 0, []))
+      .mockReturnValueOnce(pendingClear);
+    renderPage();
+    await screen.findByRole("heading", { name: "Weekend hikers" });
+    const search = screen.getByRole("textbox", { name: "Search groups" });
+    const category = screen.getByRole("textbox", { name: "Filter by category" });
+    fireEvent.change(search, { target: { value: "missing group" } });
+    fireEvent.change(category, { target: { value: "Other" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    const clear = await screen.findByRole("button", { name: "Clear filters" });
+    clear.focus();
+    fireEvent.click(clear);
+    expect(search).toHaveFocus();
+    expect(search).toHaveValue("");
+    expect(category).toHaveValue("");
+    expect(screen.getByRole("status")).toHaveTextContent("Loading groups");
+    expect(apiClient.get).toHaveBeenLastCalledWith("/api/v1/groups?page=1&limit=12", { signal: expect.any(AbortSignal) });
+    finishClear(pageResponse());
+    expect(await screen.findByRole("heading", { name: "Weekend hikers" })).toBeInTheDocument();
+    expect(search).toHaveFocus();
+  });
+
   it("paginates using the API result and requests the next page", async () => {
     vi.mocked(apiClient.get).mockResolvedValue(pageResponse(1, 3));
     renderPage();

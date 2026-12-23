@@ -37,6 +37,7 @@ export function GroupDiscoveryPage() {
   const [loaded, setLoaded] = useState<{ key: string; result?: DiscoveryResponse; error?: string } | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const pageHeading = useRef<HTMLHeadingElement>(null);
+  const searchField = useRef<HTMLInputElement>(null);
   const requestKey = JSON.stringify({ page, search, category, refreshKey, view });
   const loading = loaded?.key !== requestKey;
   const result = loaded?.key === requestKey ? loaded.result ?? null : null;
@@ -88,6 +89,7 @@ export function GroupDiscoveryPage() {
     setSearch("");
     setCategory("");
     setPage(1);
+    searchField.current?.focus();
   };
 
   return (
@@ -115,7 +117,7 @@ export function GroupDiscoveryPage() {
         <form className="group-filter-form" onSubmit={applyFilters} role="search">
           <label htmlFor="group-search">Search groups</label>
           <div className="group-filter-controls">
-            <div className="group-search-input-wrap"><Search size={17} aria-hidden="true" /><input id="group-search" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="Search by group name" maxLength={80} /></div>
+            <div className="group-search-input-wrap"><Search size={17} aria-hidden="true" /><input id="group-search" ref={searchField} value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="Search by group name" maxLength={80} /></div>
             <label className="sr-only" htmlFor="group-category">Filter by category</label>
             <input id="group-category" value={categoryInput} onChange={(event) => setCategoryInput(event.target.value)} placeholder="Category" maxLength={64} />
             <button className="group-filter-button" type="submit">Search</button>
