@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
 import { getBookmarkStatuses, listSavedProjects, setProjectSaved } from "../services/bookmarkService.ts";
@@ -122,4 +122,57 @@ it("keeps keyboard focus on Saved projects when retry removes the error button",
   expect(heading).toHaveFocus();
   expect(vi.mocked(listSavedProjects).mock.calls).toEqual([[1], [1]]);
   expect(setProjectSaved).not.toHaveBeenCalled();
+});
+
+it("moves keyboard focus to the stable heading while a removal and list refresh are pending", async () => {
+  let finishRemoval!: () => void;
+  let finishRefresh!: (result: Awaited<ReturnType<typeof listSavedProjects>>) => void;
+  vi.mocked(listSavedProjects)
+    .mockResolvedValueOnce({ items: [project], hasNextPage: false })
+    .mockReturnValueOnce(new Promise((resolve) => { finishRefresh = resolve; }));
+  vi.mocked(setProjectSaved).mockReturnValueOnce(new Promise((resolve) => { finishRemoval = resolve; }));
+  render(<MemoryRouter><SavedProjectsPage /></MemoryRouter>);
+
+  const remove = await screen.findByRole("button", { name: "Remove Green gardens from saved projects" });
+  const heading = screen.getByRole("heading", { name: "Saved projects" });
+  remove.focus();
+  fireEvent.click(remove);
+  expect(heading).toHaveFocus();
+  expect(remove).toBeDisabled();
+  await act(async () => finishRemoval());
+  expect(screen.getByRole("status")).toHaveTextContent("Loading saved projects");
+  expect(heading).toHaveFocus();
+  await act(async () => finishRefresh({ items: [], hasNextPage: false }));
+  expect(screen.getByRole("heading", { name: "No saved projects yet" })).toBeInTheDocument();
+  expect(heading).toHaveFocus();
+  expect(setProjectSaved).toHaveBeenCalledExactlyOnceWith(project._id, false);
+});
+
+it("keeps focus on the page heading across next and previous saved-project pages", async () => {
+  const later = { ...project, _id: "2", name: "Later project" };
+  let finishNext!: (result: Awaited<ReturnType<typeof listSavedProjects>>) => void;
+  let finishPrevious!: (result: Awaited<ReturnType<typeof listSavedProjects>>) => void;
+  vi.mocked(listSavedProjects)
+    .mockResolvedValueOnce({ items: [project], hasNextPage: true })
+    .mockReturnValueOnce(new Promise((resolve) => { finishNext = resolve; }))
+    .mockReturnValueOnce(new Promise((resolve) => { finishPrevious = resolve; }));
+  render(<MemoryRouter><SavedProjectsPage /></MemoryRouter>);
+  const heading = screen.getByRole("heading", { name: "Saved projects" });
+  const next = await screen.findByRole("button", { name: "Next" });
+  next.focus();
+  fireEvent.click(next);
+  expect(heading).toHaveFocus();
+  expect(screen.getByRole("status")).toHaveTextContent("Loading saved projects");
+  await act(async () => finishNext({ items: [later], hasNextPage: false }));
+  expect(screen.getByRole("heading", { name: later.name })).toBeInTheDocument();
+  expect(heading).toHaveFocus();
+
+  const previous = screen.getByRole("button", { name: "Previous" });
+  previous.focus();
+  fireEvent.click(previous);
+  expect(heading).toHaveFocus();
+  await act(async () => finishPrevious({ items: [project], hasNextPage: true }));
+  expect(screen.getByRole("heading", { name: project.name })).toBeInTheDocument();
+  expect(heading).toHaveFocus();
+  expect(vi.mocked(listSavedProjects).mock.calls).toEqual([[1], [2], [1]]);
 });
