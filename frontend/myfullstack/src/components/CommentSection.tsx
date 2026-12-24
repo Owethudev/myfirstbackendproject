@@ -52,6 +52,9 @@ export function CommentSection({
   const [error, setError] = useState("");
   const commentToggle = useRef<HTMLButtonElement>(null);
   const commentList = useRef<HTMLUListElement>(null);
+  const editField = useRef<HTMLTextAreaElement>(null);
+  const focusEditor = useRef<string | null>(null);
+  const focusEditAction = useRef<string | null>(null);
 
   const loadComments = async (nextPage = 1) => {
     setLoading(true);
@@ -110,11 +113,17 @@ export function CommentSection({
   const saveEdit = async (commentId: string) => {
     const content = editDraft.trim();
     if (!content || content.length > MAX_COMMENT_LENGTH || saving) return;
+    // Keep focus on a persistent editor control while the Save button is disabled.
+    editField.current?.focus({ preventScroll: true });
     setSaving(true);
     setError("");
     try {
       const data = await apiClient.patch(`/api/v1/comments/${commentId}`, { content }) as { comment: CommentItem };
       setComments((current) => current.map((comment) => comment._id === commentId ? data.comment : comment));
+      // Do not pull focus back if the user navigated somewhere else during the request.
+      if (editField.current && document.activeElement === editField.current) {
+        focusEditAction.current = commentId;
+      }
       setEditingId(null);
       setEditDraft("");
     } catch (editError) {
@@ -202,14 +211,42 @@ export function CommentSection({
                     </div>
                     {editingId === comment._id ? (
                       <div className="comment-edit-form">
-                        <textarea aria-label="Edit comment" rows={2} maxLength={MAX_COMMENT_LENGTH} value={editDraft} onChange={(event) => setEditDraft(event.target.value)} />
+                        <textarea
+                          aria-label="Edit comment"
+                          rows={2}
+                          maxLength={MAX_COMMENT_LENGTH}
+                          value={editDraft}
+                          readOnly={saving}
+                          ref={(node) => {
+                            editField.current = node;
+                            if (node && focusEditor.current === comment._id) {
+                              focusEditor.current = null;
+                              node.focus({ preventScroll: true });
+                            }
+                          }}
+                          onChange={(event) => setEditDraft(event.target.value)}
+                        />
                         <button type="button" disabled={saving || !editDraft.trim()} onClick={() => void saveEdit(comment._id)}>{saving ? "Saving…" : "Save"}</button>
-                        <button type="button" disabled={saving} onClick={() => setEditingId(null)}>Cancel</button>
+                        <button type="button" disabled={saving} onClick={() => { focusEditAction.current = comment._id; setEditingId(null); setEditDraft(""); }}>Cancel</button>
                       </div>
                     ) : <p className="comment-text">{comment.content}</p>}
                     {isOwner && editingId !== comment._id ? (
                       <div className="comment-actions">
-                        <button type="button" onClick={() => { setEditingId(comment._id); setEditDraft(comment.content); }}>Edit</button>
+                        <button
+                          type="button"
+                          disabled={saving}
+                          ref={(node) => {
+                            if (node && !node.disabled && focusEditAction.current === comment._id) {
+                              focusEditAction.current = null;
+                              node.focus({ preventScroll: true });
+                            }
+                          }}
+                          onClick={() => {
+                            focusEditor.current = comment._id;
+                            setEditingId(comment._id);
+                            setEditDraft(comment.content);
+                          }}
+                        >Edit</button>
                         <button type="button" disabled={saving} onClick={() => void removeComment(comment._id)}>Delete</button>
                       </div>
                     ) : null}
