@@ -87,6 +87,38 @@ describe("CommentSection", () => {
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
 
+  it("keeps keyboard focus on the comment toggle when retrying a failed initial load", async () => {
+    vi.mocked(apiClient.get)
+      .mockRejectedValueOnce(new Error("Network unavailable"))
+      .mockResolvedValueOnce(asApiResponse({ items: [comment], currentPage: 1, hasNextPage: false, totalItems: 1 }));
+    render(<CommentSection postId="post-1" commentCount={1} user={null} onCountChange={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Comments (1)" }));
+    const retry = await screen.findByRole("button", { name: "Retry" });
+    retry.focus();
+    fireEvent.click(retry);
+    expect(screen.getByRole("button", { name: "Hide comments (1)" })).toHaveFocus();
+    expect(await screen.findByText(comment.content)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Hide comments (1)" })).toHaveFocus();
+  });
+
+  it("keeps focus within the comments when the last older page removes its button", async () => {
+    const olderComment = { ...comment, _id: "comment-2", content: "An earlier comment." };
+    vi.mocked(apiClient.get)
+      .mockResolvedValueOnce(asApiResponse({ items: [comment], currentPage: 1, hasNextPage: true, totalItems: 2 }))
+      .mockResolvedValueOnce(asApiResponse({ items: [olderComment], currentPage: 2, hasNextPage: false, totalItems: 2 }));
+    render(<CommentSection postId="post-1" commentCount={2} user={null} onCountChange={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Comments (2)" }));
+    const loadOlder = await screen.findByRole("button", { name: "Load older comments" });
+    loadOlder.focus();
+    fireEvent.click(loadOlder);
+    expect(screen.getByRole("list")).toHaveFocus();
+    expect(await screen.findByText(olderComment.content)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Load older comments" })).not.toBeInTheDocument();
+    expect(screen.getByText(comment.content)).toBeInTheDocument();
+    expect(screen.getByRole("list")).toHaveFocus();
+    expect(apiClient.get).toHaveBeenLastCalledWith("/api/v1/posts/post-1/comments?page=2&limit=20");
+  });
+
   it("does not show edit or delete controls for another user's comment", async () => {
     vi.mocked(apiClient.get).mockResolvedValue(asApiResponse({ items: [comment], currentPage: 1, hasNextPage: false, totalItems: 1 }));
     render(<CommentSection postId="post-1" commentCount={1} user={{ ...user, id: "other-user" }} onCountChange={() => {}} />);
