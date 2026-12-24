@@ -53,6 +53,8 @@ export function CommentSection({
   const commentToggle = useRef<HTMLButtonElement>(null);
   const commentList = useRef<HTMLUListElement>(null);
   const editField = useRef<HTMLTextAreaElement>(null);
+  const commentField = useRef<HTMLTextAreaElement>(null);
+  const focusDeleteAction = useRef<string | null>(null);
   const focusEditor = useRef<string | null>(null);
   const focusEditAction = useRef<string | null>(null);
 
@@ -95,6 +97,7 @@ export function CommentSection({
     event.preventDefault();
     const content = draft.trim();
     if (!content || content.length > MAX_COMMENT_LENGTH || saving) return;
+    commentField.current?.focus({ preventScroll: true });
     setSaving(true);
     setError("");
     try {
@@ -135,13 +138,19 @@ export function CommentSection({
 
   const removeComment = async (commentId: string) => {
     if (saving) return;
+    // The action may disappear or be disabled; keep focus on the persistent list.
+    commentList.current?.focus({ preventScroll: true });
     setSaving(true);
     setError("");
     try {
       const data = await apiClient.del(`/api/v1/comments/${commentId}`) as { commentCount: number };
       setComments((current) => current.filter((comment) => comment._id !== commentId));
       onCountChange(postId, data.commentCount ?? Math.max(0, commentCount - 1));
+      if (comments.length === 1 && !hasNextPage && document.activeElement === commentList.current) {
+        commentToggle.current?.focus({ preventScroll: true });
+      }
     } catch (deleteError) {
+      if (document.activeElement === commentList.current) focusDeleteAction.current = commentId;
       setError(deleteError instanceof Error ? deleteError.message : "Comment could not be deleted.");
     } finally {
       setSaving(false);
@@ -178,7 +187,9 @@ export function CommentSection({
                 placeholder="Share a thoughtful comment"
                 rows={2}
                 required
-                disabled={saving || (loading && !hasLoaded)}
+                ref={commentField}
+                readOnly={saving}
+                disabled={loading && !hasLoaded}
               />
               <div className="comment-form-footer">
                 <span>{draft.trim().length}/{MAX_COMMENT_LENGTH}</span>
@@ -247,7 +258,17 @@ export function CommentSection({
                             setEditDraft(comment.content);
                           }}
                         >Edit</button>
-                        <button type="button" disabled={saving} onClick={() => void removeComment(comment._id)}>Delete</button>
+                        <button
+                          type="button"
+                          disabled={saving}
+                          ref={(node) => {
+                            if (node && !node.disabled && focusDeleteAction.current === comment._id) {
+                              focusDeleteAction.current = null;
+                              node.focus({ preventScroll: true });
+                            }
+                          }}
+                          onClick={() => void removeComment(comment._id)}
+                        >Delete</button>
                       </div>
                     ) : null}
                   </div>
