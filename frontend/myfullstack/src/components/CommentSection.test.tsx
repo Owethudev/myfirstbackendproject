@@ -119,6 +119,75 @@ describe("CommentSection", () => {
     expect(apiClient.get).toHaveBeenLastCalledWith("/api/v1/posts/post-1/comments?page=2&limit=20");
   });
 
+  it("focuses the editor and returns focus to the same comment when cancelled", async () => {
+    const other = { ...comment, _id: "comment-2", content: "Another comment." };
+    vi.mocked(apiClient.get).mockResolvedValue(asApiResponse({ items: [comment, other], currentPage: 1, hasNextPage: false, totalItems: 2 }));
+    render(<CommentSection postId="post-1" commentCount={2} user={user} onCountChange={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Comments (2)" }));
+    await screen.findByText(other.content);
+    const edit = screen.getAllByRole("button", { name: "Edit" })[1];
+    edit.focus();
+    fireEvent.click(edit);
+    const editor = screen.getByRole("textbox", { name: "Edit comment" });
+    expect(editor).toHaveFocus();
+    expect(editor).toHaveValue(other.content);
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    cancel.focus();
+    fireEvent.click(cancel);
+    expect(screen.getAllByRole("button", { name: "Edit" })[1]).toHaveFocus();
+    expect(screen.getByText(other.content)).toBeInTheDocument();
+    expect(apiClient.patch).not.toHaveBeenCalled();
+  });
+
+  it("restores the edit action after saving without stealing focus if the user moves away", async () => {
+    vi.mocked(apiClient.get).mockResolvedValue(asApiResponse({ items: [comment], currentPage: 1, hasNextPage: false, totalItems: 1 }));
+    let finish: ((value: unknown) => void) | undefined;
+    vi.mocked(apiClient.patch).mockImplementation(() => new Promise((resolve) => { finish = (value) => resolve(asApiResponse(value)); }));
+    render(<CommentSection postId="post-1" commentCount={1} user={user} onCountChange={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Comments (1)" }));
+    await screen.findByText(comment.content);
+    for (const moveAway of [false, true]) {
+      const edit = screen.getByRole("button", { name: "Edit" });
+      edit.focus();
+      fireEvent.click(edit);
+      const editor = screen.getByRole("textbox", { name: "Edit comment" });
+      fireEvent.change(editor, { target: { value: moveAway ? "Second edit" : "First edit" } });
+      const save = screen.getByRole("button", { name: "Save" });
+      save.focus();
+      fireEvent.click(save);
+      expect(editor).toHaveFocus();
+      const toggle = screen.getByRole("button", { name: "Hide comments (1)" });
+      if (moveAway) toggle.focus();
+      finish?.({ comment: { ...comment, content: moveAway ? "Second edit" : "First edit" } });
+      await screen.findByText(moveAway ? "Second edit" : "First edit");
+      expect(moveAway ? toggle : screen.getByRole("button", { name: "Edit" })).toHaveFocus();
+    }
+    expect(apiClient.patch).toHaveBeenCalledTimes(2);
+  });
+
+  it("retains the focused draft on save failure and prevents switching editors mid-save", async () => {
+    const other = { ...comment, _id: "comment-2", content: "Another comment." };
+    vi.mocked(apiClient.get).mockResolvedValue(asApiResponse({ items: [comment, other], currentPage: 1, hasNextPage: false, totalItems: 2 }));
+    let fail: ((error: Error) => void) | undefined;
+    vi.mocked(apiClient.patch).mockImplementation(() => new Promise((_resolve, reject) => { fail = reject; }));
+    render(<CommentSection postId="post-1" commentCount={2} user={user} onCountChange={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Comments (2)" }));
+    await screen.findByText(other.content);
+    fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[0]);
+    const editor = screen.getByRole("textbox", { name: "Edit comment" });
+    fireEvent.change(editor, { target: { value: "Unsaved draft" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(editor).toHaveAttribute("readonly");
+    expect(screen.getByRole("button", { name: "Edit" })).toBeDisabled();
+    fail?.(new Error("Unable to save"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Unable to save");
+    expect(editor).toHaveFocus();
+    expect(editor).toHaveValue("Unsaved draft");
+    expect(editor).not.toHaveAttribute("readonly");
+    expect(screen.getByRole("button", { name: "Edit" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+  });
+
   it("does not show edit or delete controls for another user's comment", async () => {
     vi.mocked(apiClient.get).mockResolvedValue(asApiResponse({ items: [comment], currentPage: 1, hasNextPage: false, totalItems: 1 }));
     render(<CommentSection postId="post-1" commentCount={1} user={{ ...user, id: "other-user" }} onCountChange={() => {}} />);
