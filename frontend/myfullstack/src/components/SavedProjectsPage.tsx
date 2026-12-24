@@ -14,6 +14,10 @@ export function SavedProjectsPage() {
   const heading = useRef<HTMLHeadingElement>(null);
   const key = `${page}:${revision}`;
   const retry = () => setRevision((value) => value + 1);
+  const navigatePage = (nextPage: number) => {
+    heading.current?.focus();
+    setPage(nextPage);
+  };
 
   useEffect(() => {
     let active = true;
@@ -32,6 +36,8 @@ export function SavedProjectsPage() {
 
   async function remove(postId: string) {
     if (removing) return;
+    // The focused button is disabled during removal and disappears during the refresh.
+    heading.current?.focus();
     setRemoving(postId);
     setActionError("");
     try {
@@ -83,9 +89,9 @@ export function SavedProjectsPage() {
             })}
           </div>
           {page > 1 || current.result.hasNextPage ? <nav className="group-pagination" aria-label="Saved project pages">
-            <button type="button" disabled={page === 1 || Boolean(removing)} onClick={() => setPage(page - 1)}>Previous</button>
+            <button type="button" disabled={page === 1 || Boolean(removing)} onClick={() => navigatePage(page - 1)}>Previous</button>
             <span>Page {page}</span>
-            <button type="button" disabled={!current.result.hasNextPage || Boolean(removing)} onClick={() => setPage(page + 1)}>Next</button>
+            <button type="button" disabled={!current.result.hasNextPage || Boolean(removing)} onClick={() => navigatePage(page + 1)}>Next</button>
           </nav> : null}
         </> : null}
       </section>
