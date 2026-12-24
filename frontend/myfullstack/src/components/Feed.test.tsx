@@ -172,7 +172,7 @@ describe("project feed card", () => {
     const save = vi.spyOn(bookmarkService, "setProjectSaved").mockResolvedValue(undefined);
     const commentPage = {
       success: true,
-      items: [{ _id: "comment-1", author: { id: "reviewer", username: "Reviewer" }, content: "Great idea.", createdAt: "2026-12-01" }],
+      items: [{ _id: "comment-1", post: project._id, author: { id: "reviewer", username: "Reviewer" }, content: "Great idea.", createdAt: "2026-12-01", updatedAt: "2026-12-01" }],
       currentPage: 1,
       totalItems: 1,
       hasNextPage: false,

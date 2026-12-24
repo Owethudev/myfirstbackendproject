@@ -10,6 +10,7 @@ const MAX_COMMENT_LENGTH = Number.isInteger(configuredMaxLength) && configuredMa
   : 1000;
 
 type CommentsPage = {
+  success?: boolean;
   items: CommentItem[];
   currentPage: number;
   hasNextPage: boolean;
@@ -23,6 +24,21 @@ type CommentSectionProps = {
   onCountChange: (postId: string, count: number) => void;
   actions?: ReactNode;
 };
+
+// JSON responses are untyped at runtime. Never render an incomplete comment.
+const isComment = (value: unknown, postId: string): value is CommentItem => {
+  if (!value || typeof value !== "object") return false;
+  const comment = value as Partial<CommentItem>;
+  return typeof comment._id === "string" && Boolean(comment._id.trim())
+    && comment.post === postId
+    && typeof comment.content === "string"
+    && typeof comment.createdAt === "string"
+    && typeof comment.updatedAt === "string"
+    && typeof comment.author?.id === "string"
+    && typeof comment.author?.username === "string";
+};
+
+const UNCONFIRMED_POST = "Your comment could not be confirmed. Refresh the comments and check whether it was posted before trying again.";
 
 const initials = (username: string) =>
   username.slice(0, 2).toUpperCase() || "?";
@@ -50,6 +66,7 @@ export function CommentSection({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState("");
   const [error, setError] = useState("");
+  const [refreshRequired, setRefreshRequired] = useState(false);
   const commentToggle = useRef<HTMLButtonElement>(null);
   const commentList = useRef<HTMLUListElement>(null);
   const editField = useRef<HTMLTextAreaElement>(null);
@@ -66,10 +83,12 @@ export function CommentSection({
         `/api/v1/posts/${postId}/comments?page=${nextPage}&limit=${PAGE_SIZE}`,
       ) as CommentsPage;
       if (
+        data?.success === false ||
         !Array.isArray(data?.items) ||
-        typeof data.currentPage !== "number" ||
+        !data.items.every((item) => isComment(item, postId)) ||
+        data.currentPage !== nextPage ||
         typeof data.hasNextPage !== "boolean" ||
-        typeof data.totalItems !== "number"
+        !Number.isSafeInteger(data.totalItems) || data.totalItems < 0
       ) {
         throw new Error("Comments could not load. Please try again.");
       }
@@ -79,6 +98,7 @@ export function CommentSection({
       setPage(data.currentPage);
       setHasNextPage(data.hasNextPage);
       setHasLoaded(true);
+      if (nextPage === 1) setRefreshRequired(false);
       onCountChange(postId, data.totalItems);
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : "Comments could not load.");
@@ -96,12 +116,18 @@ export function CommentSection({
   const submitComment = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const content = draft.trim();
-    if (!content || content.length > MAX_COMMENT_LENGTH || saving) return;
+    if (!content || content.length > MAX_COMMENT_LENGTH || saving || refreshRequired) return;
     commentField.current?.focus({ preventScroll: true });
     setSaving(true);
     setError("");
     try {
-      const data = await apiClient.post(`/api/v1/posts/${postId}/comments`, { content }) as { comment: CommentItem; commentCount: number };
+      const data = await apiClient.post(`/api/v1/posts/${postId}/comments`, { content }) as { success?: boolean; comment: CommentItem; commentCount: number };
+      if (data?.success === false || !isComment(data?.comment, postId)
+        || data.comment.content !== content || data.comment.author.id !== user?.id
+        || !Number.isSafeInteger(data.commentCount) || data.commentCount < 1) {
+        setRefreshRequired(true);
+        throw new Error(UNCONFIRMED_POST);
+      }
       setComments((current) => [data.comment, ...current]);
       setDraft("");
       setHasLoaded(true);
@@ -121,7 +147,12 @@ export function CommentSection({
     setSaving(true);
     setError("");
     try {
-      const data = await apiClient.patch(`/api/v1/comments/${commentId}`, { content }) as { comment: CommentItem };
+      const data = await apiClient.patch(`/api/v1/comments/${commentId}`, { content }) as { success?: boolean; comment: CommentItem };
+      if (data?.success === false || !isComment(data?.comment, postId)
+        || data.comment._id !== commentId || data.comment.content !== content
+        || data.comment.author.id !== user?.id) {
+        throw new Error("Your comment edit could not be confirmed. Your draft has been kept.");
+      }
       setComments((current) => current.map((comment) => comment._id === commentId ? data.comment : comment));
       // Do not pull focus back if the user navigated somewhere else during the request.
       if (editField.current && document.activeElement === editField.current) {
@@ -193,21 +224,22 @@ export function CommentSection({
               />
               <div className="comment-form-footer">
                 <span>{draft.trim().length}/{MAX_COMMENT_LENGTH}</span>
-                <button type="submit" disabled={saving || !draft.trim() || draft.trim().length > MAX_COMMENT_LENGTH}>
+                <button type="submit" disabled={saving || refreshRequired || !draft.trim() || draft.trim().length > MAX_COMMENT_LENGTH}>
                   {saving ? "Posting…" : "Comment"}
                 </button>
               </div>
             </form>
           ) : <p className="comment-sign-in">Sign in to join the conversation.</p>}
 
-          {error ? (
+          {error || refreshRequired ? (
             <div className="comment-error" role="alert">
-              <span>{error}</span>
-              {!hasLoaded ? <button type="button" onClick={() => { commentToggle.current?.focus({ preventScroll: true }); void loadComments(); }}>Retry</button> : null}
+              <span>{error || UNCONFIRMED_POST}</span>
+              {refreshRequired ? <button type="button" disabled={loading || saving} onClick={() => { commentToggle.current?.focus({ preventScroll: true }); void loadComments(); }}>Refresh comments</button>
+                : !hasLoaded ? <button type="button" onClick={() => { commentToggle.current?.focus({ preventScroll: true }); void loadComments(); }}>Retry</button> : null}
             </div>
           ) : null}
           {loading && !hasLoaded ? <p className="comment-state" role="status">Loading comments…</p> : null}
-          {hasLoaded && comments.length === 0 && !error ? <p className="comment-state">No comments yet. Start the conversation.</p> : null}
+          {hasLoaded && comments.length === 0 && !error && !refreshRequired ? <p className="comment-state">No comments yet. Start the conversation.</p> : null}
 
           <ul className="comment-list" ref={commentList} tabIndex={-1} aria-label="Comments">
             {comments.map((comment) => {
@@ -277,7 +309,7 @@ export function CommentSection({
             })}
           </ul>
           {hasNextPage ? (
-            <button type="button" className="comment-load-more" disabled={loading} onClick={() => { commentList.current?.focus({ preventScroll: true }); void loadComments(page + 1); }}>
+            <button type="button" className="comment-load-more" disabled={loading || refreshRequired} onClick={() => { commentList.current?.focus({ preventScroll: true }); void loadComments(page + 1); }}>
               {loading ? "Loading…" : "Load older comments"}
             </button>
           ) : null}

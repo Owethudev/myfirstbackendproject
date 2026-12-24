@@ -261,6 +261,68 @@ describe("CommentSection", () => {
     expect(screen.getByRole("button", { name: "Hide comments (1)" })).toHaveFocus();
   });
 
+  it("rejects malformed comment lists and recovers on retry", async () => {
+    vi.mocked(apiClient.get)
+      .mockResolvedValueOnce(asApiResponse({ items: [{ ...comment, author: null }], currentPage: 1, hasNextPage: false, totalItems: 1 }))
+      .mockResolvedValueOnce(asApiResponse({ items: [comment], currentPage: 1, hasNextPage: false, totalItems: 1 }));
+    const onCountChange = vi.fn();
+    render(<CommentSection postId="post-1" commentCount={1} user={null} onCountChange={onCountChange} />);
+    fireEvent.click(screen.getByRole("button", { name: "Comments (1)" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Comments could not load");
+    expect(onCountChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText(comment.content)).toBeInTheDocument();
+    expect(onCountChange).toHaveBeenCalledWith("post-1", 1);
+  });
+
+  it("retains the draft and prevents repeated posting until an incomplete receipt is checked", async () => {
+    vi.mocked(apiClient.get)
+      .mockResolvedValueOnce(asApiResponse({ items: [], currentPage: 1, hasNextPage: false, totalItems: 0 }))
+      .mockRejectedValueOnce(new Error("Refresh failed"))
+      .mockResolvedValueOnce(asApiResponse({ items: [{ ...comment, content: "First draft" }], currentPage: 1, hasNextPage: false, totalItems: 1 }));
+    vi.mocked(apiClient.post).mockResolvedValue(asApiResponse({ success: true }));
+    const onCountChange = vi.fn();
+    render(<CommentSection postId="post-1" commentCount={0} user={user} onCountChange={onCountChange} />);
+    fireEvent.click(screen.getByRole("button", { name: "Comments (0)" }));
+    await screen.findByText("No comments yet. Start the conversation.");
+    const input = screen.getByRole("textbox", { name: "Write a comment" });
+    fireEvent.change(input, { target: { value: "First draft" } });
+    fireEvent.click(screen.getByRole("button", { name: "Comment" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("could not be confirmed");
+    expect(input).toHaveValue("First draft");
+    expect(screen.getByRole("button", { name: "Comment" })).toBeDisabled();
+    expect(onCountChange).toHaveBeenLastCalledWith("post-1", 0);
+    fireEvent.click(screen.getByRole("button", { name: "Refresh comments" }));
+    expect(await screen.findByText("Refresh failed")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Comment" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh comments" }));
+    expect(await screen.findByText("First draft", { selector: ".comment-text" })).toBeInTheDocument();
+    expect(input).toHaveValue("First draft");
+    expect(onCountChange).toHaveBeenLastCalledWith("post-1", 1);
+    expect(screen.getByRole("button", { name: "Comment" })).toBeEnabled();
+    expect(apiClient.post).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not replace a comment with an incomplete or mismatched edit receipt", async () => {
+    vi.mocked(apiClient.get).mockResolvedValue(asApiResponse({ items: [comment], currentPage: 1, hasNextPage: false, totalItems: 1 }));
+    vi.mocked(apiClient.patch)
+      .mockResolvedValueOnce(asApiResponse({ comment: { ...comment, _id: "different-comment", content: "Edited draft" } }))
+      .mockResolvedValueOnce(asApiResponse({ comment: { ...comment, content: "Edited draft" } }));
+    render(<CommentSection postId="post-1" commentCount={1} user={user} onCountChange={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Comments (1)" }));
+    await screen.findByText(comment.content);
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const editor = screen.getByRole("textbox", { name: "Edit comment" });
+    fireEvent.change(editor, { target: { value: "Edited draft" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("could not be confirmed");
+    expect(editor).toHaveFocus();
+    expect(editor).toHaveValue("Edited draft");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Edited draft", { selector: ".comment-text" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit" })).toHaveFocus();
+  });
+
   it("does not show edit or delete controls for another user's comment", async () => {
     vi.mocked(apiClient.get).mockResolvedValue(asApiResponse({ items: [comment], currentPage: 1, hasNextPage: false, totalItems: 1 }));
     render(<CommentSection postId="post-1" commentCount={1} user={{ ...user, id: "other-user" }} onCountChange={() => {}} />);
