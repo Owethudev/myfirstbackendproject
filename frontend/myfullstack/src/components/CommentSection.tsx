@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { MessageCircle } from "lucide-react";
 import { apiClient } from "../services/apiClient.ts";
 import type { CommentItem, UserProfile } from "../types.ts";
@@ -50,6 +50,8 @@ export function CommentSection({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState("");
   const [error, setError] = useState("");
+  const commentToggle = useRef<HTMLButtonElement>(null);
+  const commentList = useRef<HTMLUListElement>(null);
 
   const loadComments = async (nextPage = 1) => {
     setLoading(true);
@@ -141,6 +143,7 @@ export function CommentSection({
     <button
       type="button"
       className="comment-toggle"
+      ref={commentToggle}
       onClick={toggle}
       aria-label={`${isOpen ? "Hide comments" : "Comments"} (${commentCount})`}
       aria-expanded={isOpen}
@@ -180,13 +183,13 @@ export function CommentSection({
           {error ? (
             <div className="comment-error" role="alert">
               <span>{error}</span>
-              {!hasLoaded ? <button type="button" onClick={() => void loadComments()}>Retry</button> : null}
+              {!hasLoaded ? <button type="button" onClick={() => { commentToggle.current?.focus({ preventScroll: true }); void loadComments(); }}>Retry</button> : null}
             </div>
           ) : null}
           {loading && !hasLoaded ? <p className="comment-state" role="status">Loading comments…</p> : null}
           {hasLoaded && comments.length === 0 && !error ? <p className="comment-state">No comments yet. Start the conversation.</p> : null}
 
-          <ul className="comment-list">
+          <ul className="comment-list" ref={commentList} tabIndex={-1} aria-label="Comments">
             {comments.map((comment) => {
               const isOwner = user?.id === comment.author.id;
               return (
@@ -216,7 +219,7 @@ export function CommentSection({
             })}
           </ul>
           {hasNextPage ? (
-            <button type="button" className="comment-load-more" disabled={loading} onClick={() => void loadComments(page + 1)}>
+            <button type="button" className="comment-load-more" disabled={loading} onClick={() => { commentList.current?.focus({ preventScroll: true }); void loadComments(page + 1); }}>
               {loading ? "Loading…" : "Load older comments"}
             </button>
           ) : null}
