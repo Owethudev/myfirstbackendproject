@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppRoutes } from "../App.tsx";
+import { ProjectDetailsPage } from "./ProjectDetailsPage.tsx";
 
 const id = "507f1f77bcf86cd799439012";
 const project = {
@@ -13,6 +14,11 @@ const project = {
 };
 const renderLink = (projectId = id) => render(
   <MemoryRouter initialEntries={[`/projects/${projectId}`]}><AppRoutes /></MemoryRouter>,
+);
+const renderDetails = () => render(
+  <MemoryRouter initialEntries={[`/projects/${id}`]}>
+    <Routes><Route path="/projects/:projectId" element={<ProjectDetailsPage user={null} onBrowseFeed={vi.fn()} />} /></Routes>
+  </MemoryRouter>,
 );
 const reply = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
 
@@ -86,6 +92,55 @@ describe("public project permalink", () => {
     expect(field.selectionStart).toBe(0);
     expect(field.selectionEnd).toBe(field.value.length);
     expect(screen.queryByText("Copied to clipboard")).not.toBeInTheDocument();
+  });
+
+  it("keeps a slow first shared-link request alive and explains the cold-start wait", async () => {
+    vi.useFakeTimers();
+    let finish!: (response: Response) => void;
+    const fetcher = vi.fn((_url: string, options: RequestInit) => new Promise<Response>((resolve, reject) => {
+      finish = resolve;
+      options.signal?.addEventListener("abort", () => reject(options.signal?.reason), { once: true });
+    }));
+    vi.stubGlobal("fetch", fetcher);
+    renderDetails();
+    expect(screen.getByRole("status")).toHaveTextContent("Loading project");
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(fetcher.mock.calls[0][1].signal?.aborted).toBe(false);
+    expect(screen.getByRole("status")).toHaveTextContent(/still loading this project/i);
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+    await act(async () => finish(reply({ post: project })));
+    expect(screen.getByRole("heading", { name: project.name })).toBeInTheDocument();
+    expect(screen.queryByText(/still loading this project/i)).not.toBeInTheDocument();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("bounds the initial and retry requests, and cancels a pending request on unmount", async () => {
+    vi.useFakeTimers();
+    const fetcher = vi.fn((_url: string, options: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      options.signal?.addEventListener("abort", () => reject(options.signal?.reason), { once: true });
+    }));
+    vi.stubGlobal("fetch", fetcher);
+    const first = renderDetails();
+    await act(() => vi.advanceTimersByTimeAsync(59_999));
+    expect(fetcher.mock.calls[0][1].signal?.aborted).toBe(false);
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(fetcher.mock.calls[0][1].signal?.aborted).toBe(true);
+    const retry = screen.getByRole("button", { name: "Try again" });
+    fireEvent.click(retry);
+    expect(screen.getByRole("status")).toHaveTextContent("Loading project…");
+    await act(() => vi.advanceTimersByTimeAsync(14_999));
+    expect(fetcher.mock.calls[1][1].signal?.aborted).toBe(false);
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(fetcher.mock.calls[1][1].signal?.aborted).toBe(true);
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    first.unmount();
+
+    const second = renderDetails();
+    second.unmount();
+    expect(fetcher.mock.calls[2][1].signal?.aborted).toBe(true);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(vi.getTimerCount()).toBe(0);
+    expect(fetcher).toHaveBeenCalledTimes(3);
   });
 
   it("shows a not-found view for a missing project", async () => {

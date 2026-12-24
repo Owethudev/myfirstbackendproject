@@ -1,7 +1,7 @@
 import { Copy } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { buildApiUrl, parseJsonResponse, withCommunityRequestDeadline } from "../api.ts";
+import { buildApiUrl, COMMUNITY_REQUEST_TIMEOUT_MS, parseJsonResponse, withCommunityRequestDeadline } from "../api.ts";
 import { getSafeExternalUrl } from "../utils.ts";
 import type { PostItem, UserProfile } from "../types.ts";
 import { CommentSection } from "./CommentSection.tsx";
@@ -13,7 +13,9 @@ type ProjectResult =
   | { kind: "error" }
   | { kind: "ready"; post: PostItem };
 
-const queryProject = (id: string) => withCommunityRequestDeadline(async (signal): Promise<ProjectResult> => {
+const PROJECT_STARTUP_TIMEOUT_MS = 60_000;
+
+const queryProject = (id: string, timeoutMs: number, parentSignal: AbortSignal) => withCommunityRequestDeadline(async (signal): Promise<ProjectResult> => {
   if (!/^[a-f0-9]{24}$/i.test(id)) return { kind: "missing" };
   const response = await fetch(buildApiUrl(`/api/v1/posts/public/${encodeURIComponent(id)}`), { signal });
   if (response.status === 404) return { kind: "missing" };
@@ -25,7 +27,7 @@ const queryProject = (id: string) => withCommunityRequestDeadline(async (signal)
     return { kind: "error" };
   }
   return { kind: "ready", post };
-});
+}, timeoutMs, parentSignal);
 
 export function ProjectDetailsPage({ user, onBrowseFeed }: {
   user: UserProfile | null;
@@ -34,18 +36,26 @@ export function ProjectDetailsPage({ user, onBrowseFeed }: {
   const { projectId = "" } = useParams();
   const detailsRegion = useRef<HTMLElement>(null);
   const [attempt, setAttempt] = useState(0);
+  const [slowRequestKey, setSlowRequestKey] = useState<string>();
   const [result, setResult] = useState<{ key: string; result: ProjectResult } | null>(null);
   const requestKey = `${projectId}:${attempt}`;
   const view = result?.key === requestKey ? result.result : null;
 
   useEffect(() => {
-    let active = true;
-    void queryProject(projectId).then(
-      (value) => { if (active) setResult({ key: requestKey, result: value }); },
-      () => { if (active) setResult({ key: requestKey, result: { kind: "error" } }); },
-    );
-    return () => { active = false; };
-  }, [projectId, requestKey]);
+    const controller = new AbortController();
+    // A shared link can be a visitor's first request to an idle backend.
+    const startupTimer = attempt === 0
+      ? window.setTimeout(() => setSlowRequestKey(requestKey), COMMUNITY_REQUEST_TIMEOUT_MS)
+      : undefined;
+    void queryProject(projectId, attempt === 0 ? PROJECT_STARTUP_TIMEOUT_MS : COMMUNITY_REQUEST_TIMEOUT_MS, controller.signal).then(
+      (value) => { if (!controller.signal.aborted) setResult({ key: requestKey, result: value }); },
+      () => { if (!controller.signal.aborted) setResult({ key: requestKey, result: { kind: "error" } }); },
+    ).finally(() => window.clearTimeout(startupTimer));
+    return () => {
+      window.clearTimeout(startupTimer);
+      controller.abort();
+    };
+  }, [projectId, requestKey, attempt]);
 
   const pageTitle = view?.kind === "ready" ? view.post.name
     : view?.kind === "missing" ? "Project not found"
@@ -63,7 +73,9 @@ export function ProjectDetailsPage({ user, onBrowseFeed }: {
         <Link to="/" onClick={() => { if (!user) onBrowseFeed(); }}>← Back to the feed</Link>
       </div>
       <section ref={detailsRegion} className="group-discovery-content" aria-label="Project details" tabIndex={-1}>
-        {view === null ? <StateSkeleton label="Loading project…" /> : null}
+        {view === null ? <StateSkeleton label={attempt === 0 && slowRequestKey === requestKey
+          ? "Still loading this project. The server may be starting up after being idle."
+          : "Loading project…"} /> : null}
         {view?.kind === "missing" ? (
           <StateNotice title="Project not found" message="This project may have been removed or the link may be incorrect." variant="missing" heading="h1" />
         ) : null}
