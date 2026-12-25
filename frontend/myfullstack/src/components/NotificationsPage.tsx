@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Bell, Check } from "lucide-react";
 import { apiClient } from "../services/apiClient.ts";
 import type { UserProfile } from "../types.ts";
@@ -18,6 +18,36 @@ type NotificationItem = {
 
 type NotificationResponse = { data: NotificationItem[]; unreadCount: number };
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isNonemptyText(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+function isNotification(value: unknown): value is NotificationItem {
+  return isRecord(value)
+    && isNonemptyText(value.id)
+    && ["GROUP_INVITATION", "GROUP_MEMBERSHIP_REQUEST", "GROUP_DELETION_CONSENT", "GROUP_DELETION_UPDATE", "GROUP_REIMBURSEMENT_COMPLETE"].some((type) => type === value.type)
+    && isNonemptyText(value.title) && isNonemptyText(value.message)
+    && (value.group === null || (isRecord(value.group) && isNonemptyText(value.group.id) && isNonemptyText(value.group.name)))
+    && (value.invitationId === null || isNonemptyText(value.invitationId))
+    && (value.deletionRequestId === null || isNonemptyText(value.deletionRequestId))
+    && typeof value.read === "boolean"
+    && typeof value.createdAt === "string" && Number.isFinite(Date.parse(value.createdAt));
+}
+
+function parseNotifications(value: unknown): NotificationResponse {
+  if (!isRecord(value) || value.success === false
+    || !Array.isArray(value.data) || !value.data.every(isNotification)
+    || typeof value.unreadCount !== "number" || !Number.isSafeInteger(value.unreadCount) || value.unreadCount < 0
+    || new Set(value.data.map((item) => item.id)).size !== value.data.length) {
+    throw new Error("The notifications list couldn’t load correctly. Please try again.");
+  }
+  return { data: value.data, unreadCount: value.unreadCount };
+}
+
 export function NotificationsPage({ user }: { user: UserProfile }) {
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -26,10 +56,12 @@ export function NotificationsPage({ user }: { user: UserProfile }) {
   const [error, setError] = useState("");
   const [actionMessage, setActionMessage] = useState("");
   const [busyId, setBusyId] = useState("");
+  const pageHeading = useRef<HTMLHeadingElement>(null);
+  const actionsLocked = loading || Boolean(error) || Boolean(busyId);
 
   const refresh = async () => {
     try {
-      const result = await apiClient.get("/api/v1/notifications") as NotificationResponse;
+      const result = parseNotifications(await apiClient.get("/api/v1/notifications"));
       if (result.unreadCount > 0) {
         await apiClient.patch("/api/v1/notifications/read", {});
         setItems(result.data.map((item) => ({ ...item, read: true })));
@@ -53,7 +85,7 @@ export function NotificationsPage({ user }: { user: UserProfile }) {
       try {
         const response = await apiClient.get("/api/v1/notifications");
         if (!active) return;
-        const result = response as NotificationResponse;
+        const result = parseNotifications(response);
         setItems(result.data);
         setUnreadCount(result.unreadCount);
         if (result.unreadCount > 0) {
@@ -78,7 +110,7 @@ export function NotificationsPage({ user }: { user: UserProfile }) {
   }, [user.id, attempt]);
 
   const markRead = async (notification: NotificationItem) => {
-    if (notification.read) return;
+    if (notification.read || actionsLocked) return;
     try {
       await apiClient.patch(`/api/v1/notifications/${encodeURIComponent(notification.id)}/read`, {});
       setItems((current) => current.map((item) => item.id === notification.id ? { ...item, read: true } : item));
@@ -90,7 +122,7 @@ export function NotificationsPage({ user }: { user: UserProfile }) {
   };
 
   const respond = async (notification: NotificationItem, decision: "ACCEPTED" | "REJECTED") => {
-    if (!notification.invitationId || busyId) return;
+    if (!notification.invitationId || actionsLocked) return;
     setBusyId(notification.id);
     setActionMessage("");
     setError("");
@@ -106,7 +138,7 @@ export function NotificationsPage({ user }: { user: UserProfile }) {
   };
 
   const respondToDeletion = async (notification: NotificationItem, decision: "ACCEPTED" | "DECLINED") => {
-    if (!notification.deletionRequestId || busyId) return;
+    if (!notification.deletionRequestId || actionsLocked) return;
     setBusyId(notification.id);
     setActionMessage("");
     setError("");
@@ -125,7 +157,7 @@ export function NotificationsPage({ user }: { user: UserProfile }) {
     <div className="notifications-page-inner">
       <header className="notifications-page-heading">
         <p className="group-form-eyebrow">YOUR ACCOUNT</p>
-        <h1>Notifications</h1>
+        <h1 ref={pageHeading} tabIndex={-1}>Notifications</h1>
         <p>Invitations and updates from your SNPL groups.</p>
       </header>
       <section className="notifications-page-content" aria-label="Your notifications">
@@ -134,6 +166,7 @@ export function NotificationsPage({ user }: { user: UserProfile }) {
         {error && !loading ? (
           <StateNotice variant="error" title="Notifications unavailable" message={error}>
             <button className="group-filter-button" type="button" onClick={() => {
+              pageHeading.current?.focus();
               setLoading(true);
               setError("");
               setAttempt((value) => value + 1);
@@ -149,14 +182,14 @@ export function NotificationsPage({ user }: { user: UserProfile }) {
             <div className="notification-copy"><strong>{notification.title}</strong><p>{notification.message}</p>{notification.group ? <span>{notification.group.name}</span> : null}</div>
             <div className="notification-actions">
               {notification.type === "GROUP_INVITATION" && notification.invitationId ? <>
-                <button type="button" disabled={Boolean(busyId)} onClick={() => void respond(notification, "ACCEPTED")}>{busyId === notification.id ? "Saving…" : "Accept"}</button>
-                <button type="button" disabled={Boolean(busyId)} onClick={() => void respond(notification, "REJECTED")}>Reject</button>
+                <button type="button" disabled={actionsLocked} onClick={() => void respond(notification, "ACCEPTED")}>{busyId === notification.id ? "Saving…" : "Accept"}</button>
+                <button type="button" disabled={actionsLocked} onClick={() => void respond(notification, "REJECTED")}>Reject</button>
               </> : null}
               {notification.type === "GROUP_DELETION_CONSENT" && notification.deletionRequestId ? <>
-                <button type="button" disabled={Boolean(busyId)} onClick={() => void respondToDeletion(notification, "ACCEPTED")}>{busyId === notification.id ? "Saving…" : "Accept and reimburse me"}</button>
-                <button type="button" disabled={Boolean(busyId)} onClick={() => void respondToDeletion(notification, "DECLINED")}>Decline deletion</button>
+                <button type="button" disabled={actionsLocked} onClick={() => void respondToDeletion(notification, "ACCEPTED")}>{busyId === notification.id ? "Saving…" : "Accept and reimburse me"}</button>
+                <button type="button" disabled={actionsLocked} onClick={() => void respondToDeletion(notification, "DECLINED")}>Decline deletion</button>
               </> : null}
-              {!notification.read ? <button type="button" aria-label="Mark notification read" onClick={() => void markRead(notification)}><Check size={14} /> Read</button> : null}
+              {!notification.read ? <button type="button" aria-label="Mark notification read" disabled={actionsLocked} onClick={() => void markRead(notification)}><Check size={14} /> Read</button> : null}
             </div>
           </li>)}
         </ul>

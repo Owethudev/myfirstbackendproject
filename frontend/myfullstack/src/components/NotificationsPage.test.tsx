@@ -11,7 +11,7 @@ const user = { id: "member-1", username: "member", email: "member@example.test" 
 const invitation = {
   id: "notification-1", type: "GROUP_INVITATION" as const, title: "Group invitation",
   message: "A member invited you to join Weekend hikers.", group: { id: "group-1", name: "Weekend hikers" },
-  invitationId: "invitation-1", read: false, createdAt: "2026-12-03T10:00:00Z",
+  invitationId: "invitation-1", deletionRequestId: null, read: false, createdAt: "2026-12-03T10:00:00Z",
 };
 
 describe("NotificationsPage", () => {
@@ -90,4 +90,65 @@ describe("NotificationsPage", () => {
     expect(await screen.findByText("0 unread")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Mark notification read" })).not.toBeInTheDocument();
   });
+  it("rejects an invalid unread count before marking notifications read and recovers on retry", async () => {
+    vi.mocked(apiClient.get)
+      .mockResolvedValueOnce(asGet({ data: [invitation], unreadCount: "1" }))
+      .mockResolvedValueOnce(asGet({ data: [invitation], unreadCount: 1 }));
+    vi.mocked(apiClient.patch).mockResolvedValue({} as Awaited<ReturnType<typeof apiClient.patch>>);
+    render(<NotificationsPage user={user} />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Notifications unavailable");
+    expect(apiClient.patch).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Accept" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(screen.getByRole("heading", { name: "Notifications" })).toHaveFocus();
+    expect(await screen.findByText("0 unread")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Accept" })).toBeEnabled();
+    expect(apiClient.patch).toHaveBeenCalledExactlyOnceWith("/api/v1/notifications/read", {});
+  });
+
+  it("does not mark duplicate notification rows as seen", async () => {
+    vi.mocked(apiClient.get).mockResolvedValue(asGet({ data: [invitation, invitation], unreadCount: 2 }));
+    render(<NotificationsPage user={user} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Notifications unavailable");
+    expect(apiClient.patch).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Accept" })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { data: null, unreadCount: 1 },
+    { data: [null], unreadCount: 1 },
+    { data: [{ ...invitation, group: { id: "group-1", name: {} } }], unreadCount: 1 },
+    { data: [{ ...invitation, invitationId: 42 }], unreadCount: 1 },
+    { data: [], unreadCount: -1 },
+    { success: false, data: [invitation], unreadCount: 1 },
+  ])("shows retry instead of trusting an invalid notification payload (%#)", async (payload) => {
+    vi.mocked(apiClient.get).mockResolvedValue(asGet(payload));
+    render(<NotificationsPage user={user} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Notifications unavailable");
+    expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
+    expect(screen.queryByText(/you’re all caught up/i)).not.toBeInTheDocument();
+    expect(apiClient.patch).not.toHaveBeenCalled();
+  });
+
+  it("locks stale invitation actions after a confirmed action cannot refresh its list", async () => {
+    vi.mocked(apiClient.get)
+      .mockResolvedValueOnce(asGet({ data: [{ ...invitation, read: true }], unreadCount: 0 }))
+      .mockRejectedValueOnce(new Error("Refresh interrupted."))
+      .mockResolvedValueOnce(asGet({ data: [], unreadCount: 0 }));
+    vi.mocked(apiClient.post).mockResolvedValue(asPost({ message: "Invitation accepted." }));
+    render(<NotificationsPage user={user} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Accept" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Refresh interrupted.");
+    expect(screen.getByRole("status")).toHaveTextContent("Invitation accepted.");
+    expect(screen.getByRole("button", { name: "Accept" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Reject" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+    expect(apiClient.post).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("heading", { name: "You’re all caught up." })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Accept" })).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Invitation accepted.");
+  });
+
 });
