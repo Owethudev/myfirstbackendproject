@@ -4,7 +4,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { apiClient } from "../services/apiClient.ts";
 import type { UserProfile } from "../types.ts";
 
-type NotificationSummary = { unreadCount: number };
+type NotificationSummary = { unreadCount?: unknown };
 
 export function NotificationCenter({ user }: { user: UserProfile }) {
   const navigate = useNavigate();
@@ -13,9 +13,17 @@ export function NotificationCenter({ user }: { user: UserProfile }) {
 
   useEffect(() => {
     let active = true;
+    let latestRequest = 0;
     const loadUnreadCount = () => {
+      const request = ++latestRequest;
       apiClient.get("/api/v1/notifications").then((response) => {
-        if (active) setUnreadCount(pathname === "/notifications" ? 0 : (response as NotificationSummary).unreadCount ?? 0);
+        if (!active || request !== latestRequest) return;
+        const count = (response as NotificationSummary | null)?.unreadCount;
+        if (pathname === "/notifications") {
+          setUnreadCount(0);
+        } else if (typeof count === "number" && Number.isSafeInteger(count) && count >= 0) {
+          setUnreadCount(count);
+        }
       }).catch(() => undefined);
     };
     loadUnreadCount();
