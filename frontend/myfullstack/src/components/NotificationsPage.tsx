@@ -48,6 +48,23 @@ function parseNotifications(value: unknown): NotificationResponse {
   return { data: value.data, unreadCount: value.unreadCount };
 }
 
+// A successful HTTP response alone does not confirm that a read was recorded.
+function requireMarkAllReadReceipt(value: unknown) {
+  if (!isRecord(value) || value.success !== true || !isRecord(value.data)
+    || typeof value.data.markedCount !== "number" || !Number.isSafeInteger(value.data.markedCount)
+    || value.data.markedCount < 0) {
+    throw new Error("We couldn’t confirm notifications were marked as read. Refresh notifications to check their status.");
+  }
+}
+
+function requireMarkReadReceipt(value: unknown, notificationId: string) {
+  if (!isRecord(value) || value.success !== true || !isRecord(value.data)
+    || value.data.id !== notificationId || value.data.read !== true
+    || typeof value.data.readAt !== "string" || !Number.isFinite(Date.parse(value.data.readAt))) {
+    throw new Error("We couldn’t confirm the notification was marked as read. Refresh notifications to check its status.");
+  }
+}
+
 // The decision endpoints return the updated resource, not just a success message.
 function confirmedDecisionMessage(
   value: unknown,
@@ -72,24 +89,26 @@ export function NotificationsPage({ user }: { user: UserProfile }) {
   const [error, setError] = useState("");
   const [actionMessage, setActionMessage] = useState("");
   const [busyId, setBusyId] = useState("");
+  const [readingId, setReadingId] = useState("");
+  const readInFlight = useRef(false);
   const pageHeading = useRef<HTMLHeadingElement>(null);
-  const actionsLocked = loading || Boolean(error) || Boolean(busyId);
+  const actionsLocked = loading || Boolean(error) || Boolean(busyId) || Boolean(readingId);
 
   const refresh = async () => {
     try {
       const result = parseNotifications(await apiClient.get("/api/v1/notifications"));
+      setItems(result.data);
+      setUnreadCount(result.unreadCount);
       if (result.unreadCount > 0) {
-        await apiClient.patch("/api/v1/notifications/read", {});
+        requireMarkAllReadReceipt(await apiClient.patch("/api/v1/notifications/read", {}));
         setItems(result.data.map((item) => ({ ...item, read: true })));
-        setUnreadCount(0);
-      } else {
-        setItems(result.data);
         setUnreadCount(0);
       }
       window.dispatchEvent(new Event("snpl:notifications-updated"));
       setError("");
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Unable to load notifications.");
+      window.dispatchEvent(new Event("snpl:notifications-updated"));
     } finally {
       setLoading(false);
     }
@@ -105,8 +124,9 @@ export function NotificationsPage({ user }: { user: UserProfile }) {
         setItems(result.data);
         setUnreadCount(result.unreadCount);
         if (result.unreadCount > 0) {
-          await apiClient.patch("/api/v1/notifications/read", {});
+          const receipt = await apiClient.patch("/api/v1/notifications/read", {});
           if (!active) return;
+          requireMarkAllReadReceipt(receipt);
           setItems(result.data.map((item) => ({ ...item, read: true })));
           setUnreadCount(0);
         }
@@ -126,19 +146,27 @@ export function NotificationsPage({ user }: { user: UserProfile }) {
   }, [user.id, attempt]);
 
   const markRead = async (notification: NotificationItem) => {
-    if (notification.read || actionsLocked) return;
+    if (notification.read || actionsLocked || readInFlight.current) return;
+    readInFlight.current = true;
+    pageHeading.current?.focus();
+    setReadingId(notification.id);
     try {
-      await apiClient.patch(`/api/v1/notifications/${encodeURIComponent(notification.id)}/read`, {});
+      const receipt = await apiClient.patch(`/api/v1/notifications/${encodeURIComponent(notification.id)}/read`, {});
+      requireMarkReadReceipt(receipt, notification.id);
       setItems((current) => current.map((item) => item.id === notification.id ? { ...item, read: true } : item));
       setUnreadCount((count) => Math.max(0, count - 1));
       window.dispatchEvent(new Event("snpl:notifications-updated"));
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Unable to update notification.");
+      window.dispatchEvent(new Event("snpl:notifications-updated"));
+    } finally {
+      readInFlight.current = false;
+      setReadingId("");
     }
   };
 
   const respond = async (notification: NotificationItem, decision: "ACCEPTED" | "REJECTED") => {
-    if (!notification.invitationId || actionsLocked) return;
+    if (!notification.invitationId || actionsLocked || readInFlight.current) return;
     setBusyId(notification.id);
     setActionMessage("");
     setError("");
@@ -156,7 +184,7 @@ export function NotificationsPage({ user }: { user: UserProfile }) {
   };
 
   const respondToDeletion = async (notification: NotificationItem, decision: "ACCEPTED" | "DECLINED") => {
-    if (!notification.deletionRequestId || actionsLocked) return;
+    if (!notification.deletionRequestId || actionsLocked || readInFlight.current) return;
     setBusyId(notification.id);
     setActionMessage("");
     setError("");
@@ -212,7 +240,7 @@ export function NotificationsPage({ user }: { user: UserProfile }) {
                 <button type="button" disabled={actionsLocked} onClick={() => void respondToDeletion(notification, "ACCEPTED")}>{busyId === notification.id ? "Saving…" : "Accept and reimburse me"}</button>
                 <button type="button" disabled={actionsLocked} onClick={() => void respondToDeletion(notification, "DECLINED")}>Decline deletion</button>
               </> : null}
-              {!notification.read ? <button type="button" aria-label="Mark notification read" disabled={actionsLocked} onClick={() => void markRead(notification)}><Check size={14} /> Read</button> : null}
+              {!notification.read ? <button type="button" aria-label="Mark notification read" disabled={actionsLocked} onClick={() => void markRead(notification)}><Check size={14} /> {readingId === notification.id ? "Marking…" : "Read"}</button> : null}
             </div>
           </li>)}
         </ul>

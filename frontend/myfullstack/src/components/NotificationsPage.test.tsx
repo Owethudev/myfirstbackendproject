@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiClient } from "../services/apiClient.ts";
 import { NotificationsPage } from "./NotificationsPage.tsx";
@@ -16,7 +16,10 @@ const invitation = {
 };
 
 describe("NotificationsPage", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(apiClient.patch).mockResolvedValue(asPatch({ success: true, data: { markedCount: 1 } }));
+  });
 
   it("renders invitations and accepts through the group API", async () => {
     let invitationPending = true;
@@ -94,7 +97,7 @@ describe("NotificationsPage", () => {
 
   it("marks all notifications read when the page opens and clears the unread count", async () => {
     vi.mocked(apiClient.get).mockResolvedValue(asGet({ data: [invitation], unreadCount: 1 }));
-    vi.mocked(apiClient.patch).mockResolvedValue({} as Awaited<ReturnType<typeof apiClient.patch>>);
+    vi.mocked(apiClient.patch).mockResolvedValue(asPatch({ success: true, data: { markedCount: 1 } }));
     render(<NotificationsPage user={user} />);
 
     await waitFor(() => expect(apiClient.patch).toHaveBeenCalledWith("/api/v1/notifications/read", {}));
@@ -105,7 +108,7 @@ describe("NotificationsPage", () => {
     vi.mocked(apiClient.get)
       .mockResolvedValueOnce(asGet({ data: [invitation], unreadCount: "1" }))
       .mockResolvedValueOnce(asGet({ data: [invitation], unreadCount: 1 }));
-    vi.mocked(apiClient.patch).mockResolvedValue({} as Awaited<ReturnType<typeof apiClient.patch>>);
+    vi.mocked(apiClient.patch).mockResolvedValue(asPatch({ success: true, data: { markedCount: 1 } }));
     render(<NotificationsPage user={user} />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Notifications unavailable");
@@ -250,6 +253,104 @@ describe("NotificationsPage", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("Deletion is paused.");
     await waitFor(() => expect(screen.queryByRole("button", { name: "Decline deletion" })).not.toBeInTheDocument());
     expect(apiClient.patch).toHaveBeenCalledExactlyOnceWith("/api/v1/groups/deletion-requests/deletion-1/decision", { decision: "DECLINED" });
+  });
+
+  it.each([
+    {},
+    { success: false, data: { markedCount: 1 } },
+    { success: true, data: { markedCount: -1 } },
+    { success: true, data: { markedCount: "1" } },
+    { success: true, data: { markedCount: 0.5 } },
+  ])("keeps a confirmed unread row when the mark-all receipt is invalid (%#)", async (receipt) => {
+    vi.mocked(apiClient.get)
+      .mockResolvedValueOnce(asGet({ data: [invitation], unreadCount: 1 }))
+      .mockResolvedValueOnce(asGet({ data: [{ ...invitation, read: true }], unreadCount: 0 }));
+    vi.mocked(apiClient.patch).mockResolvedValue(asPatch(receipt));
+    render(<NotificationsPage user={user} />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/couldn’t confirm notifications were marked as read/i);
+    expect(screen.getByText(invitation.title).closest("li")).toHaveClass("is-unread");
+    expect(screen.getByRole("button", { name: "Mark notification read" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Accept" })).toBeDisabled();
+    expect(screen.queryByText("0 unread")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("0 unread")).toBeInTheDocument();
+    expect(screen.getByText(invitation.title).closest("li")).toHaveClass("is-read");
+    expect(apiClient.patch).toHaveBeenCalledExactlyOnceWith("/api/v1/notifications/read", {});
+  });
+
+  it("allows a confirmed zero marked count from an idempotent mark-all", async () => {
+    vi.mocked(apiClient.get).mockResolvedValue(asGet({ data: [invitation], unreadCount: 1 }));
+    vi.mocked(apiClient.patch).mockResolvedValue(asPatch({ success: true, data: { markedCount: 0 } }));
+    render(<NotificationsPage user={user} />);
+    expect(await screen.findByText("0 unread")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Mark notification read" })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    {},
+    { success: false, data: { id: invitation.id, read: true, readAt: invitation.createdAt } },
+    { success: true, data: { id: "other-notification", read: true, readAt: invitation.createdAt } },
+    { success: true, data: { id: invitation.id, read: false, readAt: invitation.createdAt } },
+    { success: true, data: { id: invitation.id, read: true, readAt: null } },
+  ])("does not claim an individual notification is read without matching acknowledgement (%#)", async (receipt) => {
+    vi.mocked(apiClient.get)
+      .mockResolvedValueOnce(asGet({ data: [invitation], unreadCount: 0 }))
+      .mockResolvedValueOnce(asGet({ data: [{ ...invitation, read: true }], unreadCount: 0 }));
+    vi.mocked(apiClient.patch).mockResolvedValue(asPatch(receipt));
+    render(<NotificationsPage user={user} />);
+    await screen.findByText("0 unread");
+    fireEvent.click(screen.getByRole("button", { name: "Mark notification read" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/couldn’t confirm the notification was marked as read/i);
+    expect(screen.getByText(invitation.title).closest("li")).toHaveClass("is-unread");
+    expect(screen.getByRole("button", { name: "Mark notification read" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("0 unread")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Mark notification read" })).not.toBeInTheDocument();
+    expect(apiClient.patch).toHaveBeenCalledExactlyOnceWith("/api/v1/notifications/notification-1/read", {});
+  });
+
+  it("locks pending read actions and restores focus after a confirmed individual read", async () => {
+    vi.mocked(apiClient.get).mockResolvedValue(asGet({ data: [invitation], unreadCount: 0 }));
+    let finish!: (result: Awaited<ReturnType<typeof apiClient.patch>>) => void;
+    vi.mocked(apiClient.patch).mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    render(<NotificationsPage user={user} />);
+    await screen.findByText("0 unread");
+    const read = screen.getByRole("button", { name: "Mark notification read" });
+    fireEvent.click(read);
+    expect(read).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Accept" })).toBeDisabled();
+    expect(screen.getByRole("heading", { name: "Notifications" })).toHaveFocus();
+    fireEvent.click(read);
+    expect(apiClient.patch).toHaveBeenCalledTimes(1);
+    await act(async () => finish(asPatch({ success: true, data: { id: invitation.id, read: true, readAt: invitation.createdAt } })));
+    expect(screen.queryByRole("button", { name: "Mark notification read" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Accept" })).toBeEnabled();
+    expect(screen.getByText(invitation.title).closest("li")).toHaveClass("is-read");
+  });
+
+  it("keeps the confirmed decision message and unread row if the refresh mark-all is unconfirmed", async () => {
+    const update = { ...invitation, id: "update-1", invitationId: null };
+    vi.mocked(apiClient.get)
+      .mockResolvedValueOnce(asGet({ data: [{ ...invitation, read: true }], unreadCount: 0 }))
+      .mockResolvedValueOnce(asGet({ data: [update], unreadCount: 1 }))
+      .mockResolvedValueOnce(asGet({ data: [{ ...update, read: true }], unreadCount: 0 }));
+    vi.mocked(apiClient.post).mockResolvedValue(asPost({
+      success: true,
+      data: { id: "invitation-1", groupId: "group-1", status: "REJECTED", membershipStatus: null },
+      message: "Invitation declined.",
+    }));
+    vi.mocked(apiClient.patch).mockResolvedValue(asPatch({}));
+    render(<NotificationsPage user={user} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Reject" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/couldn’t confirm notifications were marked as read/i);
+    expect(screen.getByRole("status")).toHaveTextContent("Invitation declined.");
+    expect(screen.getByText(update.title).closest("li")).toHaveClass("is-unread");
+    expect(screen.queryByRole("button", { name: "Reject" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("0 unread")).toBeInTheDocument();
+    expect(apiClient.post).toHaveBeenCalledTimes(1);
   });
 
 });
