@@ -18,6 +18,44 @@ type Job = {
 };
 type Feed = { jobs: Job[]; status: "ready" | "stale"; checkedAt: string };
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isNonemptyText(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+function isTimestamp(value: unknown): value is string {
+  return typeof value === "string" && Number.isFinite(Date.parse(value));
+}
+
+function isJobicyListingUrl(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  try {
+    const url = new URL(value);
+    return url.origin === "https://jobicy.com" && !url.username && !url.password
+      && /^\/jobs\/[a-z0-9][a-z0-9-]*\/?$/i.test(url.pathname);
+  } catch {
+    return false;
+  }
+}
+
+function isJob(value: unknown): value is Job {
+  return isRecord(value) && typeof value.id === "number" && Number.isSafeInteger(value.id) && value.id > 0
+    && isNonemptyText(value.title) && isNonemptyText(value.company) && isNonemptyText(value.category)
+    && ["Anywhere", "EMEA", "South Africa"].some((location) => location === value.location)
+    && ["Internship", "Entry-level", "Junior"].some((level) => level === value.level)
+    && value.arrangement === "Remote" && value.source === "Jobicy"
+    && isJobicyListingUrl(value.url) && isTimestamp(value.publishedAt);
+}
+
+function isFeed(value: unknown): value is Feed {
+  if (!isRecord(value) || (value.status !== "ready" && value.status !== "stale")
+    || !isTimestamp(value.checkedAt) || !Array.isArray(value.jobs) || !value.jobs.every(isJob)) return false;
+  return new Set(value.jobs.map((job) => job.id)).size === value.jobs.length;
+}
+
 const TECH_JOBS_STARTUP_TIMEOUT_MS = 60_000;
 
 export function TechJobsPage() {
@@ -64,9 +102,8 @@ export function TechJobsPage() {
     void withCommunityRequestDeadline(async (signal) => {
       const response = await fetch(buildApiUrl("/api/v1/tech-jobs"), { signal, credentials: "omit" });
       if (!response.ok) throw new Error("Jobs unavailable");
-      const value: Feed = await response.json();
-      if (!Array.isArray(value.jobs) || !["ready", "stale"].includes(value.status)
-        || !Number.isFinite(Date.parse(value.checkedAt))) throw new Error("Invalid jobs response");
+      const value: unknown = await response.json();
+      if (!isFeed(value)) throw new Error("Invalid jobs response");
       return value;
     }, attempt === 0 ? TECH_JOBS_STARTUP_TIMEOUT_MS : COMMUNITY_REQUEST_TIMEOUT_MS, controller.signal).then(
       (value) => {

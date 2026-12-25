@@ -5,8 +5,8 @@ import { AppRoutes } from "../App.tsx";
 import { TechJobsPage } from "./TechJobsPage.tsx";
 
 const list = [
-  { id: 1, title: "Frontend Developer", company: "First employer", location: "Anywhere", level: "Junior", arrangement: "Remote", source: "Jobicy", url: "https://jobicy.com/jobs/first", category: "Engineering" },
-  { id: 2, title: "Engineering Intern", company: "Other employer", location: "EMEA", level: "Internship", arrangement: "Remote", source: "Jobicy", url: "https://jobicy.com/jobs/second", category: "Engineering" },
+  { id: 1, title: "Frontend Developer", company: "First employer", location: "Anywhere", level: "Junior", arrangement: "Remote", source: "Jobicy", url: "https://jobicy.com/jobs/first", category: "Engineering", publishedAt: "2026-12-09T18:00:00Z" },
+  { id: 2, title: "Engineering Intern", company: "Other employer", location: "EMEA", level: "Internship", arrangement: "Remote", source: "Jobicy", url: "https://jobicy.com/jobs/second", category: "Engineering", publishedAt: "2026-12-09T18:00:00Z" },
 ];
 const reply = (jobs = list, status = "ready") => Response.json({ jobs, status, checkedAt: "2026-12-09T20:00:00Z" });
 const visit = () => render(<MemoryRouter initialEntries={["/tech-jobs"]}><AppRoutes /></MemoryRouter>);
@@ -120,6 +120,30 @@ describe("public Tech Jobs page", () => {
     expect(fetcher.mock.calls[1][1].signal?.aborted).toBe(true);
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each([
+    ["missing row", null],
+    ["missing searchable category", { ...list[0], category: null }],
+    ["missing job title", { ...list[0], title: "" }],
+    ["duplicate job identifier", list[1]],
+    ["unattributed link", { ...list[0], url: "https://example.com/jobs/first" }],
+  ])("recovers from an invalid listing (%s) without losing navigation", async (_label, invalid) => {
+    const jobsFetch = vi.fn()
+      .mockResolvedValueOnce(Response.json({ jobs: [list[1], invalid], status: "ready", checkedAt: "2026-12-09T20:00:00Z" }))
+      .mockResolvedValueOnce(reply());
+    vi.stubGlobal("fetch", vi.fn((url: string) => url.endsWith("/tech-jobs") ? jobsFetch() : Promise.resolve(Response.json({}))));
+    visit();
+    expect(await screen.findByRole("heading", { name: "Jobs feed unavailable" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "No matching openings yet" })).not.toBeInTheDocument();
+    const heading = screen.getByRole("heading", { name: "Tech Jobs", level: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("link", { name: /view frontend developer on jobicy/i })).toHaveAttribute("href", list[0].url);
+    expect(heading).toHaveFocus();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search roles" }), { target: { value: "frontend" } });
+    expect(screen.getByRole("heading", { name: list[0].title })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: list[1].title })).not.toBeInTheDocument();
+    expect(jobsFetch).toHaveBeenCalledTimes(2);
   });
 
   it("keeps results visible with a stale-feed warning", async () => {
