@@ -48,6 +48,22 @@ function parseNotifications(value: unknown): NotificationResponse {
   return { data: value.data, unreadCount: value.unreadCount };
 }
 
+// The decision endpoints return the updated resource, not just a success message.
+function confirmedDecisionMessage(
+  value: unknown,
+  notification: NotificationItem,
+  expectedId: string,
+  matchesDecision: (data: Record<string, unknown>) => boolean,
+): string | undefined {
+  if (!isRecord(value) || value.success !== true || !isRecord(value.data)
+    || value.data.id !== expectedId || !isNonemptyText(value.data.groupId)
+    || (notification.group !== null && value.data.groupId !== notification.group.id)
+    || !matchesDecision(value.data)) {
+    throw new Error("We couldn’t confirm your response. Refresh notifications before trying again.");
+  }
+  return isNonemptyText(value.message) ? value.message : undefined;
+}
+
 export function NotificationsPage({ user }: { user: UserProfile }) {
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -127,8 +143,10 @@ export function NotificationsPage({ user }: { user: UserProfile }) {
     setActionMessage("");
     setError("");
     try {
-      const result = await apiClient.post(`/api/v1/groups/invitations/${encodeURIComponent(notification.invitationId)}/decision`, { decision }) as { message?: string };
-      setActionMessage(result.message || "Invitation updated.");
+      const result = await apiClient.post(`/api/v1/groups/invitations/${encodeURIComponent(notification.invitationId)}/decision`, { decision });
+      const message = confirmedDecisionMessage(result, notification, notification.invitationId,
+        (data) => data.status === decision && data.membershipStatus === (decision === "ACCEPTED" ? "APPROVED" : null));
+      setActionMessage(message || "Invitation updated.");
       await refresh();
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Unable to respond to invitation.");
@@ -143,8 +161,13 @@ export function NotificationsPage({ user }: { user: UserProfile }) {
     setActionMessage("");
     setError("");
     try {
-      const result = await apiClient.patch(`/api/v1/groups/deletion-requests/${encodeURIComponent(notification.deletionRequestId)}/decision`, { decision }) as { message?: string };
-      setActionMessage(result.message || "Your group deletion response has been recorded.");
+      const result = await apiClient.patch(`/api/v1/groups/deletion-requests/${encodeURIComponent(notification.deletionRequestId)}/decision`, { decision });
+      const message = confirmedDecisionMessage(result, notification, notification.deletionRequestId, (data) => {
+        if (!Array.isArray(data.members)) return false;
+        const ownVotes = data.members.filter((member) => isRecord(member) && member.userId === user.id);
+        return ownVotes.length === 1 && ownVotes[0].status === decision;
+      });
+      setActionMessage(message || "Your group deletion response has been recorded.");
       await refresh();
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Unable to respond to the deletion request.");
