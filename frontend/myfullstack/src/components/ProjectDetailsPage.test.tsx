@@ -170,6 +170,37 @@ describe("public project permalink", () => {
     expect(details).toHaveFocus();
   });
 
+  it.each([
+    ["object count", { post: { ...project, commentCount: { total: 1 } } }],
+    ["string count", { post: { ...project, commentCount: "2" } }],
+    ["negative count", { post: { ...project, commentCount: -1 } }],
+    ["fractional count", { post: { ...project, commentCount: 1.5 } }],
+    ["unsafe count", { post: { ...project, commentCount: Number.MAX_SAFE_INTEGER + 1 } }],
+    ["false acknowledgement", { success: false, post: { ...project, commentCount: 2 } }],
+  ])("recovers from %s rather than rendering an invalid public detail", async (_label, payload) => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(reply(payload))
+      .mockResolvedValueOnce(reply({ success: true, post: { ...project, commentCount: 2 } }));
+    vi.stubGlobal("fetch", fetcher);
+    renderDetails();
+    expect(await screen.findByRole("heading", { name: "Project unavailable" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: project.name })).not.toBeInTheDocument();
+    const retry = screen.getByRole("button", { name: "Try again" });
+    retry.focus();
+    fireEvent.click(retry);
+    expect(await screen.findByRole("heading", { name: project.name })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Comments (2)" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Project details" })).toHaveFocus();
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([undefined, null])("keeps older missing comment counts readable (%s)", async (commentCount) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reply({ post: { ...project, commentCount } })));
+    renderDetails();
+    expect(await screen.findByRole("heading", { name: project.name })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Comments (0)" })).toBeInTheDocument();
+  });
+
   it("avoids requests for malformed project IDs and lets users retry transient failures", async () => {
     const fetcher = vi.fn()
       .mockResolvedValueOnce(reply({}, 503))

@@ -20,10 +20,13 @@ const queryProject = (id: string, timeoutMs: number, parentSignal: AbortSignal) 
   const response = await fetch(buildApiUrl(`/api/v1/posts/public/${encodeURIComponent(id)}`), { signal });
   if (response.status === 404) return { kind: "missing" };
   if (!response.ok) return { kind: "error" };
-  const data = await parseJsonResponse<{ post?: PostItem }>(response);
+  const data = await parseJsonResponse<{ post?: PostItem; success?: boolean }>(response);
   const post = data?.post;
-  if (!post || typeof post._id !== "string" || post._id.toLowerCase() !== id.toLowerCase()
-    || typeof post.name !== "string" || typeof post.description !== "string") {
+  // The count is rendered directly by CommentSection. Match the feed validation
+  // while allowing older records that omit this optional field.
+  if (data?.success === false || !post || typeof post._id !== "string" || post._id.toLowerCase() !== id.toLowerCase()
+    || typeof post.name !== "string" || typeof post.description !== "string"
+    || (post.commentCount != null && (!Number.isSafeInteger(post.commentCount) || post.commentCount < 0))) {
     return { kind: "error" };
   }
   return { kind: "ready", post };
