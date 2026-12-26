@@ -25,7 +25,7 @@ describe("CommentSection", () => {
   it("loads comments only when opened, shows owner actions, and supports edit and delete", async () => {
     vi.mocked(apiClient.get).mockResolvedValue(asApiResponse({ items: [comment], currentPage: 1, hasNextPage: false, totalItems: 1 }));
     vi.mocked(apiClient.patch).mockResolvedValue(asApiResponse({ comment: { ...comment, content: "Edited safely" } }));
-    vi.mocked(apiClient.del).mockResolvedValue(asApiResponse({ commentCount: 0 }));
+    vi.mocked(apiClient.del).mockResolvedValue(asApiResponse({ success: true, postId: "post-1", commentCount: 0 }));
     const onCountChange = vi.fn();
     render(<CommentSection postId="post-1" commentCount={1} user={user} onCountChange={onCountChange} />);
 
@@ -235,7 +235,7 @@ describe("CommentSection", () => {
     expect(screen.getByText(comment.content)).toBeInTheDocument();
     fireEvent.click(original);
     expect(screen.getByRole("list")).toHaveFocus();
-    finish?.({ commentCount: 1 });
+    finish?.({ success: true, postId: "post-1", commentCount: 1 });
     await waitFor(() => expect(screen.queryByText(comment.content)).not.toBeInTheDocument());
     expect(screen.getByRole("list")).toHaveFocus();
     const remaining = screen.getByRole("button", { name: "Delete" });
@@ -243,14 +243,14 @@ describe("CommentSection", () => {
     fireEvent.click(remaining);
     const toggle = screen.getByRole("button", { name: "Hide comments (2)" });
     toggle.focus();
-    finish?.({ commentCount: 0 });
+    finish?.({ success: true, postId: "post-1", commentCount: 0 });
     await screen.findByText("No comments yet. Start the conversation.");
     expect(toggle).toHaveFocus();
   });
 
   it("returns focus to the toggle after deleting the last comment", async () => {
     vi.mocked(apiClient.get).mockResolvedValue(asApiResponse({ items: [comment], currentPage: 1, hasNextPage: false, totalItems: 1 }));
-    vi.mocked(apiClient.del).mockResolvedValue(asApiResponse({ commentCount: 0 }));
+    vi.mocked(apiClient.del).mockResolvedValue(asApiResponse({ success: true, postId: "post-1", commentCount: 0 }));
     render(<CommentSection postId="post-1" commentCount={1} user={user} onCountChange={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "Comments (1)" }));
     await screen.findByText(comment.content);
@@ -321,6 +321,108 @@ describe("CommentSection", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText("Edited draft", { selector: ".comment-text" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Edit" })).toHaveFocus();
+  });
+
+  it.each([
+    ["failure", { success: false, postId: "post-1", commentCount: 0 }],
+    ["missing success", { postId: "post-1", commentCount: 0 }],
+    ["wrong post", { success: true, postId: "other-post", commentCount: 0 }],
+    ["missing count", { success: true, postId: "post-1" }],
+    ["object count", { success: true, postId: "post-1", commentCount: {} }],
+    ["negative count", { success: true, postId: "post-1", commentCount: -1 }],
+    ["fractional count", { success: true, postId: "post-1", commentCount: 0.5 }],
+  ])("reconciles an unconfirmed deletion (%s) before allowing another mutation", async (_, receipt) => {
+    vi.mocked(apiClient.get)
+      .mockResolvedValueOnce(asApiResponse({ items: [comment], currentPage: 1, hasNextPage: false, totalItems: 1 }))
+      .mockRejectedValueOnce(new Error("Refresh failed"))
+      .mockResolvedValueOnce(asApiResponse({ items: [comment], currentPage: 1, hasNextPage: false, totalItems: 1 }));
+    vi.mocked(apiClient.del)
+      .mockResolvedValueOnce(asApiResponse(receipt))
+      .mockResolvedValueOnce(asApiResponse({ success: true, postId: "post-1", commentCount: 0 }));
+    const onCountChange = vi.fn();
+    render(<CommentSection postId="post-1" commentCount={1} user={user} onCountChange={onCountChange} />);
+    const toggle = screen.getByRole("button", { name: "Comments (1)" });
+    fireEvent.click(toggle);
+    await screen.findByText(comment.content);
+    const input = screen.getByRole("textbox", { name: "Write a comment" });
+    fireEvent.change(input, { target: { value: "Unrelated draft" } });
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("deletion could not be confirmed");
+    expect(screen.getByText(comment.content)).toBeInTheDocument();
+    expect(toggle).toHaveFocus();
+    expect(onCountChange).toHaveBeenLastCalledWith("post-1", 1);
+    expect(screen.getByRole("button", { name: "Delete" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Edit" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Comment" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(apiClient.del).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Refresh comments" }));
+    expect(await screen.findByText("Refresh failed")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh comments" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Delete" })).toBeEnabled());
+    expect(input).toHaveValue("Unrelated draft");
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await screen.findByText("No comments yet. Start the conversation.");
+    expect(onCountChange).toHaveBeenLastCalledWith("post-1", 0);
+    expect(input).toHaveValue("Unrelated draft");
+  });
+
+  it("reconciles a deletion that succeeded without a complete receipt without issuing another delete", async () => {
+    vi.mocked(apiClient.get)
+      .mockResolvedValueOnce(asApiResponse({ items: [comment], currentPage: 1, hasNextPage: false, totalItems: 1 }))
+      .mockResolvedValueOnce(asApiResponse({ items: [], currentPage: 1, hasNextPage: false, totalItems: 0 }));
+    vi.mocked(apiClient.del).mockResolvedValue(asApiResponse({ success: true, postId: "post-1" }));
+    const onCountChange = vi.fn();
+    render(<CommentSection postId="post-1" commentCount={1} user={user} onCountChange={onCountChange} />);
+    fireEvent.click(screen.getByRole("button", { name: "Comments (1)" }));
+    await screen.findByText(comment.content);
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Refresh comments" }));
+    await screen.findByText("No comments yet. Start the conversation.");
+    expect(screen.queryByText(comment.content)).not.toBeInTheDocument();
+    expect(onCountChange).toHaveBeenLastCalledWith("post-1", 0);
+    expect(apiClient.del).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not race deletion with a pending older-comments request", async () => {
+    const other = { ...comment, _id: "comment-2", content: "Older comment" };
+    let finishLoad: ((value: unknown) => void) | undefined;
+    let finishDelete: ((value: unknown) => void) | undefined;
+    vi.mocked(apiClient.get)
+      .mockResolvedValueOnce(asApiResponse({ items: [comment], currentPage: 1, hasNextPage: true, totalItems: 3 }))
+      .mockImplementationOnce(() => new Promise((resolve) => { finishLoad = (value) => resolve(asApiResponse(value)); }));
+    vi.mocked(apiClient.del).mockImplementation(() => new Promise((resolve) => { finishDelete = (value) => resolve(asApiResponse(value)); }));
+    render(<CommentSection postId="post-1" commentCount={3} user={user} onCountChange={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Comments (3)" }));
+    await screen.findByText(comment.content);
+    fireEvent.click(screen.getByRole("button", { name: "Load older comments" }));
+    expect(screen.getByRole("button", { name: "Delete" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(apiClient.del).not.toHaveBeenCalled();
+    finishLoad?.({ items: [other], currentPage: 2, hasNextPage: true, totalItems: 3 });
+    await screen.findByText(other.content);
+    fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[0]);
+    expect(screen.getByRole("button", { name: "Load older comments" })).toBeDisabled();
+    finishDelete?.({ success: true, postId: "post-1", commentCount: 2 });
+    await waitFor(() => expect(screen.queryByText(comment.content)).not.toBeInTheDocument());
+    expect(screen.getByText(other.content)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Load older comments" })).toBeEnabled();
+  });
+
+  it("does not steal composer focus when an uncertain deletion completes", async () => {
+    let finishDelete: ((value: unknown) => void) | undefined;
+    vi.mocked(apiClient.get).mockResolvedValue(asApiResponse({ items: [comment], currentPage: 1, hasNextPage: false, totalItems: 1 }));
+    vi.mocked(apiClient.del).mockImplementation(() => new Promise((resolve) => { finishDelete = (value) => resolve(asApiResponse(value)); }));
+    render(<CommentSection postId="post-1" commentCount={1} user={user} onCountChange={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Comments (1)" }));
+    await screen.findByText(comment.content);
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    const composer = screen.getByRole("textbox", { name: "Write a comment" });
+    composer.focus();
+    finishDelete?.({ success: true, postId: "post-1", commentCount: -1 });
+    expect(await screen.findByRole("alert")).toHaveTextContent("deletion could not be confirmed");
+    expect(composer).toHaveFocus();
   });
 
   it("does not show edit or delete controls for another user's comment", async () => {
