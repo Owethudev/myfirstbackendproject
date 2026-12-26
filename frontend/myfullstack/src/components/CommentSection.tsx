@@ -38,6 +38,7 @@ const isComment = (value: unknown, postId: string): value is CommentItem => {
     && typeof comment.author?.username === "string";
 };
 
+const UNCONFIRMED_DELETE = "Your comment deletion could not be confirmed. Refresh the comments to check whether it was deleted before trying again.";
 const UNCONFIRMED_POST = "Your comment could not be confirmed. Refresh the comments and check whether it was posted before trying again.";
 
 const initials = (username: string) =>
@@ -66,7 +67,7 @@ export function CommentSection({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState("");
   const [error, setError] = useState("");
-  const [refreshRequired, setRefreshRequired] = useState(false);
+  const [refreshRequired, setRefreshRequired] = useState<string | null>(null);
   const commentToggle = useRef<HTMLButtonElement>(null);
   const commentList = useRef<HTMLUListElement>(null);
   const editField = useRef<HTMLTextAreaElement>(null);
@@ -98,7 +99,7 @@ export function CommentSection({
       setPage(data.currentPage);
       setHasNextPage(data.hasNextPage);
       setHasLoaded(true);
-      if (nextPage === 1) setRefreshRequired(false);
+      if (nextPage === 1) setRefreshRequired(null);
       onCountChange(postId, data.totalItems);
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : "Comments could not load.");
@@ -125,7 +126,7 @@ export function CommentSection({
       if (data?.success === false || !isComment(data?.comment, postId)
         || data.comment.content !== content || data.comment.author.id !== user?.id
         || !Number.isSafeInteger(data.commentCount) || data.commentCount < 1) {
-        setRefreshRequired(true);
+        setRefreshRequired(UNCONFIRMED_POST);
         throw new Error(UNCONFIRMED_POST);
       }
       setComments((current) => [data.comment, ...current]);
@@ -141,7 +142,7 @@ export function CommentSection({
 
   const saveEdit = async (commentId: string) => {
     const content = editDraft.trim();
-    if (!content || content.length > MAX_COMMENT_LENGTH || saving) return;
+    if (!content || content.length > MAX_COMMENT_LENGTH || saving || refreshRequired) return;
     // Keep focus on a persistent editor control while the Save button is disabled.
     editField.current?.focus({ preventScroll: true });
     setSaving(true);
@@ -168,15 +169,26 @@ export function CommentSection({
   };
 
   const removeComment = async (commentId: string) => {
-    if (saving) return;
+    if (saving || loading || refreshRequired) return;
     // The action may disappear or be disabled; keep focus on the persistent list.
     commentList.current?.focus({ preventScroll: true });
     setSaving(true);
     setError("");
     try {
-      const data = await apiClient.del(`/api/v1/comments/${commentId}`) as { commentCount: number };
+      const data = await apiClient.del(`/api/v1/comments/${commentId}`) as { success?: boolean; postId?: string; commentCount?: number };
+      if (data?.success !== true || data.postId !== postId
+        || typeof data.commentCount !== "number"
+        || !Number.isSafeInteger(data.commentCount) || data.commentCount < 0) {
+        // A successful request may have removed the comment even if its receipt is incomplete.
+        // Reconcile through a read rather than repeat a destructive request.
+        setRefreshRequired(UNCONFIRMED_DELETE);
+        if (document.activeElement === commentList.current) {
+          commentToggle.current?.focus({ preventScroll: true });
+        }
+        return;
+      }
       setComments((current) => current.filter((comment) => comment._id !== commentId));
-      onCountChange(postId, data.commentCount ?? Math.max(0, commentCount - 1));
+      onCountChange(postId, data.commentCount);
       if (comments.length === 1 && !hasNextPage && document.activeElement === commentList.current) {
         commentToggle.current?.focus({ preventScroll: true });
       }
@@ -224,7 +236,7 @@ export function CommentSection({
               />
               <div className="comment-form-footer">
                 <span>{draft.trim().length}/{MAX_COMMENT_LENGTH}</span>
-                <button type="submit" disabled={saving || refreshRequired || !draft.trim() || draft.trim().length > MAX_COMMENT_LENGTH}>
+                <button type="submit" disabled={saving || Boolean(refreshRequired) || !draft.trim() || draft.trim().length > MAX_COMMENT_LENGTH}>
                   {saving ? "Posting…" : "Comment"}
                 </button>
               </div>
@@ -233,7 +245,7 @@ export function CommentSection({
 
           {error || refreshRequired ? (
             <div className="comment-error" role="alert">
-              <span>{error || UNCONFIRMED_POST}</span>
+              <span>{error || refreshRequired}</span>
               {refreshRequired ? <button type="button" disabled={loading || saving} onClick={() => { commentToggle.current?.focus({ preventScroll: true }); void loadComments(); }}>Refresh comments</button>
                 : !hasLoaded ? <button type="button" onClick={() => { commentToggle.current?.focus({ preventScroll: true }); void loadComments(); }}>Retry</button> : null}
             </div>
@@ -269,7 +281,7 @@ export function CommentSection({
                           }}
                           onChange={(event) => setEditDraft(event.target.value)}
                         />
-                        <button type="button" disabled={saving || !editDraft.trim()} onClick={() => void saveEdit(comment._id)}>{saving ? "Saving…" : "Save"}</button>
+                        <button type="button" disabled={saving || Boolean(refreshRequired) || !editDraft.trim()} onClick={() => void saveEdit(comment._id)}>{saving ? "Saving…" : "Save"}</button>
                         <button type="button" disabled={saving} onClick={() => { focusEditAction.current = comment._id; setEditingId(null); setEditDraft(""); }}>Cancel</button>
                       </div>
                     ) : <p className="comment-text">{comment.content}</p>}
@@ -277,7 +289,7 @@ export function CommentSection({
                       <div className="comment-actions">
                         <button
                           type="button"
-                          disabled={saving}
+                          disabled={saving || loading || Boolean(refreshRequired)}
                           ref={(node) => {
                             if (node && !node.disabled && focusEditAction.current === comment._id) {
                               focusEditAction.current = null;
@@ -292,7 +304,7 @@ export function CommentSection({
                         >Edit</button>
                         <button
                           type="button"
-                          disabled={saving}
+                          disabled={saving || loading || Boolean(refreshRequired)}
                           ref={(node) => {
                             if (node && !node.disabled && focusDeleteAction.current === comment._id) {
                               focusDeleteAction.current = null;
@@ -309,7 +321,7 @@ export function CommentSection({
             })}
           </ul>
           {hasNextPage ? (
-            <button type="button" className="comment-load-more" disabled={loading || refreshRequired} onClick={() => { commentList.current?.focus({ preventScroll: true }); void loadComments(page + 1); }}>
+            <button type="button" className="comment-load-more" disabled={loading || saving || Boolean(refreshRequired)} onClick={() => { commentList.current?.focus({ preventScroll: true }); void loadComments(page + 1); }}>
               {loading ? "Loading…" : "Load older comments"}
             </button>
           ) : null}
