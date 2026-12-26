@@ -77,6 +77,8 @@ export function CommentSection({
   const focusEditAction = useRef<string | null>(null);
 
   const loadComments = async (nextPage = 1) => {
+    // Never apply a list/count snapshot over an in-flight comment mutation.
+    if (loading || saving) return;
     setLoading(true);
     setError("");
     try {
@@ -111,13 +113,13 @@ export function CommentSection({
   const toggle = () => {
     const open = !isOpen;
     setIsOpen(open);
-    if (open && !hasLoaded && !loading) void loadComments();
+    if (open && !hasLoaded && !loading && !saving) void loadComments();
   };
 
   const submitComment = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const content = draft.trim();
-    if (!content || content.length > MAX_COMMENT_LENGTH || saving || refreshRequired) return;
+    if (!content || content.length > MAX_COMMENT_LENGTH || saving || loading || refreshRequired) return;
     commentField.current?.focus({ preventScroll: true });
     setSaving(true);
     setError("");
@@ -142,7 +144,7 @@ export function CommentSection({
 
   const saveEdit = async (commentId: string) => {
     const content = editDraft.trim();
-    if (!content || content.length > MAX_COMMENT_LENGTH || saving || refreshRequired) return;
+    if (!content || content.length > MAX_COMMENT_LENGTH || saving || loading || refreshRequired) return;
     // Keep focus on a persistent editor control while the Save button is disabled.
     editField.current?.focus({ preventScroll: true });
     setSaving(true);
@@ -236,7 +238,7 @@ export function CommentSection({
               />
               <div className="comment-form-footer">
                 <span>{draft.trim().length}/{MAX_COMMENT_LENGTH}</span>
-                <button type="submit" disabled={saving || Boolean(refreshRequired) || !draft.trim() || draft.trim().length > MAX_COMMENT_LENGTH}>
+                <button type="submit" disabled={saving || loading || Boolean(refreshRequired) || !draft.trim() || draft.trim().length > MAX_COMMENT_LENGTH}>
                   {saving ? "Posting…" : "Comment"}
                 </button>
               </div>
@@ -247,7 +249,7 @@ export function CommentSection({
             <div className="comment-error" role="alert">
               <span>{error || refreshRequired}</span>
               {refreshRequired ? <button type="button" disabled={loading || saving} onClick={() => { commentToggle.current?.focus({ preventScroll: true }); void loadComments(); }}>Refresh comments</button>
-                : !hasLoaded ? <button type="button" onClick={() => { commentToggle.current?.focus({ preventScroll: true }); void loadComments(); }}>Retry</button> : null}
+                : !hasLoaded ? <button type="button" disabled={loading || saving} onClick={() => { commentToggle.current?.focus({ preventScroll: true }); void loadComments(); }}>Retry</button> : null}
             </div>
           ) : null}
           {loading && !hasLoaded ? <p className="comment-state" role="status">Loading comments…</p> : null}
@@ -281,7 +283,7 @@ export function CommentSection({
                           }}
                           onChange={(event) => setEditDraft(event.target.value)}
                         />
-                        <button type="button" disabled={saving || Boolean(refreshRequired) || !editDraft.trim()} onClick={() => void saveEdit(comment._id)}>{saving ? "Saving…" : "Save"}</button>
+                        <button type="button" disabled={saving || loading || Boolean(refreshRequired) || !editDraft.trim()} onClick={() => void saveEdit(comment._id)}>{saving ? "Saving…" : "Save"}</button>
                         <button type="button" disabled={saving} onClick={() => { focusEditAction.current = comment._id; setEditingId(null); setEditDraft(""); }}>Cancel</button>
                       </div>
                     ) : <p className="comment-text">{comment.content}</p>}
