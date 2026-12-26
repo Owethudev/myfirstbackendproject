@@ -25,6 +25,76 @@ describe("usePaginatedFeed", () => {
   });
 
 
+  describe("malformed feed responses", () => {
+    const endpoint = "/api/v1/posts/getPosts";
+    const key = `snpl:public-feed:v2:${endpoint}:limit:6`;
+    const valid = { _id: "valid", name: "Valid project", description: "Portfolio", portfolio: "https://example.test" };
+    const page = { currentPage: 1, hasNextPage: true, items: [valid] };
+
+    beforeEach(() => window.sessionStorage.clear());
+    afterEach(() => window.sessionStorage.clear());
+
+    it.each([
+      ["null item", { ...page, items: [null] }],
+      ["invalid author", { ...page, items: [{ ...valid, author: {} }] }],
+      ["invalid portfolio", { ...page, items: [{ ...valid, portfolio: 123 }] }],
+      ["invalid description", { ...page, items: [{ ...valid, description: {} }] }],
+      ["duplicate identity", { ...page, items: [valid, valid] }],
+      ["missing identity", { ...page, items: [{ ...valid, _id: "" }] }],
+      ["wrong page", { ...page, currentPage: 2 }],
+      ["fractional comment count", { ...page, items: [{ ...valid, commentCount: 0.5 }] }],
+      ["negative acknowledgement", { ...page, success: false }],
+    ])("rejects %s without poisoning the cache, then recovers", async (_label, payload) => {
+      vi.stubGlobal("fetch", vi.fn()
+        .mockResolvedValueOnce(createResponse(200, payload))
+        .mockResolvedValueOnce(createResponse(200, page)));
+      const { result } = renderHook(() => usePaginatedFeed<TestPost>(endpoint, 6));
+      await act(async () => { await result.current.loadPage(); });
+      expect(result.current.requestState.status).toBe("error");
+      expect(result.current.items).toEqual([]);
+      expect(window.sessionStorage.getItem(key)).toBeNull();
+      await act(async () => { await result.current.loadPage(); });
+      expect(result.current.requestState.status).toBe("ready");
+      expect(result.current.items).toEqual([valid]);
+    });
+
+    it("discards a malformed cached snapshot before rendering any cards", () => {
+      window.sessionStorage.setItem(key, JSON.stringify({ ...page, savedAt: Date.now(), items: [null] }));
+      const { result } = renderHook(() => usePaginatedFeed<TestPost>(endpoint, 6));
+      expect(result.current.items).toEqual([]);
+      expect(result.current.requestState.status).toBe("loading");
+      expect(window.sessionStorage.getItem(key)).toBeNull();
+    });
+
+    it("preserves the first page when the next page contains malformed cards", async () => {
+      vi.stubGlobal("fetch", vi.fn()
+        .mockResolvedValueOnce(createResponse(200, page))
+        .mockResolvedValueOnce(createResponse(200, { currentPage: 2, hasNextPage: false, items: [null] }))
+        .mockResolvedValueOnce(createResponse(200, { currentPage: 2, hasNextPage: false, items: [{ ...valid, _id: "second" }] })));
+      const { result } = renderHook(() => usePaginatedFeed<TestPost>(endpoint, 6));
+      await act(async () => { await result.current.loadPage(); });
+      await act(async () => { await result.current.loadPage(2, true); });
+      expect(result.current.items).toEqual([valid]);
+      expect(result.current.currentPage).toBe(1);
+      expect(result.current.loadMoreError).toBeTruthy();
+      await act(async () => { await result.current.loadPage(2, true); });
+      expect(result.current.items.map((item) => item._id)).toEqual(["valid", "second"]);
+      expect(result.current.loadMoreError).toBeNull();
+    });
+
+    it("rejects a malformed event card and supports the normal event fallback", async () => {
+      const event = { _id: "event", name: "Event", location: "Online", theme: "Tech", time: "Soon", author: null };
+      vi.stubGlobal("fetch", vi.fn()
+        .mockResolvedValueOnce(createResponse(200, { ...page, items: [{ ...event, location: {} }] }))
+        .mockResolvedValueOnce(createResponse(200, { ...page, items: [event] })));
+      const { result } = renderHook(() => usePaginatedFeed<TestPost>("/api/v1/events/getEvents", 6));
+      await act(async () => { await result.current.loadPage(); });
+      expect(result.current.requestState.status).toBe("error");
+      await act(async () => { await result.current.loadPage(); });
+      expect(result.current.items).toEqual([event]);
+    });
+  });
+
   it("does not render an expired local feed snapshot as current data", () => {
     const endpoint = "/api/v1/posts/getPosts";
     const key = `snpl:public-feed:v2:${endpoint}:limit:6`;

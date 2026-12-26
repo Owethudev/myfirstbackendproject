@@ -18,6 +18,31 @@ type CachedFeed<T> = PaginatedResponse<T> & { savedAt: number };
 const getFailureMessage = (payload: unknown, fallback: string) =>
   getApiErrorMessage(payload, fallback);
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+// Public feeds may contain older cards missing optional display fields.
+// Reject values that cannot safely be rendered, without removing those fallbacks.
+function isFeedPage<T extends { _id: string }>(value: unknown, page: number, endpoint: string): value is PaginatedResponse<T> {
+  if (!isRecord(value) || value.success === false || value.currentPage !== page ||
+    typeof value.hasNextPage !== "boolean" || !Array.isArray(value.items)) return false;
+
+  const ids = new Set<string>();
+  const displayFields = endpoint.endsWith("/getEvents")
+    ? ["location", "theme", "time", "eventAt", "author", "createdAt"]
+    : ["description", "portfolio", "author", "createdAt"];
+  for (const item of value.items) {
+    if (!isRecord(item) || typeof item._id !== "string" || !item._id.trim() ||
+      ids.has(item._id) || typeof item.name !== "string" ||
+      displayFields.some((field) => item[field] != null && typeof item[field] !== "string") ||
+      (item.canManage != null && typeof item.canManage !== "boolean") ||
+      (item.commentCount != null && (typeof item.commentCount !== "number" ||
+        !Number.isSafeInteger(item.commentCount) || item.commentCount < 0))) return false;
+    ids.add(item._id);
+  }
+  return true;
+}
+
 export function usePaginatedFeed<T extends { _id: string; canManage?: boolean }>(
   endpoint: string,
   pageSize: number,
@@ -29,14 +54,13 @@ export function usePaginatedFeed<T extends { _id: string; canManage?: boolean }>
     try {
       const raw = window.sessionStorage.getItem(cacheKey);
       if (!raw) return null;
-      const cached = JSON.parse(raw) as Partial<CachedFeed<T>>;
+      const cached: unknown = JSON.parse(raw);
       if (
+        !isRecord(cached) ||
         typeof cached.savedAt !== "number" ||
         !Number.isFinite(cached.savedAt) ||
         Date.now() - cached.savedAt >= FEED_CACHE_TTL_MS ||
-        !Array.isArray(cached.items) ||
-        cached.currentPage !== 1 ||
-        typeof cached.hasNextPage !== "boolean"
+        !isFeedPage<T>(cached, 1, endpoint)
       ) {
         window.sessionStorage.removeItem(cacheKey);
         return null;
@@ -95,7 +119,7 @@ export function usePaginatedFeed<T extends { _id: string; canManage?: boolean }>
             credentials: "include",
             ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
           });
-          const data = await parseJsonResponse<PaginatedResponse<T> & { message?: string }>(
+          const data = await parseJsonResponse<unknown>(
             response,
           );
           return { response, data };
@@ -107,11 +131,7 @@ export function usePaginatedFeed<T extends { _id: string; canManage?: boolean }>
           );
         }
 
-        if (
-          !Array.isArray(data.items) ||
-          typeof data.currentPage !== "number" ||
-          typeof data.hasNextPage !== "boolean"
-        ) {
+        if (!isFeedPage<T>(data, page, endpoint)) {
           throw new Error("Unable to load community content. Please try again.");
         }
 
