@@ -78,7 +78,7 @@ export function Feed({
 
       {bookmarks.statusError ? <div className="feed-empty-state" role="status">
         <p>Saved project controls are temporarily unavailable.</p>
-        <button type="button" onClick={bookmarks.retry}>Retry saved projects</button>
+        <button type="button" onClick={() => { feedHeading.current?.focus(); bookmarks.retry(); }}>Retry saved projects</button>
       </div> : null}
       {bookmarks.actionError ? <p role="alert">{bookmarks.actionError}</p> : null}
 

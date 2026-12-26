@@ -167,6 +167,50 @@ const project = {
 describe("project feed card", () => {
   afterEach(() => vi.restoreAllMocks());
 
+  it.each(["current", "grid"] as const)("keeps focus in the feed while saved-project controls recover in %s view", async (viewMode) => {
+    let resolveRetry!: (ids: string[]) => void;
+    const statuses = vi.spyOn(bookmarkService, "getBookmarkStatuses")
+      .mockRejectedValueOnce(new Error("Unavailable"))
+      .mockRejectedValueOnce(new Error("Still unavailable"))
+      .mockImplementationOnce(() => new Promise<string[]>((resolve) => { resolveRetry = resolve; }));
+    const save = vi.spyOn(bookmarkService, "setProjectSaved").mockResolvedValue(undefined);
+    render(
+      <Feed
+        posts={[project]}
+        user={{ id: "owner-id", username: "creator", email: "creator@example.test" }}
+        viewMode={viewMode}
+        requestState={{ status: "ready" }}
+        onRetry={vi.fn()}
+        onViewModeChange={vi.fn()}
+        onDeletePost={vi.fn()}
+      />,
+      { wrapper: MemoryRouter },
+    );
+    const heading = screen.getByRole("heading", { name: "SHOW US YOUR WORK" });
+    const saveButton = screen.getByRole("button", { name: `Save project: ${project.name}` });
+    let retry = await screen.findByRole("button", { name: "Retry saved projects" });
+    expect(saveButton).toBeDisabled();
+    retry.focus();
+    fireEvent.click(retry);
+    expect(heading).toHaveFocus();
+    retry = await screen.findByRole("button", { name: "Retry saved projects" });
+    expect(heading).toHaveFocus();
+    retry.focus();
+    fireEvent.click(retry);
+    expect(heading).toHaveFocus();
+    expect(saveButton).toBeDisabled();
+    resolveRetry([project._id]);
+    await waitFor(() => expect(saveButton).toBeEnabled());
+    expect(saveButton).toHaveAttribute("aria-pressed", "true");
+    expect(heading).toHaveFocus();
+    expect(statuses).toHaveBeenCalledTimes(3);
+    expect(save).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Retry saved projects" })).not.toBeInTheDocument();
+    fireEvent.click(saveButton);
+    await waitFor(() => expect(saveButton).toHaveAttribute("aria-pressed", "false"));
+    expect(save).toHaveBeenCalledExactlyOnceWith(project._id, false);
+  });
+
   it.each(["current", "grid"] as const)("keeps project actions working in %s view", async (viewMode) => {
     vi.spyOn(bookmarkService, "getBookmarkStatuses").mockResolvedValue([]);
     const save = vi.spyOn(bookmarkService, "setProjectSaved").mockResolvedValue(undefined);
