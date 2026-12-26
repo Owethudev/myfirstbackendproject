@@ -5,7 +5,8 @@ import { getBookmarkStatuses, setProjectSaved } from "../services/bookmarkServic
 export function useProjectBookmarks(owner: string | undefined, posts: PostItem[]) {
   const idsKey = JSON.stringify(posts.map(({ _id }) => _id));
   const [catalog, setCatalog] = useState<{ key: string; saved: Set<string> | null }>();
-  const [changes, setChanges] = useState<{ owner: string; saved: Record<string, boolean> }>();
+  const [changes, setChanges] = useState<Map<string, { saved: boolean; version: number }>>(() => new Map());
+  const writeVersion = useRef(0);
   const [pending, setPending] = useState<string[]>([]);
   const [actionError, setActionError] = useState<{ owner: string; message: string }>();
   const [revision, setRevision] = useState(0);
@@ -17,17 +18,24 @@ export function useProjectBookmarks(owner: string | undefined, posts: PostItem[]
     const ids: string[] = JSON.parse(idsKey);
     if (ids.length === 0) return;
     let active = true;
+    const readVersion = writeVersion.current;
     void getBookmarkStatuses(ids).then(
-      (saved) => { if (active) setCatalog({ key: catalogKey, saved: new Set(saved) }); },
+      (saved) => {
+        if (!active) return;
+        setCatalog({ key: catalogKey, saved: new Set(saved) });
+        // A fresh server read supersedes earlier receipts, but never a write
+        // acknowledged while that read was in flight.
+        setChanges((value) => new Map([...value].filter(([, change]) => change.version > readVersion)));
+      },
       () => { if (active) setCatalog({ key: catalogKey, saved: null }); },
     );
     return () => { active = false; };
   }, [owner, idsKey, catalogKey]);
 
   const visibleCatalog = catalog?.key === catalogKey ? catalog.saved : undefined;
-  const isSaved = (id: string) => (changes?.owner === owner ? changes?.saved[id] : undefined) ??
+  const requestKey = (id: string) => JSON.stringify([owner, id]);
+  const isSaved = (id: string) => changes.get(requestKey(id))?.saved ??
     visibleCatalog?.has(id) ?? false;
-  const requestKey = (id: string) => `${owner}:${id}`;
 
   async function toggle(id: string) {
     if (!owner || !visibleCatalog) return;
@@ -39,17 +47,14 @@ export function useProjectBookmarks(owner: string | undefined, posts: PostItem[]
     setActionError(undefined);
     try {
       await setProjectSaved(id, saved);
-      setChanges((value) => ({
-        owner,
-        saved: { ...(value?.owner === owner ? value.saved : {}), [id]: saved },
-      }));
+      const version = ++writeVersion.current;
+      setChanges((value) => new Map(value).set(key, { saved, version }));
     } catch (error) {
       // A slow write may already have completed. Read the status again before retry.
       setChanges((value) => {
-        if (value?.owner !== owner) return value;
-        const remaining = { ...value.saved };
-        delete remaining[id];
-        return { owner, saved: remaining };
+        const remaining = new Map(value);
+        remaining.delete(key);
+        return remaining;
       });
       setRevision((value) => value + 1);
       setActionError({ owner, message: error instanceof Error ? error.message : "Unable to update saved projects." });
