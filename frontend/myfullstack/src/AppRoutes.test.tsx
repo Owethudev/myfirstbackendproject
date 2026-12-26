@@ -308,6 +308,31 @@ describe("persistent community navigation", () => {
     expect(pages).toEqual([1, 2, 2]);
   });
 
+  it.each([
+    ["projects", "/posts/getPosts", "Projects unavailable", "Retry loading posts", "SHOW US YOUR WORK"],
+    ["events", "/events/getEvents", "Events unavailable", "Retry loading events", "FIND YOUR NEXT ROOM"],
+  ])("recovers the %s route from a malformed card without a page crash", async (feed, endpoint, title, retry, heading) => {
+    let attempts = 0;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), "https://community.example");
+      const items = url.pathname.endsWith(endpoint) ? (++attempts === 1 ? [null] : [{
+        _id: "recovered-card", name: "Recovered community card", description: "Portfolio",
+        portfolio: "https://example.test", location: "Online", theme: "Tech", time: "Soon",
+      }]) : [];
+      return new Response(JSON.stringify({ currentPage: 1, hasNextPage: false, items }));
+    }));
+    renderAppAt("/");
+    fireEvent.click(screen.getByRole("button", { name: /browse as a guest/i }));
+    if (feed === "events") fireEvent.click(screen.getByRole("button", { name: "Events" }));
+
+    expect(await screen.findByText(title)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: retry }));
+    expect(await screen.findByText("Recovered community card")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: heading })).toHaveFocus();
+    expect(screen.queryByText(title)).not.toBeInTheDocument();
+    expect(attempts).toBe(2);
+  });
+
   it("shows a real not-found view and lets guests return to the feed", async () => {
     vi.stubGlobal("fetch", vi.fn(async () =>
       new Response(JSON.stringify({ currentPage: 1, hasNextPage: false, items: [] })),
