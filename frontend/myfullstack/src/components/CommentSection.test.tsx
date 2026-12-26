@@ -410,6 +410,87 @@ describe("CommentSection", () => {
     expect(screen.getByRole("button", { name: "Load older comments" })).toBeEnabled();
   });
 
+  it("keeps a new comment draft while an older page loads, then posts once with the correct count", async () => {
+    const older = { ...comment, _id: "comment-2", content: "Older comment" };
+    const created = { ...comment, _id: "comment-3", content: "New draft" };
+    let finishLoad: ((value: unknown) => void) | undefined;
+    vi.mocked(apiClient.get)
+      .mockResolvedValueOnce(asApiResponse({ items: [comment], currentPage: 1, hasNextPage: true, totalItems: 2 }))
+      .mockImplementationOnce(() => new Promise((resolve) => { finishLoad = (value) => resolve(asApiResponse(value)); }));
+    vi.mocked(apiClient.post).mockResolvedValue(asApiResponse({ success: true, comment: created, commentCount: 3 }));
+    const onCountChange = vi.fn();
+    render(<CommentSection postId="post-1" commentCount={2} user={user} onCountChange={onCountChange} />);
+    fireEvent.click(screen.getByRole("button", { name: "Comments (2)" }));
+    await screen.findByText(comment.content);
+    fireEvent.click(screen.getByRole("button", { name: "Load older comments" }));
+    const input = screen.getByRole("textbox", { name: "Write a comment" });
+    fireEvent.change(input, { target: { value: created.content } });
+    input.focus();
+    const submit = screen.getByRole("button", { name: "Comment" });
+    expect(submit).toBeDisabled();
+    fireEvent.submit(input.closest("form")!);
+    expect(apiClient.post).not.toHaveBeenCalled();
+    finishLoad?.({ items: [older], currentPage: 2, hasNextPage: false, totalItems: 2 });
+    await screen.findByText(older.content);
+    expect(input).toHaveValue(created.content);
+    expect(input).toHaveFocus();
+    expect(submit).toBeEnabled();
+    fireEvent.click(submit);
+    await screen.findByText(created.content);
+    expect(apiClient.post).toHaveBeenCalledTimes(1);
+    expect(onCountChange).toHaveBeenLastCalledWith("post-1", 3);
+    expect(screen.getByText(older.content)).toBeInTheDocument();
+    expect(screen.getByText(comment.content)).toBeInTheDocument();
+  });
+
+  it("keeps an edit draft available but waits for older comments before saving", async () => {
+    const older = { ...comment, _id: "comment-2", content: "Older comment" };
+    let finishLoad: ((value: unknown) => void) | undefined;
+    vi.mocked(apiClient.get)
+      .mockResolvedValueOnce(asApiResponse({ items: [comment], currentPage: 1, hasNextPage: true, totalItems: 2 }))
+      .mockImplementationOnce(() => new Promise((resolve) => { finishLoad = (value) => resolve(asApiResponse(value)); }));
+    vi.mocked(apiClient.patch).mockResolvedValue(asApiResponse({ success: true, comment: { ...comment, content: "Edited draft" } }));
+    render(<CommentSection postId="post-1" commentCount={2} user={user} onCountChange={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Comments (2)" }));
+    await screen.findByText(comment.content);
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const editor = screen.getByRole("textbox", { name: "Edit comment" });
+    fireEvent.click(screen.getByRole("button", { name: "Load older comments" }));
+    fireEvent.change(editor, { target: { value: "Edited draft" } });
+    editor.focus();
+    const save = screen.getByRole("button", { name: "Save" });
+    expect(save).toBeDisabled();
+    fireEvent.click(save);
+    expect(apiClient.patch).not.toHaveBeenCalled();
+    finishLoad?.({ items: [older], currentPage: 2, hasNextPage: false, totalItems: 2 });
+    await screen.findByText(older.content);
+    expect(editor).toHaveValue("Edited draft");
+    expect(editor).toHaveFocus();
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+    await screen.findByText("Edited draft");
+    expect(apiClient.patch).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(older.content)).toBeInTheDocument();
+  });
+
+  it("does not start an initial read retry or reopen read during a pending post", async () => {
+    let finishPost: ((value: unknown) => void) | undefined;
+    vi.mocked(apiClient.get).mockRejectedValueOnce(new Error("Unavailable"));
+    vi.mocked(apiClient.post).mockImplementationOnce(() => new Promise((resolve) => { finishPost = (value) => resolve(asApiResponse(value)); }));
+    render(<CommentSection postId="post-1" commentCount={1} user={user} onCountChange={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Comments (1)" }));
+    await screen.findByRole("alert");
+    fireEvent.change(screen.getByRole("textbox", { name: "Write a comment" }), { target: { value: "New draft" } });
+    fireEvent.click(screen.getByRole("button", { name: "Comment" }));
+    const toggle = screen.getByRole("button", { name: "Hide comments (1)" });
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
+    expect(apiClient.get).toHaveBeenCalledTimes(1);
+    finishPost?.({ success: true, comment: { ...comment, content: "New draft" }, commentCount: 2 });
+    await screen.findByText("New draft");
+    expect(apiClient.post).toHaveBeenCalledTimes(1);
+  });
+
   it("does not steal composer focus when an uncertain deletion completes", async () => {
     let finishDelete: ((value: unknown) => void) | undefined;
     vi.mocked(apiClient.get).mockResolvedValue(asApiResponse({ items: [comment], currentPage: 1, hasNextPage: false, totalItems: 1 }));
