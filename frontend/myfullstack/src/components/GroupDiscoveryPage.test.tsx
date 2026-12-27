@@ -12,9 +12,10 @@ const group = {
   targetAmount: 2500, currency: "ZAR", currentMemberCount: 2, maxMembers: 8,
   owner: { username: "owethu" }, status: "ACTIVE", createdAt: "2026-11-20T12:00:00.000Z",
 };
-const pageResponse = (page = 1, pages = 1, data = [group]) => asResponse({
+const pageResponse = (page = 1, pages = 1, data: Array<Omit<typeof group, "owner"> & { owner: { username: string } | null }> = [group]) => asResponse({
+  success: true,
   data,
-  pagination: { page, limit: 12, total: data.length, pages },
+  pagination: { page, limit: 12, total: pages > 1 ? (pages - 1) * 12 + data.length : data.length, pages },
 });
 const renderPage = (initialEntry = "/groups") => render(<MemoryRouter initialEntries={[initialEntry]}><GroupDiscoveryPage /></MemoryRouter>);
 
@@ -112,11 +113,12 @@ describe("GroupDiscoveryPage", () => {
   });
 
   it("paginates using the API result and requests the next page", async () => {
-    vi.mocked(apiClient.get).mockResolvedValue(pageResponse(1, 3));
+    vi.mocked(apiClient.get).mockResolvedValueOnce(pageResponse(1, 3)).mockResolvedValueOnce(pageResponse(2, 3));
     renderPage();
     expect(await screen.findByText("Page 1 of 3")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     await waitFor(() => expect(apiClient.get).toHaveBeenLastCalledWith("/api/v1/groups?page=2&limit=12", { signal: expect.any(AbortSignal) }));
+    expect(await screen.findByText("Page 2 of 3")).toBeInTheDocument();
   });
 
   it("shows an empty state without substituting sample groups", async () => {
@@ -155,6 +157,58 @@ describe("GroupDiscoveryPage", () => {
     expect(await screen.findByRole("heading", { name: "Weekend hikers" })).toBeInTheDocument();
     expect(heading).toHaveFocus();
     expect(apiClient.get).toHaveBeenLastCalledWith(`${endpoint}?page=1&limit=12`, { signal: expect.any(AbortSignal) });
+  });
+
+  const payload = { success: true, data: [group], pagination: { page: 1, limit: 12, total: 1, pages: 1 } };
+
+  it.each([
+    ["failed envelope", { ...payload, success: false, data: [], pagination: { page: 1, limit: 12, total: 0, pages: 0 } }],
+    ["null card", { ...payload, data: [null] }],
+    ["missing status", { ...payload, data: [{ ...group, status: undefined }] }],
+    ["invalid currency", { ...payload, data: [{ ...group, currency: "invalid" }] }],
+    ["missing name", { ...payload, data: [{ ...group, name: "" }] }],
+    ["invalid target", { ...payload, data: [{ ...group, targetAmount: "2500" }] }],
+    ["invalid owner", { ...payload, data: [{ ...group, owner: { username: null } }] }],
+    ["invalid member count", { ...payload, data: [{ ...group, currentMemberCount: -1 }] }],
+    ["invalid capacity", { ...payload, data: [{ ...group, maxMembers: 0 }] }],
+    ["duplicate card", { ...payload, data: [group, group] }],
+    ["wrong page", { ...payload, pagination: { ...payload.pagination, page: 2 } }],
+    ["wrong limit", { ...payload, pagination: { ...payload.pagination, limit: 20 } }],
+    ["negative total", { ...payload, pagination: { ...payload.pagination, total: -1 } }],
+    ["invalid pages", { ...payload, pagination: { ...payload.pagination, pages: 1.5 } }],
+    ["inconsistent pages", { ...payload, pagination: { ...payload.pagination, pages: 3 } }],
+  ])("rejects %s instead of rendering a misleading catalogue, then retries", async (_case, response) => {
+    vi.mocked(apiClient.get).mockResolvedValueOnce(asResponse(response)).mockResolvedValueOnce(pageResponse());
+    renderPage();
+    expect(await screen.findByRole("heading", { name: "Groups unavailable" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "No groups found" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /view group/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("heading", { name: "Weekend hikers" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /view group/i })).toBeInTheDocument();
+  });
+
+  it("recovers malformed My groups results without losing the selected filters", async () => {
+    window.localStorage.setItem("snpl_user", JSON.stringify({ id: "user-1", username: "maya", email: "maya@example.test", role: "user" }));
+    vi.mocked(apiClient.get)
+      .mockResolvedValueOnce(pageResponse())
+      .mockResolvedValueOnce(asResponse({ ...payload, data: [null] }))
+      .mockResolvedValueOnce(pageResponse(1, 1, [{ ...group, status: "CLOSING", owner: null, description: "" }]));
+    renderPage("/groups?view=mine");
+    await screen.findByRole("heading", { name: "Weekend hikers" });
+    fireEvent.change(screen.getByRole("textbox", { name: "Search groups" }), { target: { value: "weekend" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Filter by category" }), { target: { value: "Outdoors" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    expect(await screen.findByRole("heading", { name: "Groups unavailable" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("heading", { name: "Weekend hikers" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "My groups" })).toHaveFocus();
+    expect(screen.getByRole("textbox", { name: "Search groups" })).toHaveValue("weekend");
+    expect(screen.getByRole("textbox", { name: "Filter by category" })).toHaveValue("Outdoors");
+    expect(screen.getByText("closing")).toBeInTheDocument();
+    expect(screen.getByText("SNPL member")).toBeInTheDocument();
+    expect(screen.getByText("No description provided.")).toBeInTheDocument();
+    expect(apiClient.get).toHaveBeenLastCalledWith("/api/v1/groups/mine?page=1&limit=12&search=weekend&category=Outdoors", { signal: expect.any(AbortSignal) });
   });
 
   it("shows API errors and retries the backend request", async () => {
