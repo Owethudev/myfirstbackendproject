@@ -42,6 +42,46 @@ function isValidDate(value: unknown): value is string {
   return typeof value === "string" && Number.isFinite(Date.parse(value));
 }
 
+function isAmount(value: unknown, minimum: number): boolean {
+  return typeof value === "number" && Number.isFinite(value) && value >= minimum;
+}
+
+function isGroupDetails(value: unknown, groupId: string): value is GroupDetails {
+  if (!isRecord(value) || typeof value.id !== "string" || value.id.toLowerCase() !== groupId.toLowerCase()
+    || !isNonemptyText(value.name) || typeof value.description !== "string" || !isNonemptyText(value.category)
+    || !isAmount(value.targetAmount, 0.01) || value.currency !== "ZAR"
+    || typeof value.currentMemberCount !== "number" || !Number.isSafeInteger(value.currentMemberCount) || value.currentMemberCount < 0
+    || typeof value.maxMembers !== "number" || !Number.isSafeInteger(value.maxMembers) || value.maxMembers < 1
+    || !(value.owner === null || (isRecord(value.owner) && isNonemptyText(value.owner.username)))
+    || !["ACTIVE", "CLOSING", "SUSPENDED", "ARCHIVED"].some((status) => status === value.status)
+    || !(value.membership === null || (isRecord(value.membership)
+      && (value.membership.status === "PENDING" || value.membership.status === "APPROVED" || value.membership.status === "REJECTED")
+      && isValidDate(value.membership.createdAt)))
+    || !isRecord(value.permissions) || typeof value.permissions.isOwner !== "boolean"
+    || typeof value.permissions.isMember !== "boolean" || typeof value.permissions.canViewMembers !== "boolean") {
+    return false;
+  }
+  if (value.virtualAccount !== undefined && (!isRecord(value.virtualAccount)
+    || !isAmount(value.virtualAccount.balance, 0) || value.virtualAccount.currency !== "ZAR"
+    || typeof value.virtualAccount.status !== "string"
+    || !["PROVISIONING", "ACTIVE", "SUSPENDED", "CLOSED"].includes(value.virtualAccount.status))) {
+    return false;
+  }
+  if ((value.permissions.canViewMembers || value.members !== undefined)
+    && (!Array.isArray(value.members) || !value.members.every((member: unknown) => isRecord(member)
+      && (member.username === null || isNonemptyText(member.username)) && isValidDate(member.joinedAt)))) {
+    return false;
+  }
+  return true;
+}
+
+function parseGroupDetails(value: unknown, groupId: string): GroupDetails {
+  if (!isRecord(value) || value.success !== true || !isGroupDetails(value.data, groupId)) {
+    throw new Error("The group details couldn’t load correctly. Please try again.");
+  }
+  return value.data;
+}
+
 function isPendingJoinRequest(value: unknown): value is JoinRequest {
   return isRecord(value) && isNonemptyText(value.id) && value.status === "PENDING" && isValidDate(value.createdAt)
     && (value.user === null || (isRecord(value.user) && isNonemptyText(value.user.username)));
@@ -149,8 +189,9 @@ export function GroupDetailsPage() {
     const requestKey = `${groupId}:${refreshKey}`;
     void apiClient.get(`/api/v1/groups/${encodeURIComponent(groupId)}`)
       .then(async (response) => {
-        const details = (response as { data: GroupDetails }).data;
-        if (isMounted) setGroupResult({ key: requestKey, group: details });
+        if (!isMounted) return;
+        const details = parseGroupDetails(response, groupId);
+        setGroupResult({ key: requestKey, group: details });
         if (details.permissions?.isOwner) {
           try {
             const requestResponse = await apiClient.get(`/api/v1/groups/${encodeURIComponent(groupId)}/membership-requests`);

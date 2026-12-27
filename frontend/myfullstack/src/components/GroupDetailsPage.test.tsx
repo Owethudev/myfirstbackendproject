@@ -32,7 +32,7 @@ describe("GroupDetailsPage membership actions", () => {
   it("recovers from a transient group loading error without leaving the page", async () => {
     vi.mocked(apiClient.get)
       .mockRejectedValueOnce(new Error("Unable to reach groups."))
-      .mockResolvedValueOnce(asGet({ data: baseGroup }));
+      .mockResolvedValueOnce(asGet({ success: true, data: baseGroup }));
     renderDetails();
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Unable to reach groups.");
@@ -41,10 +41,55 @@ describe("GroupDetailsPage membership actions", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it.each([
+    ["missing data", { success: true }],
+    ["null data", { success: true, data: null }],
+    ["unsuccessful envelope", { success: false, data: baseGroup }],
+    ["wrong group", { success: true, data: { ...baseGroup, id: "other-group" } }],
+    ["missing permissions", { success: true, data: { ...baseGroup, permissions: undefined } }],
+    ["non-boolean permission", { success: true, data: { ...baseGroup, permissions: { ...baseGroup.permissions, isOwner: "false" } } }],
+    ["invalid currency", { success: true, data: { ...baseGroup, currency: "USD" } }],
+    ["invalid target", { success: true, data: { ...baseGroup, targetAmount: 0 } }],
+    ["invalid count", { success: true, data: { ...baseGroup, currentMemberCount: "1" } }],
+    ["invalid status", { success: true, data: { ...baseGroup, status: "UNKNOWN" } }],
+    ["missing membership", { success: true, data: { ...baseGroup, membership: undefined } }],
+    ["invalid member list", { success: true, data: { ...baseGroup, permissions: { isOwner: false, isMember: true, canViewMembers: true }, members: [null] } }],
+    ["missing authorized member list", { success: true, data: { ...baseGroup, permissions: { isOwner: false, isMember: true, canViewMembers: true } } }],
+    ["invalid account currency", { success: true, data: { ...baseGroup, virtualAccount: { balance: 0, currency: "invalid", status: "ACTIVE" } } }],
+  ])("rejects an incomplete group response (%s) and retries the same group", async (_label, invalid) => {
+    window.localStorage.setItem("snpl_user", JSON.stringify({ id: "user-1", username: "guest_user" }));
+    vi.mocked(apiClient.get)
+      .mockResolvedValueOnce(asGet(invalid))
+      .mockResolvedValueOnce(asGet({ success: true, data: baseGroup }));
+    renderDetails();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/group details couldn’t load/i);
+    expect(screen.queryByRole("button", { name: "Request to join" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Weekend hikers" })).not.toBeInTheDocument();
+    expect(apiClient.get).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("heading", { name: "Weekend hikers" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Request to join" })).toBeEnabled();
+    expect(apiClient.get).toHaveBeenNthCalledWith(2, "/api/v1/groups/group-1");
+    expect(apiClient.post).not.toHaveBeenCalled();
+    expect(apiClient.patch).not.toHaveBeenCalled();
+  });
+
+  it("accepts a zero-member archived group with no remaining owner or description", async () => {
+    vi.mocked(apiClient.get).mockResolvedValue(asGet({ success: true, data: {
+      ...baseGroup, status: "ARCHIVED", owner: null, description: "", currentMemberCount: 0,
+    } }));
+    renderDetails();
+    expect(await screen.findByText("0 of 8 members")).toBeInTheDocument();
+    expect(screen.getByText("SNPL member")).toBeInTheDocument();
+    expect(screen.getByText("A public SNPL group.")).toBeInTheDocument();
+  });
+
   it("lets a signed-in non-member request to join and then shows their pending status", async () => {
     window.localStorage.setItem("snpl_user", JSON.stringify({ id: "user-1", username: "guest_user", email: "private@example.test" }));
     let pending = false;
-    vi.mocked(apiClient.get).mockImplementation(async () => asGet({ data: pending ? {
+    vi.mocked(apiClient.get).mockImplementation(async () => asGet({ success: true, data: pending ? {
       ...baseGroup, membership: { status: "PENDING", createdAt: "2026-12-01" },
     } : baseGroup }));
     vi.mocked(apiClient.post).mockImplementation(async () => { pending = true; return asPost({ success: true, data: { id: "request-1", status: "PENDING", createdAt: "2026-12-01" } }); });
@@ -69,7 +114,7 @@ describe("GroupDetailsPage membership actions", () => {
     });
     vi.mocked(apiClient.get).mockImplementation(async (path) => {
       if (path.endsWith("membership-requests")) return asGet({ success: true, data: approved ? [] : [{ id: "request-1", status: "PENDING", user: { username: "new_member" }, createdAt: "2026-12-01" }] });
-      return asGet({ data: ownerDetails() });
+      return asGet({ success: true, data: ownerDetails() });
     });
     vi.mocked(apiClient.patch).mockImplementation(async () => { approved = true; return asPost({ success: true, data: { id: "request-1", status: "APPROVED" } }); });
     renderDetails();
@@ -88,7 +133,7 @@ describe("GroupDetailsPage membership actions", () => {
   });
 
   const pendingRequest = { id: "request-1", status: "PENDING", user: { username: "new_member" }, createdAt: "2026-12-01" };
-  const ownerGroup = { ...baseGroup, permissions: { isOwner: true, isMember: true, canViewMembers: true } };
+  const ownerGroup = { ...baseGroup, membership: { status: "APPROVED", createdAt: "2026-11-01" }, permissions: { isOwner: true, isMember: true, canViewMembers: true }, members: [member("owethu")] };
 
   it.each([
     null,
@@ -102,7 +147,7 @@ describe("GroupDetailsPage membership actions", () => {
     let attempts = 0;
     vi.mocked(apiClient.get).mockImplementation(async (path) => {
       if (path.endsWith("membership-requests")) return asGet(++attempts === 1 ? invalid : { success: true, data: [pendingRequest] });
-      return asGet({ data: ownerGroup });
+      return asGet({ success: true, data: ownerGroup });
     });
     renderDetails();
     expect(await screen.findByRole("alert")).toHaveTextContent(/join requests couldn’t load/i);
@@ -123,7 +168,7 @@ describe("GroupDetailsPage membership actions", () => {
         if (++attempts === 1) throw new Error("Unavailable");
         return asGet({ success: true, data: [] });
       }
-      return asGet({ data: ownerGroup });
+      return asGet({ success: true, data: ownerGroup });
     });
     renderDetails();
     expect(await screen.findByRole("alert")).toHaveTextContent("Unavailable");
@@ -140,7 +185,7 @@ describe("GroupDetailsPage membership actions", () => {
     { success: true, data: { id: "request-1", status: "PENDING", createdAt: "invalid" } },
   ])("does not claim a join request was recorded without a receipt, and refreshes before retry: %j", async (invalid) => {
     window.localStorage.setItem("snpl_user", JSON.stringify({ id: "user-1", username: "member" }));
-    vi.mocked(apiClient.get).mockResolvedValue(asGet({ data: baseGroup }));
+    vi.mocked(apiClient.get).mockResolvedValue(asGet({ success: true, data: baseGroup }));
     vi.mocked(apiClient.post).mockResolvedValueOnce(asPost(invalid));
     renderDetails();
     fireEvent.click(await screen.findByRole("button", { name: "Request to join" }));
@@ -154,7 +199,7 @@ describe("GroupDetailsPage membership actions", () => {
   it("reconciles an unconfirmed join that actually reached the server", async () => {
     window.localStorage.setItem("snpl_user", JSON.stringify({ id: "user-1", username: "member" }));
     let pending = false;
-    vi.mocked(apiClient.get).mockImplementation(async () => asGet({ data: pending ? {
+    vi.mocked(apiClient.get).mockImplementation(async () => asGet({ success: true, data: pending ? {
       ...baseGroup, membership: { status: "PENDING", createdAt: "2026-12-01" },
     } : baseGroup }));
     vi.mocked(apiClient.post).mockImplementation(async () => { pending = true; throw new Error("Connection interrupted"); });
@@ -175,7 +220,7 @@ describe("GroupDetailsPage membership actions", () => {
     let attempts = 0;
     vi.mocked(apiClient.get).mockImplementation(async (path) => {
       if (path.endsWith("membership-requests")) return asGet({ success: true, data: ++attempts === 1 ? [pendingRequest] : [] });
-      return asGet({ data: ownerGroup });
+      return asGet({ success: true, data: ownerGroup });
     });
     vi.mocked(apiClient.patch).mockResolvedValueOnce(asPost(invalid));
     renderDetails();
@@ -191,7 +236,7 @@ describe("GroupDetailsPage membership actions", () => {
     window.localStorage.setItem("snpl_user", JSON.stringify({ id: "owner-1", username: "owethu" }));
     let declined = false;
     vi.mocked(apiClient.get).mockImplementation(async (path) => path.endsWith("membership-requests")
-      ? asGet({ success: true, data: declined ? [] : [pendingRequest] }) : asGet({ data: ownerGroup }));
+      ? asGet({ success: true, data: declined ? [] : [pendingRequest] }) : asGet({ success: true, data: ownerGroup }));
     vi.mocked(apiClient.patch).mockImplementation(async () => { declined = true; return asPost({ success: true, data: { id: "request-1", status: "REJECTED" } }); });
     renderDetails();
     fireEvent.click(await screen.findByRole("button", { name: "Decline" }));
@@ -213,10 +258,11 @@ describe("GroupDetailsPage membership actions", () => {
     });
     vi.mocked(apiClient.get).mockImplementation(async (path) => {
       if (path.endsWith("membership-requests")) return asGet({ success: true, data: [] });
-      if (path.endsWith("deletion-requests")) return asGet({ data: request() });
-      return asGet({ data: {
+      if (path.endsWith("deletion-requests")) return asGet({ success: true, data: request() });
+      return asGet({ success: true, data: {
         ...baseGroup,
         status: closing ? "CLOSING" : "ACTIVE",
+        membership: { status: "APPROVED", createdAt: "2026-11-01" },
         permissions: { isOwner: true, isMember: true, canViewMembers: true },
         virtualAccount: { balance: 125, currency: "ZAR", status: "ACTIVE" },
         members: [member("owethu"), member("member")],
@@ -245,7 +291,7 @@ describe("GroupDetailsPage membership actions", () => {
 
   it("shows only backend-authorized member information and account summary", async () => {
     window.localStorage.setItem("snpl_user", JSON.stringify({ id: "member-1", username: "member" }));
-    vi.mocked(apiClient.get).mockResolvedValue(asGet({ data: {
+    vi.mocked(apiClient.get).mockResolvedValue(asGet({ success: true, data: {
       ...baseGroup,
       membership: { status: "APPROVED", createdAt: "2026-11-01" },
       permissions: { isOwner: false, isMember: true, canViewMembers: true },
@@ -263,11 +309,12 @@ describe("GroupDetailsPage membership actions", () => {
 
   it("starts a real Paystack TEST hosted checkout and labels it as sandbox practice", async () => {
     window.localStorage.setItem("snpl_user", JSON.stringify({ id: "member-1", username: "member" }));
-    vi.mocked(apiClient.get).mockImplementation(async () => asGet({ data: {
+    vi.mocked(apiClient.get).mockImplementation(async () => asGet({ success: true, data: {
       ...baseGroup,
       membership: { status: "APPROVED", createdAt: "2026-11-01" },
       permissions: { isOwner: false, isMember: true, canViewMembers: true },
       virtualAccount: { balance: 0, currency: "ZAR", status: "ACTIVE" },
+      members: [member("member")],
     } }));
     vi.mocked(apiClient.post).mockResolvedValue(asPost({ success: true, data: { status: "PENDING", mode: "PAYSTACK_TEST", authorizationUrl: "https://checkout.paystack.com/test-checkout" } }));
     renderDetails();
@@ -291,11 +338,12 @@ describe("GroupDetailsPage membership actions", () => {
 
   it("verifies the Paystack test reference on return before showing a completed contribution", async () => {
     window.localStorage.setItem("snpl_user", JSON.stringify({ id: "member-1", username: "member" }));
-    vi.mocked(apiClient.get).mockResolvedValue(asGet({ data: {
+    vi.mocked(apiClient.get).mockResolvedValue(asGet({ success: true, data: {
       ...baseGroup,
       membership: { status: "APPROVED", createdAt: "2026-11-01" },
       permissions: { isOwner: false, isMember: true, canViewMembers: true },
       virtualAccount: { balance: 0, currency: "ZAR", status: "ACTIVE" },
+      members: [member("member")],
     } }));
     vi.mocked(apiClient.post).mockResolvedValue(asPost({ success: true, data: { status: "COMPLETED", mode: "PAYSTACK_TEST", amount: 12.5, currency: "ZAR", balance: 12.5 } }));
     render(<MemoryRouter initialEntries={["/groups/group-1?paystack=test-return&reference=snpl-test-reference-123"]}>
@@ -308,11 +356,12 @@ describe("GroupDetailsPage membership actions", () => {
 
   it("keeps pending Paystack test payments available for another status check", async () => {
     window.localStorage.setItem("snpl_user", JSON.stringify({ id: "member-1", username: "member" }));
-    vi.mocked(apiClient.get).mockResolvedValue(asGet({ data: {
+    vi.mocked(apiClient.get).mockResolvedValue(asGet({ success: true, data: {
       ...baseGroup,
       membership: { status: "APPROVED", createdAt: "2026-11-01" },
       permissions: { isOwner: false, isMember: true, canViewMembers: true },
       virtualAccount: { balance: 0, currency: "ZAR", status: "ACTIVE" },
+      members: [member("member")],
     } }));
     vi.mocked(apiClient.post).mockResolvedValue(asPost({ success: true, data: { status: "PENDING", mode: "PAYSTACK_TEST" } }));
     render(<MemoryRouter initialEntries={["/groups/group-1?paystack=test-return&reference=snpl-test-reference-123"]}>
@@ -326,7 +375,7 @@ describe("GroupDetailsPage membership actions", () => {
   });
 
   it("offers sign-in instead of a membership action to guests", async () => {
-    vi.mocked(apiClient.get).mockResolvedValue(asGet({ data: baseGroup }));
+    vi.mocked(apiClient.get).mockResolvedValue(asGet({ success: true, data: baseGroup }));
     renderDetails();
     expect(await screen.findByText(/sign in to request to join/i)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /request to join/i })).not.toBeInTheDocument();
@@ -335,7 +384,7 @@ describe("GroupDetailsPage membership actions", () => {
   it("lets a rejected requester submit a fresh request", async () => {
     window.localStorage.setItem("snpl_user", JSON.stringify({ id: "member-1", username: "member" }));
     let resubmitted = false;
-    vi.mocked(apiClient.get).mockImplementation(async () => asGet({ data: {
+    vi.mocked(apiClient.get).mockImplementation(async () => asGet({ success: true, data: {
       ...baseGroup,
       membership: resubmitted ? { status: "PENDING", createdAt: "2026-12-02" } : { status: "REJECTED", createdAt: "2026-12-01" },
     } }));

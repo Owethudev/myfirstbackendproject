@@ -37,7 +37,7 @@ const fillValidForm = () => {
 describe("GroupCreationPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(apiClient.get).mockResolvedValue(asApiResponse({ data: detailFixture }));
+    vi.mocked(apiClient.get).mockResolvedValue(asApiResponse({ success: true, data: detailFixture }));
   });
 
   it("shows field validation and does not call the API for invalid input", async () => {
@@ -102,7 +102,7 @@ describe("GroupDetailsPage", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("loads the real group response for the creation redirect destination", async () => {
-    vi.mocked(apiClient.get).mockResolvedValue(asApiResponse({ data: detailFixture }));
+    vi.mocked(apiClient.get).mockResolvedValue(asApiResponse({ success: true, data: detailFixture }));
     render(
       <MemoryRouter initialEntries={["/groups/group-123"]}>
         <Routes><Route path="/groups/:groupId" element={<GroupDetailsPage />} /></Routes>
