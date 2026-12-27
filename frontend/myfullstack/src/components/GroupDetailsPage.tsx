@@ -30,6 +30,39 @@ type DeletionRequest = {
   members: Array<{ userId: string; username: string; contributionAmount: number; status: string; canResend?: boolean }>;
 };
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isNonemptyText(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+function isValidDate(value: unknown): value is string {
+  return typeof value === "string" && Number.isFinite(Date.parse(value));
+}
+
+function isPendingJoinRequest(value: unknown): value is JoinRequest {
+  return isRecord(value) && isNonemptyText(value.id) && value.status === "PENDING" && isValidDate(value.createdAt)
+    && (value.user === null || (isRecord(value.user) && isNonemptyText(value.user.username)));
+}
+
+function parseJoinRequests(value: unknown): JoinRequest[] {
+  if (!isRecord(value) || value.success !== true || !Array.isArray(value.data) || !value.data.every(isPendingJoinRequest)
+    || new Set(value.data.map((request) => request.id)).size !== value.data.length) {
+    throw new Error("The join requests couldn’t load correctly. Please try again.");
+  }
+  return value.data;
+}
+
+function requireMembershipReceipt(value: unknown, action: "join" | { requestId: string; decision: "APPROVED" | "REJECTED" }) {
+  if (!isRecord(value) || value.success !== true || !isRecord(value.data) || !isNonemptyText(value.data.id)
+    || (action === "join" ? value.data.status !== "PENDING" || !isValidDate(value.data.createdAt)
+      : value.data.id !== action.requestId || value.data.status !== action.decision)) {
+    throw new Error("We couldn’t confirm your membership response. Check the refreshed membership status before trying again.");
+  }
+}
+
 const makeIdempotencyKey = () => typeof globalThis.crypto?.randomUUID === "function"
   ? globalThis.crypto.randomUUID()
   : `paystack-test-${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -121,7 +154,8 @@ export function GroupDetailsPage() {
         if (details.permissions?.isOwner) {
           try {
             const requestResponse = await apiClient.get(`/api/v1/groups/${encodeURIComponent(groupId)}/membership-requests`);
-            if (isMounted) setRequestsResult({ key: requestKey, requests: (requestResponse as { data: JoinRequest[] }).data });
+            const pendingRequests = parseJoinRequests(requestResponse);
+            if (isMounted) setRequestsResult({ key: requestKey, requests: pendingRequests });
           } catch (requestError) {
             if (isMounted) setRequestsResult({ key: requestKey, error: requestError instanceof Error ? requestError.message : "Unable to load join requests." });
           }
@@ -150,15 +184,19 @@ export function GroupDetailsPage() {
     try {
       const base = `/api/v1/groups/${encodeURIComponent(groupId)}/membership-requests`;
       if (action === "join") {
-        await apiClient.post(base, {});
+        const receipt = await apiClient.post(base, {});
+        requireMembershipReceipt(receipt, action);
         setActionMessage("Your request has been sent to the group owner.");
       } else {
-        await apiClient.patch(`${base}/${encodeURIComponent(action.requestId)}`, { decision: action.decision });
+        const receipt = await apiClient.patch(`${base}/${encodeURIComponent(action.requestId)}`, { decision: action.decision });
+        requireMembershipReceipt(receipt, action);
         setActionMessage(action.decision === "APPROVED" ? "Member approved." : "Request declined.");
       }
       setRefreshKey((value) => value + 1);
     } catch (requestError) {
       setActionError(requestError instanceof Error ? requestError.message : "Unable to update group membership.");
+      // A response may have been lost after the write committed. Re-read before enabling another decision.
+      setRefreshKey((value) => value + 1);
     } finally {
       actionLock.current = false;
       setActionBusy(false);
@@ -308,7 +346,10 @@ export function GroupDetailsPage() {
             {group.permissions.isOwner ? <>
               <h2 className="group-review-heading">Pending join requests</h2>
               {requestsLoading ? <p className="group-membership-status" role="status">Loading requests…</p> : null}
-              {requestsError ? <p className="group-inline-error" role="alert">{requestsError}</p> : null}
+              {requestsError ? <>
+                <p className="group-inline-error" role="alert">{requestsError}</p>
+                <button className="group-filter-button" type="button" disabled={actionBusy} onClick={() => setRefreshKey((value) => value + 1)}>Retry requests</button>
+              </> : null}
               {!requestsLoading && !requestsError && requests.length === 0 ? <p className="group-membership-status">No pending requests.</p> : null}
               <ul className="group-request-list">
                 {requests.map((request) => <li key={request.id}>
