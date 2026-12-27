@@ -133,7 +133,8 @@ export function CommentSection({
       }
       setComments((current) => [data.comment, ...current]);
       setDraft("");
-      setHasLoaded(true);
+      // A confirmed post is not a successful read of the whole conversation.
+      // Keep initial-load recovery available even when this comment is visible.
       onCountChange(postId, data.commentCount);
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Comment could not be posted.");
@@ -245,9 +246,9 @@ export function CommentSection({
             </form>
           ) : <p className="comment-sign-in">Sign in to join the conversation.</p>}
 
-          {error || refreshRequired ? (
+          {error || refreshRequired || (!hasLoaded && !loading && !saving) ? (
             <div className="comment-error" role="alert">
-              <span>{error || refreshRequired}</span>
+              <span>{error || refreshRequired || "Comments have not fully loaded. Retry to refresh the conversation."}</span>
               {refreshRequired ? <button type="button" disabled={loading || saving} onClick={() => { commentToggle.current?.focus({ preventScroll: true }); void loadComments(); }}>Refresh comments</button>
                 : !hasLoaded ? <button type="button" disabled={loading || saving} onClick={() => { commentToggle.current?.focus({ preventScroll: true }); void loadComments(); }}>Retry</button> : null}
             </div>
