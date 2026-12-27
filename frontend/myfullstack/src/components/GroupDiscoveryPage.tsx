@@ -25,6 +25,48 @@ type DiscoveryResponse = {
   pagination: { page: number; limit: number; total: number; pages: number };
 };
 
+const PAGE_SIZE = 12;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isNonemptyText(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+function isIntegerAtLeast(value: unknown, minimum: number): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= minimum;
+}
+
+function isPublicGroup(value: unknown): value is PublicGroup {
+  return isRecord(value) && isNonemptyText(value.id) && isNonemptyText(value.name)
+    && typeof value.description === "string" && isNonemptyText(value.category)
+    && typeof value.targetAmount === "number" && Number.isFinite(value.targetAmount) && value.targetAmount >= 0.01
+    && value.currency === "ZAR" && isIntegerAtLeast(value.currentMemberCount, 0)
+    && isIntegerAtLeast(value.maxMembers, 1)
+    && (value.owner === null || (isRecord(value.owner) && isNonemptyText(value.owner.username)))
+    && ["ACTIVE", "CLOSING", "SUSPENDED", "ARCHIVED"].some((status) => status === value.status)
+    && typeof value.createdAt === "string" && Number.isFinite(Date.parse(value.createdAt));
+}
+
+function parseDiscoveryResponse(value: unknown, page: number): DiscoveryResponse {
+  if (!isRecord(value) || value.success !== true || !Array.isArray(value.data)
+    || value.data.length > PAGE_SIZE || !value.data.every(isPublicGroup)
+    || new Set(value.data.map((group) => group.id.toLowerCase())).size !== value.data.length
+    || !isRecord(value.pagination) || value.pagination.page !== page || value.pagination.limit !== PAGE_SIZE
+    || !isIntegerAtLeast(value.pagination.total, 0) || !isIntegerAtLeast(value.pagination.pages, 0)
+    || value.pagination.pages !== Math.ceil(value.pagination.total / PAGE_SIZE)) {
+    throw new Error("Unable to load groups. Please try again.");
+  }
+  // Counts and the result list are queried separately; a concurrent change can
+  // legitimately leave fewer rows than the reported total.
+  return {
+    data: value.data,
+    pagination: { page, limit: PAGE_SIZE, total: value.pagination.total, pages: value.pagination.pages },
+  };
+}
+
 export function GroupDiscoveryPage() {
   const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -45,7 +87,7 @@ export function GroupDiscoveryPage() {
 
   useEffect(() => {
     let isMounted = true;
-    const params = new URLSearchParams({ page: String(page), limit: "12" });
+    const params = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE) });
     if (search) params.set("search", search);
     if (category) params.set("category", category);
     const endpoint = view === "mine" ? "/api/v1/groups/mine" : "/api/v1/groups";
@@ -53,12 +95,9 @@ export function GroupDiscoveryPage() {
       apiClient.get(`${endpoint}?${params.toString()}`, { signal }),
     )
       .then((response) => {
-        const result = response as Partial<DiscoveryResponse> | null;
-        if (!Array.isArray(result?.data) || typeof result.pagination?.total !== "number"
-          || typeof result.pagination.pages !== "number") {
-          throw new Error("Unable to load groups. Please try again.");
-        }
-        if (isMounted) setLoaded({ key: requestKey, result: result as DiscoveryResponse });
+        if (!isMounted) return;
+        const result = parseDiscoveryResponse(response, page);
+        setLoaded({ key: requestKey, result });
       })
       .catch((requestError: unknown) => {
         if (isMounted) setLoaded({ key: requestKey, error: requestError instanceof Error ? requestError.message : "Unable to load groups." });
