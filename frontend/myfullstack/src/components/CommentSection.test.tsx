@@ -491,6 +491,63 @@ describe("CommentSection", () => {
     expect(apiClient.post).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps recovery available after posting when the initial conversation failed to load", async () => {
+    const older = { ...comment, _id: "comment-older", content: "Previously posted comment." };
+    const created = { ...comment, content: "Newly posted comment." };
+    vi.mocked(apiClient.get)
+      .mockRejectedValueOnce(new Error("Initial read failed"))
+      .mockRejectedValueOnce(new Error("Retry failed"))
+      .mockResolvedValueOnce(asApiResponse({ items: [created, older], currentPage: 1, hasNextPage: false, totalItems: 2 }));
+    vi.mocked(apiClient.post).mockResolvedValueOnce(asApiResponse({ success: true, comment: created, commentCount: 2 }));
+    const onCountChange = vi.fn();
+    render(<CommentSection postId="post-1" commentCount={1} user={user} onCountChange={onCountChange} />);
+    fireEvent.click(screen.getByRole("button", { name: "Comments (1)" }));
+    await screen.findByText("Initial read failed");
+    const composer = screen.getByRole("textbox", { name: "Write a comment" });
+    fireEvent.change(composer, { target: { value: created.content } });
+    fireEvent.click(screen.getByRole("button", { name: "Comment" }));
+    await screen.findByText(created.content);
+    expect(composer).toHaveValue("");
+    expect(composer).toHaveFocus();
+    expect(onCountChange).toHaveBeenLastCalledWith("post-1", 2);
+    expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled();
+    fireEvent.change(composer, { target: { value: "Unrelated draft" } });
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await screen.findByText("Retry failed");
+    expect(screen.getByText(created.content)).toBeInTheDocument();
+    expect(composer).toHaveValue("Unrelated draft");
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await screen.findByText(older.content);
+    expect(screen.getAllByText(created.content)).toHaveLength(1);
+    expect(composer).toHaveValue("Unrelated draft");
+    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+    expect(apiClient.post).toHaveBeenCalledTimes(1);
+    expect(onCountChange).toHaveBeenLastCalledWith("post-1", 2);
+  });
+
+  it("recovers a partial conversation when reopening after a successful new comment", async () => {
+    const older = { ...comment, _id: "comment-older", content: "Older conversation." };
+    const created = { ...comment, content: "New comment after failed read." };
+    vi.mocked(apiClient.get)
+      .mockRejectedValueOnce(new Error("Initial read failed"))
+      .mockResolvedValueOnce(asApiResponse({ items: [created, older], currentPage: 1, hasNextPage: false, totalItems: 2 }));
+    vi.mocked(apiClient.post).mockResolvedValueOnce(asApiResponse({ success: true, comment: created, commentCount: 2 }));
+    render(<CommentSection postId="post-1" commentCount={1} user={user} onCountChange={() => {}} />);
+    const toggle = screen.getByRole("button", { name: "Comments (1)" });
+    fireEvent.click(toggle);
+    await screen.findByText("Initial read failed");
+    fireEvent.change(screen.getByRole("textbox", { name: "Write a comment" }), { target: { value: created.content } });
+    fireEvent.click(screen.getByRole("button", { name: "Comment" }));
+    await screen.findByText(created.content);
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
+    await screen.findByText(older.content);
+    expect(screen.getAllByText(created.content)).toHaveLength(1);
+    expect(apiClient.get).toHaveBeenCalledTimes(2);
+    expect(apiClient.post).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("does not steal composer focus when an uncertain deletion completes", async () => {
     let finishDelete: ((value: unknown) => void) | undefined;
     vi.mocked(apiClient.get).mockResolvedValue(asApiResponse({ items: [comment], currentPage: 1, hasNextPage: false, totalItems: 1 }));
