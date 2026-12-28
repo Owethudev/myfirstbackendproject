@@ -64,6 +64,8 @@ export function GroupCreationPage() {
   const requestKeyRef = useRef<{ fingerprint: string; key: string } | null>(null);
 
   const update = (field: GroupField, value: string) => {
+    // Keep the displayed draft aligned with the in-flight idempotent payload.
+    if (submittingRef.current) return;
     setForm((current) => ({ ...current, [field]: value }));
     setErrors((current) => ({ ...current, [field]: undefined }));
     setErrorMessage("");
@@ -129,31 +131,31 @@ export function GroupCreationPage() {
         <form className="group-create-form" onSubmit={submit} noValidate>
           <label className="group-field" htmlFor="name">
             <span>Group name <span aria-hidden="true">*</span></span>
-            <input id="name" name="name" autoComplete="off" maxLength={80} required value={form.name} onChange={(event) => update("name", event.target.value)} aria-invalid={Boolean(fieldError("name"))} aria-describedby={fieldError("name") ? "name-error" : "name-hint"} />
+            <input id="name" name="name" autoComplete="off" maxLength={80} required value={form.name} readOnly={isSubmitting} onChange={(event) => update("name", event.target.value)} aria-invalid={Boolean(fieldError("name"))} aria-describedby={fieldError("name") ? "name-error" : "name-hint"} />
             {fieldError("name") ? <small id="name-error" className="group-field-error">{fieldError("name")}</small> : <small id="name-hint">2 to 80 characters</small>}
           </label>
 
           <label className="group-field" htmlFor="description">
             <span>Description</span>
-            <textarea id="description" name="description" maxLength={2000} rows={4} value={form.description} onChange={(event) => update("description", event.target.value)} aria-invalid={Boolean(fieldError("description"))} aria-describedby={fieldError("description") ? "description-error" : "description-hint"} />
+            <textarea id="description" name="description" maxLength={2000} rows={4} value={form.description} readOnly={isSubmitting} onChange={(event) => update("description", event.target.value)} aria-invalid={Boolean(fieldError("description"))} aria-describedby={fieldError("description") ? "description-error" : "description-hint"} />
             {fieldError("description") ? <small id="description-error" className="group-field-error">{fieldError("description")}</small> : <small id="description-hint">Tell people what this group is for. Up to 2,000 characters.</small>}
           </label>
 
           <label className="group-field" htmlFor="category">
             <span>Category <span aria-hidden="true">*</span></span>
-            <input id="category" name="category" maxLength={64} required value={form.category} onChange={(event) => update("category", event.target.value)} aria-invalid={Boolean(fieldError("category"))} aria-describedby={fieldError("category") ? "category-error" : undefined} />
+            <input id="category" name="category" maxLength={64} required value={form.category} readOnly={isSubmitting} onChange={(event) => update("category", event.target.value)} aria-invalid={Boolean(fieldError("category"))} aria-describedby={fieldError("category") ? "category-error" : undefined} />
             {fieldError("category") ? <small id="category-error" className="group-field-error">{fieldError("category")}</small> : null}
           </label>
 
           <div className="group-form-row">
             <label className="group-field" htmlFor="targetAmount">
               <span>Target amount (ZAR) <span aria-hidden="true">*</span></span>
-              <div className="group-currency-input"><span aria-hidden="true">R</span><input id="targetAmount" name="targetAmount" type="number" inputMode="decimal" min="0.01" step="0.01" required value={form.targetAmount} onChange={(event) => update("targetAmount", event.target.value)} aria-invalid={Boolean(fieldError("targetAmount"))} aria-describedby={fieldError("targetAmount") ? "targetAmount-error" : undefined} /></div>
+              <div className="group-currency-input"><span aria-hidden="true">R</span><input id="targetAmount" name="targetAmount" type="number" inputMode="decimal" min="0.01" step="0.01" required value={form.targetAmount} readOnly={isSubmitting} onChange={(event) => update("targetAmount", event.target.value)} aria-invalid={Boolean(fieldError("targetAmount"))} aria-describedby={fieldError("targetAmount") ? "targetAmount-error" : undefined} /></div>
               {fieldError("targetAmount") ? <small id="targetAmount-error" className="group-field-error">{fieldError("targetAmount")}</small> : null}
             </label>
             <label className="group-field" htmlFor="maxMembers">
               <span>Maximum members <span aria-hidden="true">*</span></span>
-              <input id="maxMembers" name="maxMembers" type="number" inputMode="numeric" min="1" step="1" required value={form.maxMembers} onChange={(event) => update("maxMembers", event.target.value)} aria-invalid={Boolean(fieldError("maxMembers"))} aria-describedby={fieldError("maxMembers") ? "maxMembers-error" : undefined} />
+              <input id="maxMembers" name="maxMembers" type="number" inputMode="numeric" min="1" step="1" required value={form.maxMembers} readOnly={isSubmitting} onChange={(event) => update("maxMembers", event.target.value)} aria-invalid={Boolean(fieldError("maxMembers"))} aria-describedby={fieldError("maxMembers") ? "maxMembers-error" : undefined} />
               {fieldError("maxMembers") ? <small id="maxMembers-error" className="group-field-error">{fieldError("maxMembers")}</small> : null}
             </label>
           </div>
