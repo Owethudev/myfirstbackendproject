@@ -90,6 +90,43 @@ describe("GroupCreationPage", () => {
     await waitFor(() => expect(screen.getByTestId("current-location")).toHaveTextContent(`/groups/${groupId}`));
   });
 
+  it("keeps the submitted details frozen while pending, then allows an identical retry after an unconfirmed receipt", async () => {
+    let resolveRequest: ((value: Awaited<ReturnType<typeof apiClient.post>>) => void) | undefined;
+    vi.mocked(apiClient.post)
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveRequest = resolve; }))
+      .mockResolvedValueOnce(asApiResponse(creationReceipt));
+    renderCreate();
+    fillValidForm();
+    fireEvent.change(screen.getByLabelText(/description/i), { target: { value: "Original description" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create group" }));
+
+    const fields = [
+      ["Group name", "Changed group", "Weekend hikers"],
+      ["Description", "Changed description", "Original description"],
+      ["Category", "Changed category", "Outdoors"],
+      ["Target amount", "123", 2500.5],
+      ["Maximum members", "3", 8],
+    ] as const;
+    for (const [label, attemptedValue, originalValue] of fields) {
+      const field = screen.getByLabelText(new RegExp(label, "i"));
+      expect(field).toHaveAttribute("readonly");
+      fireEvent.change(field, { target: { value: attemptedValue } });
+      expect(field).toHaveValue(originalValue);
+    }
+
+    resolveRequest?.(asApiResponse({ success: false }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/couldn’t confirm group creation/i);
+    for (const [label, , originalValue] of fields) {
+      const field = screen.getByLabelText(new RegExp(label, "i"));
+      expect(field).not.toHaveAttribute("readonly");
+      expect(field).toHaveValue(originalValue);
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Create group" }));
+    await waitFor(() => expect(screen.getByTestId("current-location")).toHaveTextContent(`/groups/${groupId}`));
+    expect(apiClient.post).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(apiClient.post).mock.calls[1]).toEqual(vi.mocked(apiClient.post).mock.calls[0]);
+  });
+
   it.each([
     ["failed receipt", { success: false, group: { id: groupId } }],
     ["missing success", { group: { id: groupId } }],
