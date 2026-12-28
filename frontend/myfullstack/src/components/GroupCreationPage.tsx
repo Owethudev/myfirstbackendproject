@@ -12,9 +12,17 @@ type GroupForm = {
 };
 
 type GroupField = keyof GroupForm;
-type CreateGroupResponse = {
-  group: { id: string };
-};
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function requireCreationReceipt(value: unknown): string {
+  if (!isRecord(value) || value.success !== true || !isRecord(value.group)
+    || typeof value.group.id !== "string" || !/^[a-f0-9]{24}$/i.test(value.group.id)) {
+    throw new Error("We couldn’t confirm group creation. Retry with the same details or check My groups.");
+  }
+  return value.group.id;
+}
 
 const initialForm: GroupForm = {
   name: "",
@@ -91,9 +99,9 @@ export function GroupCreationPage() {
     try {
       const response = await apiClient.post("/api/v1/groups", payload, {
         headers: { "Idempotency-Key": requestKeyRef.current.key },
-      }) as CreateGroupResponse;
-      if (!response.group?.id) throw new Error("The group was created, but its details could not be opened. Please check your groups page.");
-      navigate(`/groups/${encodeURIComponent(response.group.id)}`, { replace: true });
+      });
+      const groupId = requireCreationReceipt(response);
+      navigate(`/groups/${encodeURIComponent(groupId)}`, { replace: true });
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "Unable to create your group. Please try again.");
     } finally {
