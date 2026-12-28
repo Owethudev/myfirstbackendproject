@@ -11,8 +11,10 @@ vi.mock("../services/apiClient.ts", () => ({
 
 const Location = () => <output data-testid="current-location">{useLocation().pathname}</output>;
 const asApiResponse = (value: unknown) => value as Awaited<ReturnType<typeof apiClient.post>>;
+const groupId = "507f1f77bcf86cd799439012";
+const creationReceipt = { success: true, group: { id: groupId } };
 const detailFixture = {
-  id: "group-123", name: "Weekend hikers", description: "Hiking together", category: "Outdoors",
+  id: groupId, name: "Weekend hikers", description: "Hiking together", category: "Outdoors",
   targetAmount: 2500, currency: "ZAR", currentMemberCount: 1, maxMembers: 8,
   owner: { username: "owethu" }, status: "ACTIVE", membership: null,
   permissions: { isOwner: false, isMember: false, canViewMembers: false },
@@ -36,7 +38,7 @@ const fillValidForm = () => {
 
 describe("GroupCreationPage", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     vi.mocked(apiClient.get).mockResolvedValue(asApiResponse({ success: true, data: detailFixture }));
   });
 
@@ -50,13 +52,13 @@ describe("GroupCreationPage", () => {
   });
 
   it("submits the validated payload with idempotency and redirects to the created group's details", async () => {
-    vi.mocked(apiClient.post).mockResolvedValue(asApiResponse({ group: { id: "group-123" } }));
+    vi.mocked(apiClient.post).mockResolvedValue(asApiResponse(creationReceipt));
     renderCreate();
     fillValidForm();
     fireEvent.change(screen.getByLabelText(/description/i), { target: { value: "A few weekend hikes" } });
     fireEvent.click(screen.getByRole("button", { name: "Create group" }));
 
-    await waitFor(() => expect(screen.getByTestId("current-location")).toHaveTextContent("/groups/group-123"));
+    await waitFor(() => expect(screen.getByTestId("current-location")).toHaveTextContent(`/groups/${groupId}`));
     expect(await screen.findByRole("heading", { name: "Weekend hikers" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("link", { name: "Done" }));
     expect(await screen.findByText("Groups page")).toBeInTheDocument();
@@ -84,8 +86,40 @@ describe("GroupCreationPage", () => {
 
     expect(await screen.findByRole("button", { name: /creating group/i })).toBeDisabled();
     expect(apiClient.post).toHaveBeenCalledOnce();
-    resolveRequest?.(asApiResponse({ group: { id: "group-123" } }));
-    await waitFor(() => expect(screen.getByTestId("current-location")).toHaveTextContent("/groups/group-123"));
+    resolveRequest?.(asApiResponse(creationReceipt));
+    await waitFor(() => expect(screen.getByTestId("current-location")).toHaveTextContent(`/groups/${groupId}`));
+  });
+
+  it.each([
+    ["failed receipt", { success: false, group: { id: groupId } }],
+    ["missing success", { group: { id: groupId } }],
+    ["truthy success", { success: "true", group: { id: groupId } }],
+    ["null response", null],
+    ["missing group", { success: true }],
+    ["blank id", { success: true, group: { id: "" } }],
+    ["numeric id", { success: true, group: { id: 123 } }],
+    ["object id", { success: true, group: { id: {} } }],
+    ["invalid id", { success: true, group: { id: "not-a-group-id" } }],
+  ])("keeps the draft and safely retries after a %s", async (_label, receipt) => {
+    vi.mocked(apiClient.post)
+      .mockResolvedValueOnce(asApiResponse(receipt))
+      .mockResolvedValueOnce(asApiResponse(creationReceipt));
+    renderCreate();
+    fillValidForm();
+    fireEvent.change(screen.getByLabelText(/description/i), { target: { value: "Keep this draft" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create group" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/couldn’t confirm group creation/i);
+    expect(screen.getByRole("heading", { name: "Create a group" })).toBeInTheDocument();
+    expect(screen.getByLabelText(/group name/i)).toHaveValue("Weekend hikers");
+    expect(screen.getByLabelText(/description/i)).toHaveValue("Keep this draft");
+    expect(screen.getByLabelText(/category/i)).toHaveValue("Outdoors");
+    expect(screen.getByLabelText(/target amount/i)).toHaveValue(2500.5);
+    expect(screen.getByLabelText(/maximum members/i)).toHaveValue(8);
+    expect(apiClient.get).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Create group" }));
+    await waitFor(() => expect(screen.getByTestId("current-location")).toHaveTextContent(`/groups/${groupId}`));
+    expect(apiClient.post).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(apiClient.post).mock.calls[1]).toEqual(vi.mocked(apiClient.post).mock.calls[0]);
   });
 
   it("displays backend errors and leaves the form available for retry", async () => {
@@ -104,12 +138,12 @@ describe("GroupDetailsPage", () => {
   it("loads the real group response for the creation redirect destination", async () => {
     vi.mocked(apiClient.get).mockResolvedValue(asApiResponse({ success: true, data: detailFixture }));
     render(
-      <MemoryRouter initialEntries={["/groups/group-123"]}>
+      <MemoryRouter initialEntries={[`/groups/${groupId}`]}>
         <Routes><Route path="/groups/:groupId" element={<GroupDetailsPage />} /></Routes>
       </MemoryRouter>,
     );
     expect(await screen.findByRole("heading", { name: "Weekend hikers" })).toBeInTheDocument();
     expect(screen.getByText("1 of 8 members")).toBeInTheDocument();
-    expect(apiClient.get).toHaveBeenCalledWith("/api/v1/groups/group-123");
+    expect(apiClient.get).toHaveBeenCalledWith(`/api/v1/groups/${groupId}`);
   });
 });
