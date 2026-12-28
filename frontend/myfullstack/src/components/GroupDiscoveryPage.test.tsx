@@ -21,7 +21,7 @@ const renderPage = (initialEntry = "/groups") => render(<MemoryRouter initialEnt
 
 describe("GroupDiscoveryPage", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     window.localStorage.clear();
   });
 
@@ -119,6 +119,76 @@ describe("GroupDiscoveryPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     await waitFor(() => expect(apiClient.get).toHaveBeenLastCalledWith("/api/v1/groups?page=2&limit=12", { signal: expect.any(AbortSignal) }));
     expect(await screen.findByText("Page 2 of 3")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["/groups", "Discover groups", "/api/v1/groups", 1, 1],
+    ["/groups?view=mine", "My groups", "/api/v1/groups/mine", 0, 0],
+    ["/groups", "Discover groups", "/api/v1/groups", 13, 2],
+  ])("recovers an empty later page in %s without losing filters when the result count changes", async (path, title, endpoint, total, pages) => {
+    if (path.includes("mine")) {
+      window.localStorage.setItem("snpl_user", JSON.stringify({ id: "user-1", username: "maya", email: "maya@example.test", role: "user" }));
+    }
+    vi.mocked(apiClient.get)
+      .mockResolvedValueOnce(pageResponse())
+      .mockResolvedValueOnce(pageResponse(1, 2))
+      .mockResolvedValueOnce(asResponse({ success: true, data: [], pagination: { page: 2, limit: 12, total, pages } }))
+      .mockResolvedValueOnce(pageResponse());
+    renderPage(path);
+    await screen.findByRole("heading", { name: "Weekend hikers" });
+    fireEvent.change(screen.getByRole("textbox", { name: "Search groups" }), { target: { value: "weekend" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Filter by category" }), { target: { value: "Outdoors" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    await screen.findByText("Page 1 of 2");
+    const next = screen.getByRole("button", { name: "Next" });
+    next.focus();
+    fireEvent.click(next);
+    expect(await screen.findByRole("heading", { name: "No groups on this page" })).toBeInTheDocument();
+    const heading = screen.getByRole("heading", { name: title, level: 1 });
+    expect(heading).toHaveFocus();
+    expect(screen.queryByRole("heading", { name: "No groups found" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "You’re not in any groups yet" })).not.toBeInTheDocument();
+    const previous = screen.getByRole("button", { name: "Previous" });
+    previous.focus();
+    fireEvent.click(previous);
+    expect(await screen.findByRole("heading", { name: "Weekend hikers" })).toBeInTheDocument();
+    expect(heading).toHaveFocus();
+    expect(screen.getByRole("textbox", { name: "Search groups" })).toHaveValue("weekend");
+    expect(screen.getByRole("textbox", { name: "Filter by category" })).toHaveValue("Outdoors");
+    expect(apiClient.get).toHaveBeenLastCalledWith(`${endpoint}?page=1&limit=12&search=weekend&category=Outdoors`, { signal: expect.any(AbortSignal) });
+  });
+
+  it("can retry an empty later page without navigating away", async () => {
+    vi.mocked(apiClient.get)
+      .mockResolvedValueOnce(pageResponse(1, 2))
+      .mockResolvedValueOnce(asResponse({ success: true, data: [], pagination: { page: 2, limit: 12, total: 13, pages: 2 } }))
+      .mockResolvedValueOnce(pageResponse(2, 2));
+    renderPage();
+    await screen.findByText("Page 1 of 2");
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    retry.focus();
+    fireEvent.click(retry);
+    expect(await screen.findByText("Page 2 of 2")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Discover groups" })).toHaveFocus();
+    expect(apiClient.get).toHaveBeenLastCalledWith("/api/v1/groups?page=2&limit=12", { signal: expect.any(AbortSignal) });
+  });
+
+  it("keeps a path back when groups still arrive on a page beyond the updated count", async () => {
+    vi.mocked(apiClient.get)
+      .mockResolvedValueOnce(pageResponse(1, 2))
+      .mockResolvedValueOnce(pageResponse(2, 1))
+      .mockResolvedValueOnce(pageResponse());
+    renderPage();
+    await screen.findByText("Page 1 of 2");
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByText("Page 2")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Weekend hikers" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Previous" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+    await waitFor(() => expect(apiClient.get).toHaveBeenLastCalledWith("/api/v1/groups?page=1&limit=12", { signal: expect.any(AbortSignal) }));
+    expect(await screen.findByRole("heading", { name: "Weekend hikers" })).toBeInTheDocument();
   });
 
   it("shows an empty state without substituting sample groups", async () => {
