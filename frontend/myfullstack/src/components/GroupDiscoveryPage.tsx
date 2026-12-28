@@ -110,6 +110,17 @@ export function GroupDiscoveryPage() {
     setRefreshKey((value) => value + 1);
   };
 
+  const previousPage = () => {
+    pageHeading.current?.focus();
+    setPage((value) => Math.max(1, value - 1));
+  };
+
+  const nextPage = () => {
+    if (!result || page >= result.pagination.pages) return;
+    pageHeading.current?.focus();
+    setPage((value) => Math.min(result.pagination.pages, value + 1));
+  };
+
   const selectView = (nextView: "discover" | "mine") => {
     setPage(1);
     setSearchParams(nextView === "mine" ? { view: "mine" } : {}, { replace: false });
@@ -169,7 +180,17 @@ export function GroupDiscoveryPage() {
           </StateNotice>
         ) : null}
         {loading ? <StateSkeleton label={view === "mine" ? "Loading your groups…" : "Loading groups…"} layout="groups" count={3} /> : null}
-        {!loading && !error && result?.data.length === 0 ? (
+        {!loading && !error && result?.data.length === 0 && page > 1 ? (
+          <StateNotice
+            icon={Users}
+            title="No groups on this page"
+            message="The group list may have changed. Go back to the previous page or try this page again."
+          >
+            <button className="group-filter-button" type="button" onClick={previousPage}>Previous</button>
+            <button className="group-filter-button" type="button" onClick={retry}>Try again</button>
+          </StateNotice>
+        ) : null}
+        {!loading && !error && result?.data.length === 0 && page === 1 ? (
           <StateNotice
             icon={Users}
             title={view === "mine" ? "You’re not in any groups yet" : "No groups found"}
@@ -198,10 +219,10 @@ export function GroupDiscoveryPage() {
               </article>
             ))}
           </div>
-          {result.pagination.pages > 1 ? <nav className="group-pagination" aria-label="Group pages">
-            <button type="button" onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={page <= 1 || loading}><ArrowLeft size={15} /> Previous</button>
-            <span>Page {page} of {result.pagination.pages}</span>
-            <button type="button" onClick={() => setPage((value) => Math.min(result.pagination.pages, value + 1))} disabled={page >= result.pagination.pages || loading}>Next <ArrowRight size={15} /></button>
+          {page > 1 || result.pagination.pages > 1 ? <nav className="group-pagination" aria-label="Group pages">
+            <button type="button" onClick={previousPage} disabled={page <= 1 || loading}><ArrowLeft size={15} /> Previous</button>
+            <span>Page {page}{page <= result.pagination.pages ? ` of ${result.pagination.pages}` : ""}</span>
+            <button type="button" onClick={nextPage} disabled={page >= result.pagination.pages || loading}>Next <ArrowRight size={15} /></button>
           </nav> : null}
         </> : null}
       </section>
