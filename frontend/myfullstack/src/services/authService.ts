@@ -1,5 +1,5 @@
 import { buildApiUrl, getApiErrorMessage, parseJsonResponse } from "../api.ts";
-import { clearAuthState, clearLegacySessionCredentials, getStoredToken, handleSessionExpired, persistAuthState } from "./sessionManager.ts";
+import { captureSessionBoundary, clearAuthState, clearLegacySessionCredentials, getStoredToken, handleSessionExpired, persistAuthState } from "./sessionManager.ts";
 
 type AuthResponse = {
   success?: boolean;
@@ -32,7 +32,7 @@ export const authService = {
     }
 
     if (data.user) {
-      persistAuthState(data.user);
+      persistAuthState(data.user, { newSession: true });
     }
 
     return data;
@@ -57,6 +57,7 @@ export const authService = {
   },
 
   async fetchJson(path: string, options: RequestInit = {}) {
+    const sessionIsCurrent = captureSessionBoundary();
     const token = getStoredToken();
     const response = await fetch(buildApiUrl(path), {
       ...options,
@@ -69,7 +70,7 @@ export const authService = {
 
     const data = await parseJsonResponse<{ success?: boolean; message?: string }>(response);
     if (response.status === 401) {
-      handleSessionExpired();
+      if (sessionIsCurrent()) handleSessionExpired();
       throw new Error(data.message);
     }
 
@@ -77,7 +78,7 @@ export const authService = {
       throw new Error(getApiErrorMessage(data, "Request failed"));
     }
 
-    if (token) {
+    if (token && sessionIsCurrent()) {
       clearLegacySessionCredentials();
     }
 
