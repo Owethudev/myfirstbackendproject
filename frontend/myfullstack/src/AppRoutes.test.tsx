@@ -3,7 +3,7 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppRoutes } from "./App.tsx";
 import { markAppTourCompleted } from "./services/appTour.ts";
-import { handleSessionExpired } from "./services/sessionManager.ts";
+import { handleSessionExpired, persistAuthState } from "./services/sessionManager.ts";
 
 vi.mock("./components/OrbitalScene.tsx", () => ({
   OrbitalScene: () => <div data-testid="orbital-scene" />,
@@ -13,9 +13,13 @@ vi.mock("./components/GroupDiscoveryPage.tsx", () => ({
   GroupDiscoveryPage: () => <main>Group discovery page</main>,
 }));
 
-vi.mock("./components/GroupCreationPage.tsx", () => ({
-  GroupCreationPage: () => <main>Create group page</main>,
-}));
+vi.mock("./components/GroupCreationPage.tsx", async () => {
+  const { useState } = await import("react");
+  return { GroupCreationPage: () => {
+    const [draft, setDraft] = useState("");
+    return <main>Create group page<input aria-label="Fixture draft" value={draft} onChange={(event) => setDraft(event.target.value)} /></main>;
+  } };
+});
 
 vi.mock("./components/AdminDashboard.tsx", () => ({
   AdminDashboard: () => <main>Admin dashboard page</main>,
@@ -88,6 +92,17 @@ describe("persistent community navigation", () => {
     expect(await screen.findByText("Create group page")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Groups" })).toHaveAttribute("aria-current", "page");
     expect(screen.queryByRole("button", { name: "Create group" })).not.toBeInTheDocument();
+  });
+
+  it("resets group creation drafts on a member change but preserves same-member refreshes", async () => {
+    signInLocallyAs("user");
+    renderAppAt("/groups/new");
+    const draft = await screen.findByRole("textbox", { name: "Fixture draft" });
+    fireEvent.change(draft, { target: { value: "Private first member draft" } });
+    act(() => persistAuthState({ id: "507f1f77bcf86cd799439012", username: "refreshed", email: "nav@example.test", role: "user" }));
+    expect(screen.getByRole("textbox", { name: "Fixture draft" })).toHaveValue("Private first member draft");
+    act(() => persistAuthState({ id: "507f1f77bcf86cd799439013", username: "new_member", email: "new@example.test", role: "user" }));
+    expect(screen.getByRole("textbox", { name: "Fixture draft" })).toHaveValue("");
   });
 
   it("opens notifications as a dedicated page from the navigation", async () => {

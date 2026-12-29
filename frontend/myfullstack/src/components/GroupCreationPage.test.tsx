@@ -1,5 +1,7 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Link, MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { AnimatePresence, usePresence } from "framer-motion";
+import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiClient } from "../services/apiClient.ts";
 import { GroupCreationPage } from "./GroupCreationPage.tsx";
@@ -22,12 +24,35 @@ const detailFixture = {
 const renderCreate = () => render(
   <MemoryRouter initialEntries={["/groups/new"]}>
     <Routes>
-      <Route path="/groups/new" element={<GroupCreationPage />} />
+      <Route path="/groups/new" element={<><GroupCreationPage /><Link to="/groups">Leave creation</Link></>} />
       <Route path="/groups/:groupId" element={<><GroupDetailsPage /><Location /></>} />
       <Route path="/groups" element={<><p>Groups page</p><Location /></>} />
     </Routes>
   </MemoryRouter>,
 );
+
+// Deliberately keep the exiting route mounted, as AppRoutes does while animating.
+function HoldExit({ children }: { children: ReactNode }) {
+  const [present] = usePresence();
+  return <section data-testid="route-presence" data-present={present}>{children}</section>;
+}
+function AnimatedCreateRoutes() {
+  const location = useLocation();
+  return <>
+    <Link to="/groups">Leave creation</Link>
+    <Link to="/groups/new">Return to creation</Link>
+    <Location />
+    <AnimatePresence mode="wait" initial={false}>
+      <HoldExit key={location.pathname}>
+        <Routes location={location}>
+          <Route path="/groups/new" element={<GroupCreationPage />} />
+          <Route path="/groups" element={<p>Groups page</p>} />
+          <Route path="/groups/:groupId" element={<p>Group details</p>} />
+        </Routes>
+      </HoldExit>
+    </AnimatePresence>
+  </>;
+}
 
 const fillValidForm = () => {
   fireEvent.change(screen.getByLabelText(/group name/i), { target: { value: "Weekend hikers" } });
@@ -88,6 +113,54 @@ describe("GroupCreationPage", () => {
     expect(apiClient.post).toHaveBeenCalledOnce();
     resolveRequest?.(asApiResponse(creationReceipt));
     await waitFor(() => expect(screen.getByTestId("current-location")).toHaveTextContent(`/groups/${groupId}`));
+  });
+
+  it("does not replace a different route when an earlier creation completes after leaving", async () => {
+    let resolveRequest: ((value: Awaited<ReturnType<typeof apiClient.post>>) => void) | undefined;
+    vi.mocked(apiClient.post).mockImplementation(() => new Promise((resolve) => { resolveRequest = resolve; }));
+    renderCreate();
+    fillValidForm();
+    fireEvent.click(screen.getByRole("button", { name: "Create group" }));
+    fireEvent.click(screen.getByRole("link", { name: "Leave creation" }));
+    expect(await screen.findByText("Groups page")).toBeInTheDocument();
+    await act(async () => { resolveRequest?.(asApiResponse(creationReceipt)); });
+    expect(screen.getByTestId("current-location")).toHaveTextContent(/^\/groups$/);
+    expect(screen.getByText("Groups page")).toBeInTheDocument();
+    expect(apiClient.post).toHaveBeenCalledOnce();
+    expect(apiClient.get).not.toHaveBeenCalled();
+  });
+
+  it("ignores a creation success even while the departing page is still animating out", async () => {
+    let resolveRequest: ((value: Awaited<ReturnType<typeof apiClient.post>>) => void) | undefined;
+    vi.mocked(apiClient.post).mockImplementation(() => new Promise((resolve) => { resolveRequest = resolve; }));
+    render(<MemoryRouter initialEntries={["/groups/new"]}><AnimatedCreateRoutes /></MemoryRouter>);
+    fillValidForm();
+    fireEvent.click(screen.getByRole("button", { name: "Create group" }));
+    fireEvent.click(screen.getByRole("link", { name: "Leave creation" }));
+    expect(screen.getByTestId("route-presence")).toHaveAttribute("data-present", "false");
+    expect(screen.getByRole("heading", { name: "Create a group" })).toBeInTheDocument();
+    await act(async () => { resolveRequest?.(asApiResponse(creationReceipt)); });
+    expect(screen.getByTestId("current-location")).toHaveTextContent(/^\/groups$/);
+    expect(apiClient.post).toHaveBeenCalledOnce();
+  });
+
+  it("unlocks the form after a request settles during exit and the user returns before unmount", async () => {
+    let resolveRequest: ((value: Awaited<ReturnType<typeof apiClient.post>>) => void) | undefined;
+    vi.mocked(apiClient.post)
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveRequest = resolve; }))
+      .mockResolvedValueOnce(asApiResponse(creationReceipt));
+    render(<MemoryRouter initialEntries={["/groups/new"]}><AnimatedCreateRoutes /></MemoryRouter>);
+    fillValidForm();
+    fireEvent.click(screen.getByRole("button", { name: "Create group" }));
+    fireEvent.click(screen.getByRole("link", { name: "Leave creation" }));
+    await act(async () => { resolveRequest?.(asApiResponse(creationReceipt)); });
+    fireEvent.click(screen.getByRole("link", { name: "Return to creation" }));
+    expect(screen.getByTestId("current-location")).toHaveTextContent(/^\/groups\/new$/);
+    expect(screen.getByRole("button", { name: "Create group" })).toBeEnabled();
+    expect(screen.getByLabelText(/group name/i)).toHaveValue("Weekend hikers");
+    fireEvent.click(screen.getByRole("button", { name: "Create group" }));
+    await waitFor(() => expect(screen.getByTestId("current-location")).toHaveTextContent(`/groups/${groupId}`));
+    expect(vi.mocked(apiClient.post).mock.calls[1]).toEqual(vi.mocked(apiClient.post).mock.calls[0]);
   });
 
   it("keeps the submitted details frozen while pending, then allows an identical retry after an unconfirmed receipt", async () => {
