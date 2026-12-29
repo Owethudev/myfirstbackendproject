@@ -4,6 +4,8 @@ const USER_STORAGE_KEY = "snpl_user";
 const TOKEN_STORAGE_KEY = "snpl_token";
 const SESSION_ID_STORAGE_KEY = "snpl_session_id";
 const SESSION_MARKER_KEY = "snpl_cookie_session";
+const SESSION_REVISION_KEY = "snpl_session_revision";
+let sessionRevision = 0;
 const SESSION_EXPIRED_EVENT = "auth:session-expired";
 
 const safeStorage = {
@@ -60,7 +62,32 @@ export const clearLegacySessionCredentials = () => {
 export const hasStoredSession = (): boolean =>
   safeStorage.get(SESSION_MARKER_KEY) === "1" || Boolean(getStoredToken());
 
-export const persistAuthState = (user: UserProfile | null) => {
+const advanceSessionRevision = () => {
+  sessionRevision += 1;
+  // Non-sensitive revision also detects a new sign-in in another browser tab.
+  const storedRevision = Number(safeStorage.get(SESSION_REVISION_KEY)) || 0;
+  safeStorage.set(SESSION_REVISION_KEY, String(storedRevision + 1));
+};
+
+// A request may complete after a logout, a new login, or a change of member.
+// Only let the matching session change stored authentication state.
+export const captureSessionBoundary = () => {
+  const readBoundary = () => [
+    sessionRevision,
+    safeStorage.get(SESSION_REVISION_KEY),
+    getStoredUser()?.id,
+    hasStoredSession(),
+    getStoredToken(),
+    safeStorage.get(SESSION_ID_STORAGE_KEY),
+  ] as const;
+  const original = readBoundary();
+  return () => readBoundary().every((value, index) => value === original[index]);
+};
+
+export const persistAuthState = (user: UserProfile | null, options: { newSession?: boolean } = {}) => {
+  if (options.newSession || getStoredUser()?.id !== user?.id || !hasStoredSession()) {
+    advanceSessionRevision();
+  }
   if (user) {
     safeStorage.set(USER_STORAGE_KEY, JSON.stringify(user));
     safeStorage.set(SESSION_MARKER_KEY, "1");
@@ -73,6 +100,7 @@ export const persistAuthState = (user: UserProfile | null) => {
 };
 
 export const clearAuthState = () => {
+  advanceSessionRevision();
   safeStorage.remove(USER_STORAGE_KEY);
   safeStorage.remove(TOKEN_STORAGE_KEY);
   safeStorage.remove(SESSION_ID_STORAGE_KEY);
