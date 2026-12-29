@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, Plus, Search, Users } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
-import { withCommunityRequestDeadline } from "../api.ts";
+import { CommunityRequestTimeoutError, COMMUNITY_REQUEST_TIMEOUT_MS, withCommunityRequestDeadline } from "../api.ts";
 import { apiClient } from "../services/apiClient.ts";
 import { useAuth } from "../hooks/useAuth.ts";
 import { StateNotice, StateSkeleton } from "./PageStates.tsx";
@@ -78,31 +78,49 @@ export function GroupDiscoveryPage() {
   const [page, setPage] = useState(1);
   const [loaded, setLoaded] = useState<{ key: string; result?: DiscoveryResponse; error?: string } | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [retryingKey, setRetryingKey] = useState<string>();
   const pageHeading = useRef<HTMLHeadingElement>(null);
   const searchField = useRef<HTMLInputElement>(null);
-  const requestKey = JSON.stringify({ page, search, category, refreshKey, view });
+  const requestKey = JSON.stringify({ page, search, category, refreshKey, view, viewerId: user?.id ?? null });
   const loading = loaded?.key !== requestKey;
   const result = loaded?.key === requestKey ? loaded.result ?? null : null;
   const error = loaded?.key === requestKey ? loaded.error ?? "" : "";
 
   useEffect(() => {
-    let isMounted = true;
+    const controller = new AbortController();
     const params = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE) });
     if (search) params.set("search", search);
     if (category) params.set("category", category);
     const endpoint = view === "mine" ? "/api/v1/groups/mine" : "/api/v1/groups";
-    void withCommunityRequestDeadline((signal) =>
+    const fetchGroups = () => withCommunityRequestDeadline((signal) =>
       apiClient.get(`${endpoint}?${params.toString()}`, { signal }),
-    )
-      .then((response) => {
-        if (!isMounted) return;
-        const result = parseDiscoveryResponse(response, page);
-        setLoaded({ key: requestKey, result });
-      })
-      .catch((requestError: unknown) => {
-        if (isMounted) setLoaded({ key: requestKey, error: requestError instanceof Error ? requestError.message : "Unable to load groups." });
-      });
-    return () => { isMounted = false; };
+      COMMUNITY_REQUEST_TIMEOUT_MS,
+      controller.signal,
+    );
+
+    const load = async () => {
+      try {
+        let response;
+        try {
+          response = await fetchGroups();
+        } catch (requestError) {
+          // An idle backend can miss the first deadline. Retry the read once,
+          // not authorization errors, malformed data, or obsolete requests.
+          if (controller.signal.aborted || !(requestError instanceof CommunityRequestTimeoutError)) throw requestError;
+          setRetryingKey(requestKey);
+          response = await fetchGroups();
+        }
+        if (controller.signal.aborted) return;
+        setLoaded({ key: requestKey, result: parseDiscoveryResponse(response, page) });
+      } catch (requestError: unknown) {
+        if (!controller.signal.aborted) setLoaded({ key: requestKey, error: requestError instanceof Error ? requestError.message : "Unable to load groups." });
+      } finally {
+        if (!controller.signal.aborted) setRetryingKey(undefined);
+      }
+    };
+
+    void load();
+    return () => { controller.abort(); };
   }, [page, search, category, refreshKey, requestKey, view]);
 
   const retry = () => {
@@ -179,7 +197,7 @@ export function GroupDiscoveryPage() {
             <button className="group-filter-button" type="button" onClick={retry}>Try again</button>
           </StateNotice>
         ) : null}
-        {loading ? <StateSkeleton label={view === "mine" ? "Loading your groups…" : "Loading groups…"} layout="groups" count={3} /> : null}
+        {loading ? <StateSkeleton label={retryingKey === requestKey ? "Still loading groups. The server may be starting up; trying once more." : view === "mine" ? "Loading your groups…" : "Loading groups…"} layout="groups" count={3} /> : null}
         {!loading && !error && result?.data.length === 0 && page > 1 ? (
           <StateNotice
             icon={Users}

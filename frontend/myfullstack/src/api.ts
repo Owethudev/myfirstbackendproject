@@ -47,6 +47,12 @@ export const parseJsonResponse = async <T>(response: Response): Promise<T> => {
 // Bound public reads, including reading the response body, so the UI can offer a retry.
 export const COMMUNITY_REQUEST_TIMEOUT_MS = 15_000;
 
+export class CommunityRequestTimeoutError extends Error {
+  constructor(cause: unknown) {
+    super("The server is taking too long to respond. Please try again.", { cause });
+  }
+}
+
 export const withCommunityRequestDeadline = async <T>(
   request: (signal: AbortSignal) => Promise<T>,
   timeoutMs = COMMUNITY_REQUEST_TIMEOUT_MS,
@@ -54,7 +60,13 @@ export const withCommunityRequestDeadline = async <T>(
 ): Promise<T> => {
   const controller = new AbortController();
   const cancel = () => controller.abort(parentSignal?.reason);
-  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  let deadlineExpired = false;
+  const timer = window.setTimeout(() => {
+    if (!controller.signal.aborted) {
+      deadlineExpired = true;
+      controller.abort();
+    }
+  }, timeoutMs);
   parentSignal?.addEventListener("abort", cancel, { once: true });
   try {
     parentSignal?.throwIfAborted();
@@ -62,6 +74,7 @@ export const withCommunityRequestDeadline = async <T>(
     controller.signal.throwIfAborted();
     return result;
   } catch (error) {
+    if (deadlineExpired) throw new CommunityRequestTimeoutError(error);
     if (controller.signal.aborted) {
       throw new Error("The server is taking too long to respond. Please try again.", { cause: error });
     }

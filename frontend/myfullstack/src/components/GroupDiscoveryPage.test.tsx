@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { COMMUNITY_REQUEST_TIMEOUT_MS } from "../api.ts";
 import { apiClient } from "../services/apiClient.ts";
 import { GroupDiscoveryPage } from "./GroupDiscoveryPage.tsx";
 
@@ -23,6 +24,104 @@ describe("GroupDiscoveryPage", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     window.localStorage.clear();
+  });
+
+  const waitForAbort = (_path: string, init?: RequestInit) => new Promise<never>((_resolve, reject) => {
+    const signal = init?.signal;
+    signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+  });
+
+  it.each(["/groups", "/groups?view=mine"])("recovers one timed-out request automatically in %s", async (path) => {
+    if (path.includes("mine")) {
+      window.localStorage.setItem("snpl_user", JSON.stringify({ id: "user-1", username: "maya", email: "maya@example.test", role: "user" }));
+    }
+    vi.useFakeTimers();
+    try {
+      vi.mocked(apiClient.get).mockImplementationOnce(waitForAbort).mockResolvedValueOnce(pageResponse());
+      renderPage(path);
+      await act(async () => { await vi.advanceTimersByTimeAsync(COMMUNITY_REQUEST_TIMEOUT_MS); });
+      expect(apiClient.get).toHaveBeenCalledTimes(2);
+      expect(vi.mocked(apiClient.get).mock.calls[1][0]).toBe(vi.mocked(apiClient.get).mock.calls[0][0]);
+      expect(vi.mocked(apiClient.get).mock.calls[0][1]?.signal?.aborted).toBe(true);
+      expect(screen.getByRole("heading", { name: "Weekend hikers" })).toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("announces one retry and exposes manual recovery once both attempts time out", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(apiClient.get).mockImplementationOnce(waitForAbort).mockImplementationOnce(waitForAbort).mockResolvedValueOnce(pageResponse());
+      renderPage();
+      await act(async () => { await vi.advanceTimersByTimeAsync(COMMUNITY_REQUEST_TIMEOUT_MS); });
+      expect(screen.getByRole("status")).toHaveTextContent(/still loading groups/i);
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      await act(async () => { await vi.advanceTimersByTimeAsync(COMMUNITY_REQUEST_TIMEOUT_MS); });
+      expect(screen.getByRole("alert")).toHaveTextContent("The server is taking too long");
+      expect(apiClient.get).toHaveBeenCalledTimes(2);
+      await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+      expect(apiClient.get).toHaveBeenCalledTimes(2);
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Try again" })); });
+      expect(screen.getByRole("heading", { name: "Weekend hikers" })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Discover groups" })).toHaveFocus();
+      expect(apiClient.get).toHaveBeenCalledTimes(3);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("cancels the old retry when filters change", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(apiClient.get).mockImplementationOnce(waitForAbort).mockImplementationOnce(waitForAbort).mockResolvedValueOnce(pageResponse());
+      renderPage();
+      await act(async () => { await vi.advanceTimersByTimeAsync(COMMUNITY_REQUEST_TIMEOUT_MS); });
+      fireEvent.change(screen.getByRole("textbox", { name: "Search groups" }), { target: { value: "weekend" } });
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Search" })); });
+      expect(vi.mocked(apiClient.get).mock.calls[1][1]?.signal?.aborted).toBe(true);
+      expect(apiClient.get).toHaveBeenLastCalledWith("/api/v1/groups?page=1&limit=12&search=weekend", { signal: expect.any(AbortSignal) });
+      await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+      expect(apiClient.get).toHaveBeenCalledTimes(3);
+      expect(screen.getByRole("heading", { name: "Weekend hikers" })).toBeInTheDocument();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("cancels a My groups retry when the signed-in user changes", async () => {
+    const setUser = (id: string) => window.localStorage.setItem("snpl_user", JSON.stringify({ id, username: id, email: `${id}@example.test`, role: "user" }));
+    setUser("user-1");
+    vi.useFakeTimers();
+    try {
+      vi.mocked(apiClient.get).mockImplementationOnce(waitForAbort).mockImplementationOnce(waitForAbort)
+        .mockResolvedValueOnce(pageResponse(1, 1, [{ ...group, name: "New account group" }]));
+      renderPage("/groups?view=mine");
+      await act(async () => { await vi.advanceTimersByTimeAsync(COMMUNITY_REQUEST_TIMEOUT_MS); });
+      await act(async () => {
+        setUser("user-2");
+        window.dispatchEvent(new Event("auth:state-changed"));
+      });
+      expect(vi.mocked(apiClient.get).mock.calls[1][1]?.signal?.aborted).toBe(true);
+      expect(screen.getByRole("heading", { name: "New account group" })).toBeInTheDocument();
+      await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+      expect(apiClient.get).toHaveBeenCalledTimes(3);
+      expect(screen.queryByRole("heading", { name: "Weekend hikers" })).not.toBeInTheDocument();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("aborts a pending request on unmount without starting another one", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(apiClient.get).mockImplementationOnce(waitForAbort);
+      const { unmount } = renderPage();
+      unmount();
+      expect(vi.mocked(apiClient.get).mock.calls[0][1]?.signal?.aborted).toBe(true);
+      await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+      expect(apiClient.get).toHaveBeenCalledTimes(1);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("does not retry a non-timeout response even if the server uses the same error message", async () => {
+    vi.mocked(apiClient.get).mockRejectedValueOnce(new Error("The server is taking too long to respond. Please try again."));
+    renderPage();
+    expect(await screen.findByRole("alert")).toHaveTextContent("The server is taking too long");
+    expect(apiClient.get).toHaveBeenCalledTimes(1);
   });
 
   it("loads public groups from the backend and displays permitted card details", async () => {
