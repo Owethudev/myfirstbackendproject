@@ -753,7 +753,7 @@ export function AppRoutes() {
                 <Route path="/groups/invitations/:invitationId" element={<GroupInvitationPage />} />
                 <Route
                   path="/groups/new"
-                  element={getStoredUser() ? <GroupCreationPage /> : <Navigate to="/" replace />}
+                  element={user ? <GroupCreationPage key={user.id} /> : <Navigate to="/" replace />}
                 />
                 <Route path="/groups/:groupId" element={<GroupDetailsPage />} />
                 <Route path="/projects/:projectId" element={<ProjectDetailsPage user={user} onBrowseFeed={() => setIsGuest(true)} />} />

@@ -1,4 +1,5 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useIsPresent } from "framer-motion";
 import { ArrowLeft, LoaderCircle, Users } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { apiClient } from "../services/apiClient.ts";
@@ -56,6 +57,19 @@ const makeIdempotencyKey = () => {
 
 export function GroupCreationPage() {
   const navigate = useNavigate();
+  const isPresent = useIsPresent();
+  const activeRef = useRef(false);
+  const mountedRef = useRef(false);
+  useLayoutEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+  // A route can remain mounted while its exit animation runs. Only the current
+  // creation screen should navigate or display feedback for an async receipt.
+  useLayoutEffect(() => {
+    activeRef.current = isPresent;
+    return () => { activeRef.current = false; };
+  }, [isPresent]);
   const [form, setForm] = useState(initialForm);
   const [errors, setErrors] = useState<Partial<Record<GroupField, string>>>({});
   const [errorMessage, setErrorMessage] = useState("");
@@ -73,7 +87,7 @@ export function GroupCreationPage() {
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (submittingRef.current) return;
+    if (!activeRef.current || submittingRef.current) return;
 
     const nextErrors = validate(form);
     setErrors(nextErrors);
@@ -102,13 +116,16 @@ export function GroupCreationPage() {
       const response = await apiClient.post("/api/v1/groups", payload, {
         headers: { "Idempotency-Key": requestKeyRef.current.key },
       });
+      if (!activeRef.current) return;
       const groupId = requireCreationReceipt(response);
       navigate(`/groups/${encodeURIComponent(groupId)}`, { replace: true });
     } catch (error) {
+      if (!activeRef.current) return;
       setErrorMessage(error instanceof Error ? error.message : "Unable to create your group. Please try again.");
     } finally {
       submittingRef.current = false;
-      setIsSubmitting(false);
+      // The exit can be interrupted by a quick return to this same page.
+      if (mountedRef.current) setIsSubmitting(false);
     }
   };
 
