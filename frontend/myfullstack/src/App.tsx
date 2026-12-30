@@ -35,6 +35,7 @@ import { authService } from "./services/authService.ts";
 import { apiClient } from "./services/apiClient.ts";
 import {
   clearAuthState,
+  getSessionIdentity,
   getStoredToken,
   getStoredUser,
   persistAuthState,
@@ -124,8 +125,21 @@ function AppShell({
   const [loading, setLoading] = useState(false);
   const [postForm, setPostForm] = useState<PostForm>(EMPTY_POST_FORM);
   const [eventForm, setEventForm] = useState<EventForm>(EMPTY_EVENT_FORM);
+  const [composerMessage, setComposerMessage] = useState("");
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [hasOpenedProfile, setHasOpenedProfile] = useState(false);
+  const composerIdentity = getSessionIdentity();
+  const [draftOwner, setDraftOwner] = useState(composerIdentity);
+  // Clear private drafts before rendering a different session; updating a
+  // member's profile or migrating their legacy credentials preserves the draft.
+  if (draftOwner !== composerIdentity) {
+    setDraftOwner(composerIdentity);
+    setPostForm(EMPTY_POST_FORM);
+    setEventForm(EMPTY_EVENT_FORM);
+    setComposerMessage("");
+    setIsProfileMenuOpen(false);
+    setHasOpenedProfile(false);
+  }
   const [isPaused, setIsPaused] = useState(false);
   const pullGesture = useRef<{ origin: number; distance: number } | null>(null);
   const [activeFeed, setActiveFeed] = useState<"projects" | "events">(initialFeed);
@@ -297,7 +311,8 @@ function AppShell({
 
   const handlePostSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!user) return;
+    const sessionIsCurrent = () => getSessionIdentity() === composerIdentity;
+    if (!user || !sessionIsCurrent()) return;
 
     try {
       const data = await apiClient.post("/api/v1/posts/create", {
@@ -307,21 +322,25 @@ function AppShell({
           author: user.username,
       });
 
+      if (!sessionIsCurrent()) return;
       setPostForm(EMPTY_POST_FORM);
       await postFeed.loadPage();
-      setLocalMessage(data.message || "Post created successfully");
+      if (!sessionIsCurrent()) return;
+      setComposerMessage(data.message || "Post created successfully");
       setMessage(data.message || "Post created successfully");
     } catch (error) {
+      if (!sessionIsCurrent()) return;
       console.error("handlePostSubmit error:", error);
-      setMessage(
-        error instanceof Error ? error.message : "Unable to create post",
-      );
+      const feedback = error instanceof Error ? error.message : "Unable to create post";
+      setComposerMessage(feedback);
+      setMessage(feedback);
     }
   };
 
   const handleEventSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!user) return;
+    const sessionIsCurrent = () => getSessionIdentity() === composerIdentity;
+    if (!user || !sessionIsCurrent()) return;
 
     try {
       const data = await apiClient.post("/api/v1/events/create", {
@@ -333,14 +352,17 @@ function AppShell({
           author: user.username,
       });
 
+      if (!sessionIsCurrent()) return;
       setEventForm(EMPTY_EVENT_FORM);
       await eventFeed.loadPage();
-      setLocalMessage(data.message || "Event created successfully");
+      if (!sessionIsCurrent()) return;
+      setComposerMessage(data.message || "Event created successfully");
       setMessage(data.message || "Event created successfully");
     } catch (error) {
-      setMessage(
-        error instanceof Error ? error.message : "Unable to create event",
-      );
+      if (!sessionIsCurrent()) return;
+      const feedback = error instanceof Error ? error.message : "Unable to create event";
+      setComposerMessage(feedback);
+      setMessage(feedback);
     }
   };
 
@@ -533,7 +555,7 @@ function AppShell({
                   activeFeed={activeFeed}
                   postForm={postForm}
                   eventForm={eventForm}
-                  message={message || localMessage}
+                  message={message || composerMessage || localMessage}
                   onClose={() => setIsProfileMenuOpen(false)}
                   onPostFormChange={setPostForm}
                   onEventFormChange={setEventForm}
