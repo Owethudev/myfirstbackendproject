@@ -69,6 +69,15 @@ const advanceSessionRevision = () => {
   safeStorage.set(SESSION_REVISION_KEY, String(storedRevision + 1));
 };
 
+// A profile refresh or legacy credential migration does not create a new
+// session. This non-secret identity changes only across authentication boundaries.
+export const getSessionIdentity = () => JSON.stringify([
+  sessionRevision,
+  safeStorage.get(SESSION_REVISION_KEY),
+  getStoredUser()?.id,
+  hasStoredSession(),
+]);
+
 // A request may complete after a logout, a new login, or a change of member.
 // Only let the matching session change stored authentication state.
 export const captureSessionBoundary = () => {
