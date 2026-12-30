@@ -2,11 +2,17 @@ import { useEffect, useState } from "react";
 import { Bell } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { apiClient } from "../services/apiClient.ts";
+import { getSessionIdentity } from "../services/sessionManager.ts";
 import type { UserProfile } from "../types.ts";
 
 type NotificationSummary = { unreadCount?: unknown };
 
 export function NotificationCenter({ user }: { user: UserProfile }) {
+  const sessionIdentity = getSessionIdentity();
+  return <NotificationBadge key={JSON.stringify([user.id, sessionIdentity])} sessionIdentity={sessionIdentity} />;
+}
+
+function NotificationBadge({ sessionIdentity }: { sessionIdentity: string }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [unreadCount, setUnreadCount] = useState(0);
@@ -15,9 +21,10 @@ export function NotificationCenter({ user }: { user: UserProfile }) {
     let active = true;
     let latestRequest = 0;
     const loadUnreadCount = () => {
+      if (!active || getSessionIdentity() !== sessionIdentity) return;
       const request = ++latestRequest;
       apiClient.get("/api/v1/notifications").then((response) => {
-        if (!active || request !== latestRequest) return;
+        if (!active || request !== latestRequest || getSessionIdentity() !== sessionIdentity) return;
         const count = (response as NotificationSummary | null)?.unreadCount;
         if (pathname === "/notifications") {
           setUnreadCount(0);
@@ -32,7 +39,7 @@ export function NotificationCenter({ user }: { user: UserProfile }) {
       active = false;
       window.removeEventListener("snpl:notifications-updated", loadUnreadCount);
     };
-  }, [user.id, pathname]);
+  }, [sessionIdentity, pathname]);
 
   return <div className="notification-center">
     <button
