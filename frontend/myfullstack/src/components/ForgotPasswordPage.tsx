@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Mail, Send } from "lucide-react";
 import { buildApiUrl } from "../api.ts";
@@ -8,9 +8,21 @@ export function ForgotPasswordPage() {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const pendingRequest = useRef<AbortController | null>(null);
+
+  useEffect(() => () => {
+    pendingRequest.current?.abort();
+    pendingRequest.current = null;
+  }, []);
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    // Concurrent requests may invalidate the earlier reset link. Allow deliberate
+    // retries once the current request finishes, not overlapping submissions.
+    if (pendingRequest.current) return;
+    const controller = new AbortController();
+    pendingRequest.current = controller;
+    const ownsRequest = () => pendingRequest.current === controller && !controller.signal.aborted;
     setLoading(true);
     setError("");
     setMessage("");
@@ -20,9 +32,11 @@ export function ForgotPasswordPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email }),
+        signal: controller.signal,
       });
 
       const data = await response.json();
+      if (!ownsRequest()) return;
 
       if (!response.ok) {
         throw new Error(data.message || "Unable to request password reset.");
@@ -31,13 +45,17 @@ export function ForgotPasswordPage() {
       setMessage(data.message);
       setEmail("");
     } catch (caughtError) {
+      if (!ownsRequest()) return;
       setError(
         caughtError instanceof Error
           ? caughtError.message
           : "Something went wrong",
       );
     } finally {
-      setLoading(false);
+      if (ownsRequest()) {
+        pendingRequest.current = null;
+        setLoading(false);
+      }
     }
   };
 
@@ -76,6 +94,8 @@ export function ForgotPasswordPage() {
               onChange={(event) => setEmail(event.target.value)}
               className="w-full rounded-2xl border border-[#2D1E2F]/10 bg-[#FFF8F0] px-4 py-3 outline-none transition focus:border-[#EF476F] focus:ring-2 focus:ring-[#EF476F]/30"
               placeholder="you@class.com"
+              autoComplete="email"
+              readOnly={loading}
               required
             />
           </label>
@@ -83,6 +103,7 @@ export function ForgotPasswordPage() {
           <button
             type="submit"
             disabled={loading}
+            aria-busy={loading}
             className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#EF476F] px-4 py-3 font-semibold text-[#FFF8F0] shadow-[0_12px_35px_rgba(239,71,111,0.24)] transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-70"
           >
             {loading ? "Sending..." : "Send reset link"}
