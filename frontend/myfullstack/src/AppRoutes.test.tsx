@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
+import { MotionConfig } from "framer-motion";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppRoutes } from "./App.tsx";
 import { markAppTourCompleted } from "./services/appTour.ts";
@@ -53,11 +54,14 @@ function CurrentRoute() {
   return <span data-testid="current-route" hidden>{useLocation().pathname}</span>;
 }
 
-const renderAppAt = (path = "/groups") => render(
-  <MemoryRouter initialEntries={[path]}>
-    <AppRoutes />
-    <CurrentRoute />
-  </MemoryRouter>,
+// Exercise real route/presence lifecycles without relying on jsdom's frame rate.
+const renderAppAt = (path = "/groups", skipAnimations = true) => render(
+  <MotionConfig skipAnimations={skipAnimations}>
+    <MemoryRouter initialEntries={[path]}>
+      <AppRoutes />
+      <CurrentRoute />
+    </MemoryRouter>
+  </MotionConfig>,
 );
 
 describe("persistent community navigation", () => {
@@ -124,6 +128,20 @@ describe("persistent community navigation", () => {
     expect(screen.getByRole("button", { name: "Dash" })).toHaveAttribute("aria-current", "page");
     expect(screen.queryByRole("button", { name: "Create group" })).not.toBeInTheDocument();
   });
+
+  it("completes production-style guest and route transitions with animations enabled", async () => {
+    markAppTourCompleted(null);
+    vi.stubGlobal("fetch", vi.fn(async () =>
+      Response.json({ currentPage: 1, hasNextPage: false, items: [] }),
+    ));
+    renderAppAt("/", false);
+    fireEvent.click(screen.getByRole("button", { name: /browse as a guest/i }));
+    await waitFor(() => expect(screen.getByText("No posts yet")).toBeVisible(), { timeout: 4000 });
+    fireEvent.click(screen.getByRole("button", { name: "Events" }));
+    await waitFor(() => expect(screen.getByText("No events yet")).toBeVisible(), { timeout: 4000 });
+    expect(screen.queryByText("No posts yet")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Events" })).toHaveAttribute("aria-current", "page");
+  }, 10_000);
 
   it("links to public Support and FAQs from the footer before sign-in", async () => {
     renderAppAt("/");
