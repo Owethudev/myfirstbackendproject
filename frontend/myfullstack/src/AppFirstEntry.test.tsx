@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
+import { MotionConfig } from "framer-motion";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppRoutes } from "./App.tsx";
 
@@ -36,7 +37,9 @@ describe("first entry to the community", () => {
   });
 
   const enter = (mode: "guest" | "member", onCaughtError?: (error: unknown) => void) => {
-    render(<MemoryRouter><AppRoutes /></MemoryRouter>, { onCaughtError });
+    // Keep actual mount/unmount and error-boundary behavior while removing
+    // frame scheduling from the first-entry assertions.
+    render(<MotionConfig skipAnimations><MemoryRouter><AppRoutes /></MemoryRouter></MotionConfig>, { onCaughtError });
     if (mode === "guest") {
       fireEvent.click(screen.getByRole("button", { name: /browse as a guest/i }));
     } else {
