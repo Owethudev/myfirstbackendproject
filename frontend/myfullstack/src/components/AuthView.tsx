@@ -154,6 +154,7 @@ export function AuthView({
               type="button"
               className={mode === option ? "is-active" : ""}
               aria-pressed={mode === option}
+              disabled={loading}
               onClick={() => onModeChange(option)}
             >
               {option === "login" ? "Login" : "Sign up"}
@@ -181,6 +182,7 @@ export function AuthView({
                     onFormChange({ ...form, username: event.target.value })
                   }
                   placeholder="Name"
+                  readOnly={loading}
                   required
                 />
               </label>
@@ -195,6 +197,7 @@ export function AuthView({
                   onFormChange({ ...form, email: event.target.value })
                 }
                 placeholder="you@example.com"
+                readOnly={loading}
                 required
               />
             </label>
@@ -209,6 +212,7 @@ export function AuthView({
                     onFormChange({ ...form, password: event.target.value })
                   }
                   placeholder="Enter your password"
+                  readOnly={loading}
                   required
                 />
                 <button
@@ -225,6 +229,7 @@ export function AuthView({
             <button
               type="submit"
               disabled={loading}
+              aria-busy={loading}
               className="auth-submit"
             >
               {loading ? "Working..." : mode === "login" ? "Login" : "Sign up"}
