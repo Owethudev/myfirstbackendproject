@@ -123,6 +123,7 @@ function AppShell({
   }, [user]);
   const [localMessage, setLocalMessage] = useState("");
   const [loading, setLoading] = useState(false);
+  const pendingAuthSubmission = useRef(false);
   const [postForm, setPostForm] = useState<PostForm>(EMPTY_POST_FORM);
   const [eventForm, setEventForm] = useState<EventForm>(EMPTY_EVENT_FORM);
   const [composerMessage, setComposerMessage] = useState("");
@@ -252,6 +253,9 @@ function AppShell({
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    // A second submit can arrive before React disables the button.
+    if (pendingAuthSubmission.current) return;
+    pendingAuthSubmission.current = true;
     const authForm = event.currentTarget;
     setLoading(true);
     setMessage("");
@@ -305,6 +309,7 @@ function AppShell({
         error instanceof Error ? error.message : "Something went wrong",
       );
     } finally {
+      pendingAuthSubmission.current = false;
       setLoading(false);
     }
   };
@@ -527,8 +532,12 @@ function AppShell({
                 message={message || localMessage}
                 loading={loading}
                 isPaused={isPaused}
-                onModeChange={setMode}
-                onFormChange={setForm}
+                onModeChange={(nextMode) => {
+                  if (!pendingAuthSubmission.current) setMode(nextMode);
+                }}
+                onFormChange={(nextForm) => {
+                  if (!pendingAuthSubmission.current) setForm(nextForm);
+                }}
                 onSubmit={handleSubmit}
                 onPauseChange={setIsPaused}
                 onContinueAsGuest={() => {
