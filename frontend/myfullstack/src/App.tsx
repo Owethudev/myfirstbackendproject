@@ -127,6 +127,12 @@ function AppShell({
   const [postForm, setPostForm] = useState<PostForm>(EMPTY_POST_FORM);
   const [eventForm, setEventForm] = useState<EventForm>(EMPTY_EVENT_FORM);
   const [composerMessage, setComposerMessage] = useState("");
+  // Per-composer locks are session scoped so an obsolete completion cannot
+  // unlock a newer member's publishing request.
+  const pendingPost = useRef<string | null>(null);
+  const pendingEvent = useRef<string | null>(null);
+  const [publishingPostFor, setPublishingPostFor] = useState<string | null>(null);
+  const [publishingEventFor, setPublishingEventFor] = useState<string | null>(null);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [hasOpenedProfile, setHasOpenedProfile] = useState(false);
   const composerIdentity = getSessionIdentity();
@@ -317,7 +323,11 @@ function AppShell({
   const handlePostSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const sessionIsCurrent = () => getSessionIdentity() === composerIdentity;
-    if (!user || !sessionIsCurrent()) return;
+    if (!user || !sessionIsCurrent() || pendingPost.current === composerIdentity) return;
+    pendingPost.current = composerIdentity;
+    setPublishingPostFor(composerIdentity);
+    setComposerMessage("");
+    setMessage("");
 
     try {
       const data = await apiClient.post("/api/v1/posts/create", {
@@ -339,13 +349,22 @@ function AppShell({
       const feedback = error instanceof Error ? error.message : "Unable to create post";
       setComposerMessage(feedback);
       setMessage(feedback);
+    } finally {
+      if (pendingPost.current === composerIdentity) {
+        pendingPost.current = null;
+        setPublishingPostFor(null);
+      }
     }
   };
 
   const handleEventSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const sessionIsCurrent = () => getSessionIdentity() === composerIdentity;
-    if (!user || !sessionIsCurrent()) return;
+    if (!user || !sessionIsCurrent() || pendingEvent.current === composerIdentity) return;
+    pendingEvent.current = composerIdentity;
+    setPublishingEventFor(composerIdentity);
+    setComposerMessage("");
+    setMessage("");
 
     try {
       const data = await apiClient.post("/api/v1/events/create", {
@@ -368,6 +387,11 @@ function AppShell({
       const feedback = error instanceof Error ? error.message : "Unable to create event";
       setComposerMessage(feedback);
       setMessage(feedback);
+    } finally {
+      if (pendingEvent.current === composerIdentity) {
+        pendingEvent.current = null;
+        setPublishingEventFor(null);
+      }
     }
   };
 
@@ -566,8 +590,14 @@ function AppShell({
                   eventForm={eventForm}
                   message={message || composerMessage || localMessage}
                   onClose={() => setIsProfileMenuOpen(false)}
-                  onPostFormChange={setPostForm}
-                  onEventFormChange={setEventForm}
+                  publishingPost={publishingPostFor === composerIdentity}
+                  publishingEvent={publishingEventFor === composerIdentity}
+                  onPostFormChange={(next) => {
+                    if (getSessionIdentity() === composerIdentity && pendingPost.current !== composerIdentity) setPostForm(next);
+                  }}
+                  onEventFormChange={(next) => {
+                    if (getSessionIdentity() === composerIdentity && pendingEvent.current !== composerIdentity) setEventForm(next);
+                  }}
                   onPostSubmit={handlePostSubmit}
                   onEventSubmit={handleEventSubmit}
                   onLogout={handleLogout}

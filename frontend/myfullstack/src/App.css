@@ -1498,6 +1498,15 @@ body {
   margin-top: 18px;
 }
 
+.profile-form-fields {
+  display: grid;
+  gap: inherit;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 .profile-form-field {
   display: grid;
   gap: 7px;
@@ -1554,9 +1563,13 @@ body {
   transition: filter 160ms ease, transform 160ms ease;
 }
 
-.profile-form-submit:hover {
+.profile-form-submit:not(:disabled):hover {
   filter: brightness(1.08);
   transform: translateY(-1px);
+}
+
+.profile-form-submit:disabled {
+  cursor: wait;
 }
 
 .profile-drawer-message {
