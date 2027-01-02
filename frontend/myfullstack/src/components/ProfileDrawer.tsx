@@ -12,6 +12,8 @@ type ProfileDrawerProps = {
   postForm: PostForm;
   eventForm: EventForm;
   message: string;
+  publishingPost?: boolean;
+  publishingEvent?: boolean;
   onClose: () => void;
   onPostFormChange: Dispatch<SetStateAction<PostForm>>;
   onEventFormChange: Dispatch<SetStateAction<EventForm>>;
@@ -28,6 +30,8 @@ export function ProfileDrawer({
   postForm,
   eventForm,
   message,
+  publishingPost = false,
+  publishingEvent = false,
   onClose,
   onPostFormChange,
   onEventFormChange,
@@ -51,6 +55,10 @@ export function ProfileDrawer({
     });
   };
   const submitEvent = (event: FormEvent<HTMLFormElement>) => {
+    if (publishingEvent) {
+      event.preventDefault();
+      return;
+    }
     if (!parseEventDate(eventDate)) {
       event.preventDefault();
       setDateRequired(true);
@@ -105,50 +113,52 @@ export function ProfileDrawer({
                   Show the community what you've been working on.
                 </p>
               </div>
-              <form onSubmit={onPostSubmit} className="profile-form">
-                <label className="profile-form-field">
-                  Project title
-                  <input
-                    value={postForm.name}
-                    onChange={(event) =>
-                      onPostFormChange({ ...postForm, name: event.target.value })
-                    }
-                    placeholder="e.g. A new portfolio"
-                    required
-                  />
-                </label>
-                <label className="profile-form-field">
-                  Description
-                  <textarea
-                    value={postForm.description}
-                    onChange={(event) =>
-                      onPostFormChange({
-                        ...postForm,
-                        description: event.target.value,
-                      })
-                    }
-                    placeholder="What should people know about your project?"
-                    required
-                  />
-                </label>
-                <label className="profile-form-field">
-                  Portfolio link
-                  <input
-                    value={postForm.portfolio}
-                    onChange={(event) =>
-                      onPostFormChange({
-                        ...postForm,
-                        portfolio: event.target.value,
-                      })
-                    }
-                    placeholder="https://"
-                    required
-                  />
-                </label>
-                <button type="submit" className="profile-form-submit">
-                  Publish project
-                  <Send size={15} />
-                </button>
+              <form onSubmit={onPostSubmit} className="profile-form" aria-busy={publishingPost}>
+                <fieldset className="profile-form-fields" disabled={publishingPost}>
+                  <label className="profile-form-field">
+                    Project title
+                    <input
+                      value={postForm.name}
+                      onChange={(event) =>
+                        onPostFormChange({ ...postForm, name: event.target.value })
+                      }
+                      placeholder="e.g. A new portfolio"
+                      required
+                    />
+                  </label>
+                  <label className="profile-form-field">
+                    Description
+                    <textarea
+                      value={postForm.description}
+                      onChange={(event) =>
+                        onPostFormChange({
+                          ...postForm,
+                          description: event.target.value,
+                        })
+                      }
+                      placeholder="What should people know about your project?"
+                      required
+                    />
+                  </label>
+                  <label className="profile-form-field">
+                    Portfolio link
+                    <input
+                      value={postForm.portfolio}
+                      onChange={(event) =>
+                        onPostFormChange({
+                          ...postForm,
+                          portfolio: event.target.value,
+                        })
+                      }
+                      placeholder="https://"
+                      required
+                    />
+                  </label>
+                  <button type="submit" className="profile-form-submit">
+                    {publishingPost ? "Publishing project…" : "Publish project"}
+                    <Send size={15} />
+                  </button>
+                </fieldset>
               </form>
               {message ? (
                 <p className="profile-drawer-message" role="status">
@@ -170,69 +180,71 @@ export function ProfileDrawer({
                   Bring the community together around an idea.
                 </p>
               </div>
-              <form onSubmit={submitEvent} className="profile-form">
-                <label className="profile-form-field">
-                  Event name
-                  <input
-                    value={eventForm.name}
-                    onChange={(event) =>
-                      onEventFormChange({
-                        ...eventForm,
-                        name: event.target.value,
-                      })
-                    }
-                    placeholder="Give your event a name"
-                    required
+              <form onSubmit={submitEvent} className="profile-form" aria-busy={publishingEvent}>
+                <fieldset className="profile-form-fields" disabled={publishingEvent}>
+                  <label className="profile-form-field">
+                    Event name
+                    <input
+                      value={eventForm.name}
+                      onChange={(event) =>
+                        onEventFormChange({
+                          ...eventForm,
+                          name: event.target.value,
+                        })
+                      }
+                      placeholder="Give your event a name"
+                      required
+                    />
+                  </label>
+                  <label className="profile-form-field">
+                    Location
+                    <input
+                      value={eventForm.location}
+                      onChange={(event) =>
+                        onEventFormChange({
+                          ...eventForm,
+                          location: event.target.value,
+                        })
+                      }
+                      placeholder="Online or a place"
+                      required
+                    />
+                  </label>
+                  <label className="profile-form-field">
+                    Theme
+                    <input
+                      value={eventForm.theme}
+                      onChange={(event) =>
+                        onEventFormChange({
+                          ...eventForm,
+                          theme: event.target.value,
+                        })
+                      }
+                      placeholder="What's it about?"
+                      required
+                    />
+                  </label>
+                  <EventDatePicker
+                    key={isOpen ? "open" : "closed"}
+                    value={eventDate}
+                    onChange={(date) => updateDateTime(0, date)}
+                    error={dateRequired && !parseEventDate(eventDate)}
+                    triggerRef={dateTrigger}
                   />
-                </label>
-                <label className="profile-form-field">
-                  Location
-                  <input
-                    value={eventForm.location}
-                    onChange={(event) =>
-                      onEventFormChange({
-                        ...eventForm,
-                        location: event.target.value,
-                      })
-                    }
-                    placeholder="Online or a place"
-                    required
-                  />
-                </label>
-                <label className="profile-form-field">
-                  Theme
-                  <input
-                    value={eventForm.theme}
-                    onChange={(event) =>
-                      onEventFormChange({
-                        ...eventForm,
-                        theme: event.target.value,
-                      })
-                    }
-                    placeholder="What's it about?"
-                    required
-                  />
-                </label>
-                <EventDatePicker
-                  key={isOpen ? "open" : "closed"}
-                  value={eventDate}
-                  onChange={(date) => updateDateTime(0, date)}
-                  error={dateRequired && !parseEventDate(eventDate)}
-                  triggerRef={dateTrigger}
-                />
-                <label className="profile-form-field">
-                  Event time
-                  <input
-                    type="time"
-                    value={eventClock}
-                    onChange={(event) => updateDateTime(1, event.currentTarget.value)}
-                    required
-                  />
-                </label>
-                <button type="submit" className="profile-form-submit">
-                  Publish event
-                  <Send size={15} />
-                </button>
+                  <label className="profile-form-field">
+                    Event time
+                    <input
+                      type="time"
+                      value={eventClock}
+                      onChange={(event) => updateDateTime(1, event.currentTarget.value)}
+                      required
+                    />
+                  </label>
+                  <button type="submit" className="profile-form-submit">
+                    {publishingEvent ? "Publishing event…" : "Publish event"}
+                    <Send size={15} />
+                  </button>
+                </fieldset>
               </form>
               {message ? (
                 <p className="profile-drawer-message" role="status">
